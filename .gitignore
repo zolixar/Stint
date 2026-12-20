@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Local data and secrets (Stint stores data in ~/.stint by default)
+.env
+*.db
+*.db-wal
+*.db-shm
+
+# Node (Phase 2+)
+node_modules/
+.next/
+
+# OS
+.DS_Store
+
+# Local preview config (points at a scratch demo database)
+.claude/launch.json
+
+# Rust / Tauri
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
+
+# Xcode
+xcuserdata/
+mobile/build/

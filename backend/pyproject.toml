@@ -1,0 +1,67 @@
+[project]
+name = "stint-backend"
+version = "0.1.0"
+description = "Stint core engine: local-first resume compiler, ATS stress-tester and application tracker."
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "sqlmodel>=0.0.22",
+    "alembic>=1.13",
+    "pydantic>=2.8",
+    "pydantic-settings>=2.4",
+    "pypdf>=5.0",
+    "pdfplumber>=0.11",
+    "httpx>=0.28",
+    "trafilatura>=2.0",
+    "keyring>=25",
+    "watchfiles>=1.0",
+    "cryptography>=43",
+    "segno>=1.6",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3",
+    "httpx2>=2.18",
+    "mypy>=1.11",
+    "ruff>=0.6",
+]
+
+[build-system]
+requires = ["setuptools>=70"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.setuptools.package-data]
+app = ["templates/*.typ"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+filterwarnings = [
+    # trafilatura imports urllib3's SOCKS module; Stint never uses a SOCKS proxy.
+    "ignore:SOCKS support in urllib3:urllib3.exceptions.DependencyWarning",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["E501"]  # fixture text reads better unwrapped
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+exclude = ["app/migrations/versions/"]
+
+[[tool.mypy.overrides]]
+module = ["lxml.*", "trafilatura.*"]
+ignore_missing_imports = true

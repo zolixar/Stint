@@ -1,0 +1,5544 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Stint core engine",
+    "description": "Local-first resume compiler, ATS stress-tester and application tracker.",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/system/health": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Health",
+        "operationId": "health_api_system_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Health Api System Health Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/tools": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Tools",
+        "description": "Which local binaries Stint can use, with install commands for the missing ones.",
+        "operationId": "tools_api_system_tools_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ToolStatusRead"
+                  },
+                  "type": "array",
+                  "title": "Response Tools Api System Tools Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/master-resumes": {
+      "get": {
+        "tags": [
+          "master-resumes"
+        ],
+        "summary": "List Master Resumes",
+        "operationId": "list_master_resumes_api_master_resumes_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MasterResumeSummary"
+                  },
+                  "type": "array",
+                  "title": "Response List Master Resumes Api Master Resumes Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "master-resumes"
+        ],
+        "summary": "Create Master Resume",
+        "operationId": "create_master_resume_api_master_resumes_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MasterResumeCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterResumeRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/master-resumes/{master_id}": {
+      "get": {
+        "tags": [
+          "master-resumes"
+        ],
+        "summary": "Get Master Resume",
+        "operationId": "get_master_resume_api_master_resumes__master_id__get",
+        "parameters": [
+          {
+            "name": "master_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Master Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterResumeRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "master-resumes"
+        ],
+        "summary": "Update Master Resume",
+        "description": "Edit the verified master. Only ever called by the user; tailoring never writes here.",
+        "operationId": "update_master_resume_api_master_resumes__master_id__put",
+        "parameters": [
+          {
+            "name": "master_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Master Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MasterResumeUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterResumeRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "master-resumes"
+        ],
+        "summary": "Delete Master Resume",
+        "operationId": "delete_master_resume_api_master_resumes__master_id__delete",
+        "parameters": [
+          {
+            "name": "master_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Master Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/resumes/preview-tailoring": {
+      "post": {
+        "tags": [
+          "resume-versions"
+        ],
+        "summary": "Preview Tailoring",
+        "description": "Dry run: check a proposed tailored resume against its master and show the diff.",
+        "operationId": "preview_tailoring_api_resumes_preview_tailoring_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TailoringPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TailoringPreview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/resumes/versions": {
+      "post": {
+        "tags": [
+          "resume-versions"
+        ],
+        "summary": "Create Version",
+        "description": "Snapshot a version. Without ``tailored_json`` it is the master as-is; with it, the\ncontent must pass the tailoring guardrails or the request fails with every violation.",
+        "operationId": "create_version_api_resumes_versions_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "resume-versions"
+        ],
+        "summary": "List Versions",
+        "operationId": "list_versions_api_resumes_versions_get",
+        "parameters": [
+          {
+            "name": "master_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Master Id"
+            }
+          },
+          {
+            "name": "job_application_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Job Application Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/VersionRead"
+                  },
+                  "title": "Response List Versions Api Resumes Versions Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/resumes/versions/{version_id}": {
+      "get": {
+        "tags": [
+          "resume-versions"
+        ],
+        "summary": "Get Version",
+        "operationId": "get_version_api_resumes_versions__version_id__get",
+        "parameters": [
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Version Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/resumes/versions/{version_id}/diff": {
+      "get": {
+        "tags": [
+          "resume-versions"
+        ],
+        "summary": "Get Diff",
+        "description": "The version against the master exactly as it was when the version was made.",
+        "operationId": "get_diff_api_resumes_versions__version_id__diff_get",
+        "parameters": [
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Version Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResumeDiff"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/resumes/{version_id}/compile": {
+      "post": {
+        "tags": [
+          "resume-versions"
+        ],
+        "summary": "Compile Version",
+        "description": "Compile with Typst. Deterministic: the same snapshot always yields the same sha256.",
+        "operationId": "compile_version_api_resumes__version_id__compile_post",
+        "parameters": [
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Version Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompileResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/resumes/{version_id}/pdf": {
+      "get": {
+        "tags": [
+          "resume-versions"
+        ],
+        "summary": "Get Pdf",
+        "operationId": "get_pdf_api_resumes__version_id__pdf_get",
+        "parameters": [
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Version Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/resumes/{version_id}/ats-test": {
+      "post": {
+        "tags": [
+          "resume-versions"
+        ],
+        "summary": "Ats Test",
+        "description": "Run the compiled PDF through pypdf, pdfplumber and pdftotext and report what each sees.",
+        "operationId": "ats_test_api_resumes__version_id__ats_test_post",
+        "parameters": [
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Version Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ATSTestRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ATSReport"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/resumes/{version_id}/ats-report": {
+      "get": {
+        "tags": [
+          "resume-versions"
+        ],
+        "summary": "Get Ats Report",
+        "operationId": "get_ats_report_api_resumes__version_id__ats_report_get",
+        "parameters": [
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Version Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ATSReport"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/applications": {
+      "get": {
+        "tags": [
+          "applications"
+        ],
+        "summary": "List Applications",
+        "operationId": "list_applications_api_applications_get",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ApplicationStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ApplicationRead"
+                  },
+                  "title": "Response List Applications Api Applications Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "applications"
+        ],
+        "summary": "Create Application",
+        "operationId": "create_application_api_applications_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplicationCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/applications/{application_id}": {
+      "get": {
+        "tags": [
+          "applications"
+        ],
+        "summary": "Get Application",
+        "operationId": "get_application_api_applications__application_id__get",
+        "parameters": [
+          {
+            "name": "application_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Application Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "applications"
+        ],
+        "summary": "Update Application",
+        "operationId": "update_application_api_applications__application_id__patch",
+        "parameters": [
+          {
+            "name": "application_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Application Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplicationUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "applications"
+        ],
+        "summary": "Delete Application",
+        "description": "Delete the application with its history and saved listing pages. Emails and PDFs that\nwere linked to it stay, unlinked.",
+        "operationId": "delete_application_api_applications__application_id__delete",
+        "parameters": [
+          {
+            "name": "application_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Application Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/applications/{application_id}/snapshot": {
+      "post": {
+        "tags": [
+          "applications"
+        ],
+        "summary": "Snapshot Listing",
+        "description": "Fetch the listing now and keep its HTML and text on disk.",
+        "operationId": "snapshot_listing_api_applications__application_id__snapshot_post",
+        "parameters": [
+          {
+            "name": "application_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Application Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SnapshotRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SnapshotRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/applications/{application_id}/snapshots": {
+      "get": {
+        "tags": [
+          "applications"
+        ],
+        "summary": "List Snapshots",
+        "operationId": "list_snapshots_api_applications__application_id__snapshots_get",
+        "parameters": [
+          {
+            "name": "application_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Application Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SnapshotRead"
+                  },
+                  "title": "Response List Snapshots Api Applications  Application Id  Snapshots Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/applications/{application_id}/snapshots/{snapshot_id}/text": {
+      "get": {
+        "tags": [
+          "applications"
+        ],
+        "summary": "Snapshot Text",
+        "operationId": "snapshot_text_api_applications__application_id__snapshots__snapshot_id__text_get",
+        "parameters": [
+          {
+            "name": "application_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Application Id"
+            }
+          },
+          {
+            "name": "snapshot_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Snapshot Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/applications/{application_id}/snapshots/{snapshot_id}/html": {
+      "get": {
+        "tags": [
+          "applications"
+        ],
+        "summary": "Snapshot Html",
+        "description": "The raw page, as plain text. Served as HTML it would run the job board's scripts on\nStint's own origin, so it is never rendered.",
+        "operationId": "snapshot_html_api_applications__application_id__snapshots__snapshot_id__html_get",
+        "parameters": [
+          {
+            "name": "application_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Application Id"
+            }
+          },
+          {
+            "name": "snapshot_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Snapshot Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/applications/{application_id}/github-matches": {
+      "get": {
+        "tags": [
+          "applications"
+        ],
+        "summary": "Github Matches",
+        "description": "Your public repositories that best show what this job asks for.",
+        "operationId": "github_matches_api_applications__application_id__github_matches_get",
+        "parameters": [
+          {
+            "name": "application_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Application Id"
+            }
+          },
+          {
+            "name": "username",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Username"
+            }
+          },
+          {
+            "name": "master_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Master Id"
+            }
+          },
+          {
+            "name": "refresh",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Refresh"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubMatchesRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/resumes/tailor": {
+      "post": {
+        "tags": [
+          "tailoring"
+        ],
+        "summary": "Tailor",
+        "description": "Propose a version for one job. The response is a diff to approve, never a write:\nthe master is untouched and nothing is saved until you create a version from it.",
+        "operationId": "tailor_api_resumes_tailor_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TailorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TailorProposal"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/email/accounts": {
+      "get": {
+        "tags": [
+          "email"
+        ],
+        "summary": "Accounts",
+        "operationId": "accounts_api_email_accounts_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AccountRead"
+                  },
+                  "type": "array",
+                  "title": "Response Accounts Api Email Accounts Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/email/{provider}/connect": {
+      "post": {
+        "tags": [
+          "email"
+        ],
+        "summary": "Connect",
+        "description": "Start sign-in. Open the returned URL in a browser; the provider redirects back here.",
+        "operationId": "connect_api_email__provider__connect_post",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "gmail",
+                "outlook"
+              ],
+              "type": "string",
+              "title": "Provider"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/email/{provider}/disconnect": {
+      "post": {
+        "tags": [
+          "email"
+        ],
+        "summary": "Disconnect",
+        "operationId": "disconnect_api_email__provider__disconnect_post",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "gmail",
+                "outlook"
+              ],
+              "type": "string",
+              "title": "Provider"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/email/sync": {
+      "post": {
+        "tags": [
+          "email"
+        ],
+        "summary": "Sync",
+        "description": "Read recent mail from every connected account and update matching applications.",
+        "operationId": "sync_api_email_sync_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SyncReportRead"
+                  },
+                  "type": "array",
+                  "title": "Response Sync Api Email Sync Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/email/events": {
+      "get": {
+        "tags": [
+          "email"
+        ],
+        "summary": "Events",
+        "operationId": "events_api_email_events_get",
+        "parameters": [
+          {
+            "name": "unmatched",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Unmatched"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EmailEventRead"
+                  },
+                  "title": "Response Events Api Email Events Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/email/events/{event_id}": {
+      "patch": {
+        "tags": [
+          "email"
+        ],
+        "summary": "Assign",
+        "description": "Link an email the matcher couldn't place, and apply what it says.",
+        "operationId": "assign_api_email_events__event_id__patch",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailEventRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/applications/{application_id}/emails": {
+      "get": {
+        "tags": [
+          "email"
+        ],
+        "summary": "Application Emails",
+        "operationId": "application_emails_api_applications__application_id__emails_get",
+        "parameters": [
+          {
+            "name": "application_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Application Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EmailEventRead"
+                  },
+                  "title": "Response Application Emails Api Applications  Application Id  Emails Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/applications/{application_id}/brief": {
+      "get": {
+        "tags": [
+          "interview-brief"
+        ],
+        "summary": "Get Brief",
+        "operationId": "get_brief_api_applications__application_id__brief_get",
+        "parameters": [
+          {
+            "name": "application_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Application Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BriefRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/applications/{application_id}/brief.pdf": {
+      "get": {
+        "tags": [
+          "interview-brief"
+        ],
+        "summary": "Brief Pdf",
+        "operationId": "brief_pdf_api_applications__application_id__brief_pdf_get",
+        "parameters": [
+          {
+            "name": "application_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Application Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/analytics": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Get Analytics",
+        "description": "Counts over applications sent in the last `days` (all of them when omitted).",
+        "operationId": "get_analytics_api_analytics_get",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 3650,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Days"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/library/status": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "Library Status",
+        "operationId": "library_status_api_library_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/library/files": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "List Files",
+        "operationId": "list_files_api_library_files_get",
+        "parameters": [
+          {
+            "name": "application_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Application Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LibraryFileRead"
+                  },
+                  "title": "Response List Files Api Library Files Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/library/scan": {
+      "post": {
+        "tags": [
+          "library"
+        ],
+        "summary": "Scan Now",
+        "description": "Look through the watched folders once and version anything new.",
+        "operationId": "scan_now_api_library_scan_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LibraryFileRead"
+                  },
+                  "type": "array",
+                  "title": "Response Scan Now Api Library Scan Post"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/library/files/{file_id}": {
+      "patch": {
+        "tags": [
+          "library"
+        ],
+        "summary": "Link",
+        "operationId": "link_api_library_files__file_id__patch",
+        "parameters": [
+          {
+            "name": "file_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "File Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryFileRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/library/files/{file_id}/pdf": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "File Pdf",
+        "operationId": "file_pdf_api_library_files__file_id__pdf_get",
+        "parameters": [
+          {
+            "name": "file_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "File Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mobile": {
+      "get": {
+        "tags": [
+          "mobile"
+        ],
+        "summary": "Mobile Status",
+        "operationId": "mobile_status_api_mobile_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileStatus"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "mobile"
+        ],
+        "summary": "Switch",
+        "description": "Turn phone access on or off. The choice is remembered for the next start.",
+        "operationId": "switch_api_mobile_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MobileSwitch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mobile/pairing": {
+      "post": {
+        "tags": [
+          "mobile"
+        ],
+        "summary": "New Pairing",
+        "description": "A one-time code for one phone, valid for ten minutes. Replaces any earlier code.",
+        "operationId": "new_pairing_api_mobile_pairing_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairingRead"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mobile/devices/{device_id}": {
+      "delete": {
+        "tags": [
+          "mobile"
+        ],
+        "summary": "Remove Device",
+        "description": "Revoke a phone. It erases its copies the next time it tries to sync.",
+        "operationId": "remove_device_api_mobile_devices__device_id__delete",
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Device Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ATSReport": {
+        "properties": {
+          "generated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Generated At"
+          },
+          "pdf_sha256": {
+            "type": "string",
+            "title": "Pdf Sha256"
+          },
+          "page_count": {
+            "type": "integer",
+            "title": "Page Count"
+          },
+          "fonts": {
+            "items": {
+              "$ref": "#/components/schemas/FontInfo"
+            },
+            "type": "array",
+            "title": "Fonts"
+          },
+          "engines": {
+            "items": {
+              "$ref": "#/components/schemas/EngineResult"
+            },
+            "type": "array",
+            "title": "Engines"
+          },
+          "flags": {
+            "items": {
+              "$ref": "#/components/schemas/Flag"
+            },
+            "type": "array",
+            "title": "Flags"
+          },
+          "passed": {
+            "type": "boolean",
+            "title": "Passed",
+            "description": "True when no error-severity flags were raised"
+          }
+        },
+        "type": "object",
+        "required": [
+          "generated_at",
+          "pdf_sha256",
+          "page_count",
+          "fonts",
+          "engines",
+          "flags",
+          "passed"
+        ],
+        "title": "ATSReport"
+      },
+      "ATSTestRequest": {
+        "properties": {
+          "jd_text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jd Text",
+            "description": "Job description to measure keyword coverage against. Overrides the linked application's archived_jd_markdown."
+          }
+        },
+        "type": "object",
+        "title": "ATSTestRequest"
+      },
+      "AccountRead": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "gmail",
+              "outlook"
+            ],
+            "title": "Provider"
+          },
+          "configured": {
+            "type": "boolean",
+            "title": "Configured"
+          },
+          "connected": {
+            "type": "boolean",
+            "title": "Connected"
+          },
+          "account": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account"
+          },
+          "last_sync_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Sync At"
+          },
+          "setup_hint": {
+            "type": "string",
+            "title": "Setup Hint"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "configured",
+          "connected",
+          "account",
+          "last_sync_at",
+          "setup_hint"
+        ],
+        "title": "AccountRead"
+      },
+      "AnalyticsRead": {
+        "properties": {
+          "funnel": {
+            "$ref": "#/components/schemas/FunnelRead"
+          },
+          "waiting": {
+            "type": "integer",
+            "title": "Waiting"
+          },
+          "no_reply": {
+            "type": "integer",
+            "title": "No Reply"
+          },
+          "median_days_to_reply": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Days To Reply"
+          },
+          "reply_times_known": {
+            "type": "integer",
+            "title": "Reply Times Known"
+          },
+          "reply_window_days": {
+            "type": "integer",
+            "title": "Reply Window Days"
+          },
+          "by_resume": {
+            "items": {
+              "$ref": "#/components/schemas/ResumeGroupRead"
+            },
+            "type": "array",
+            "title": "By Resume"
+          },
+          "weeks": {
+            "items": {
+              "$ref": "#/components/schemas/WeekRead"
+            },
+            "type": "array",
+            "title": "Weeks"
+          },
+          "applications": {
+            "items": {
+              "$ref": "#/components/schemas/SentRead"
+            },
+            "type": "array",
+            "title": "Applications"
+          }
+        },
+        "type": "object",
+        "required": [
+          "funnel",
+          "waiting",
+          "no_reply",
+          "median_days_to_reply",
+          "reply_times_known",
+          "reply_window_days",
+          "by_resume",
+          "weeks",
+          "applications"
+        ],
+        "title": "AnalyticsRead"
+      },
+      "ApplicationCreate": {
+        "properties": {
+          "company": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Company"
+          },
+          "role": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Role"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ApplicationStatus",
+            "default": "Saved"
+          },
+          "job_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "pattern": "^(?i:https?)://\\S+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Url"
+          },
+          "archived_jd_markdown": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived Jd Markdown"
+          },
+          "applied_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied At"
+          },
+          "next_follow_up_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Follow Up At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "company",
+          "role"
+        ],
+        "title": "ApplicationCreate"
+      },
+      "ApplicationRead": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "company": {
+            "type": "string",
+            "title": "Company"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ApplicationStatus"
+          },
+          "job_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Url"
+          },
+          "archived_jd_markdown": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived Jd Markdown"
+          },
+          "jd_first_seen_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jd First Seen At"
+          },
+          "repost_count": {
+            "type": "integer",
+            "title": "Repost Count"
+          },
+          "applied_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied At"
+          },
+          "last_email_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Email At"
+          },
+          "next_follow_up_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Follow Up At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "version_count": {
+            "type": "integer",
+            "title": "Version Count"
+          },
+          "listing_state": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "open",
+                  "closed",
+                  "unknown"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Listing State"
+          },
+          "ghost": {
+            "$ref": "#/components/schemas/GhostRead"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "company",
+          "role",
+          "status",
+          "job_url",
+          "archived_jd_markdown",
+          "jd_first_seen_at",
+          "repost_count",
+          "applied_at",
+          "last_email_at",
+          "next_follow_up_at",
+          "created_at",
+          "updated_at",
+          "version_count",
+          "listing_state",
+          "ghost"
+        ],
+        "title": "ApplicationRead"
+      },
+      "ApplicationStatus": {
+        "type": "string",
+        "enum": [
+          "Saved",
+          "Applied",
+          "OA",
+          "Interview",
+          "Offer",
+          "Rejected",
+          "Ghosted"
+        ],
+        "title": "ApplicationStatus"
+      },
+      "ApplicationUpdate": {
+        "properties": {
+          "company": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApplicationStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "job_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "pattern": "^(?i:https?)://\\S+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Url"
+          },
+          "archived_jd_markdown": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived Jd Markdown"
+          },
+          "applied_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied At"
+          },
+          "next_follow_up_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Follow Up At"
+          }
+        },
+        "type": "object",
+        "title": "ApplicationUpdate"
+      },
+      "AssignRequest": {
+        "properties": {
+          "job_application_id": {
+            "type": "integer",
+            "title": "Job Application Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_application_id"
+        ],
+        "title": "AssignRequest"
+      },
+      "Basics": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "email": {
+            "type": "string",
+            "maxLength": 320,
+            "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+            "title": "Email"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "pattern": "^(?i:https?)://\\S+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "profiles": {
+            "items": {
+              "$ref": "#/components/schemas/Profile"
+            },
+            "type": "array",
+            "title": "Profiles"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "email"
+        ],
+        "title": "Basics"
+      },
+      "BriefRead": {
+        "properties": {
+          "application_id": {
+            "type": "integer",
+            "title": "Application Id"
+          },
+          "company": {
+            "type": "string",
+            "title": "Company"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "applied_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied At"
+          },
+          "version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version Id"
+          },
+          "version_pdf_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version Pdf Sha256"
+          },
+          "jd_markdown": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jd Markdown"
+          },
+          "requirements": {
+            "items": {
+              "$ref": "#/components/schemas/RequirementRead"
+            },
+            "type": "array",
+            "title": "Requirements"
+          },
+          "timeline": {
+            "items": {
+              "$ref": "#/components/schemas/TimelineRead"
+            },
+            "type": "array",
+            "title": "Timeline"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          },
+          "pdf_url": {
+            "type": "string",
+            "title": "Pdf Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "application_id",
+          "company",
+          "role",
+          "status",
+          "applied_at",
+          "version_id",
+          "version_pdf_sha256",
+          "jd_markdown",
+          "requirements",
+          "timeline",
+          "notes",
+          "pdf_url"
+        ],
+        "title": "BriefRead"
+      },
+      "Bullet": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+            "title": "Id"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Text"
+          },
+          "tags": {
+            "items": {
+              "type": "string",
+              "maxLength": 500,
+              "minLength": 1
+            },
+            "type": "array",
+            "title": "Tags"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "text"
+        ],
+        "title": "Bullet"
+      },
+      "BulletCheck": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "parent_id": {
+            "type": "string",
+            "title": "Parent Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "exact",
+              "spacing_only",
+              "missing"
+            ],
+            "title": "Level"
+          },
+          "best_overlap": {
+            "type": "number",
+            "title": "Best Overlap",
+            "description": "Longest contiguous overlap / bullet length, 0..1"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "parent_id",
+          "text",
+          "level",
+          "best_overlap"
+        ],
+        "title": "BulletCheck"
+      },
+      "BulletDiff": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "unchanged",
+              "edited",
+              "removed"
+            ],
+            "title": "Status"
+          },
+          "moved": {
+            "type": "boolean",
+            "title": "Moved"
+          },
+          "from_index": {
+            "type": "integer",
+            "title": "From Index"
+          },
+          "to_index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Index"
+          },
+          "before": {
+            "type": "string",
+            "title": "Before"
+          },
+          "after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "moved",
+          "from_index",
+          "to_index",
+          "before",
+          "after"
+        ],
+        "title": "BulletDiff"
+      },
+      "BulletRecovery": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "exact": {
+            "type": "integer",
+            "title": "Exact"
+          },
+          "spacing_only": {
+            "type": "integer",
+            "title": "Spacing Only"
+          },
+          "missing": {
+            "type": "integer",
+            "title": "Missing"
+          },
+          "ratio": {
+            "type": "number",
+            "title": "Ratio",
+            "description": "(exact + spacing_only) / total"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/BulletCheck"
+            },
+            "type": "array",
+            "title": "Checks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "exact",
+          "spacing_only",
+          "missing",
+          "ratio",
+          "checks"
+        ],
+        "title": "BulletRecovery"
+      },
+      "ChangeRead": {
+        "properties": {
+          "application_id": {
+            "type": "integer",
+            "title": "Application Id"
+          },
+          "company": {
+            "type": "string",
+            "title": "Company"
+          },
+          "from_status": {
+            "type": "string",
+            "title": "From Status"
+          },
+          "to_status": {
+            "type": "string",
+            "title": "To Status"
+          },
+          "subject": {
+            "type": "string",
+            "title": "Subject"
+          },
+          "received_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Received At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "application_id",
+          "company",
+          "from_status",
+          "to_status",
+          "subject",
+          "received_at"
+        ],
+        "title": "ChangeRead"
+      },
+      "CompileResponse": {
+        "properties": {
+          "version_id": {
+            "type": "integer",
+            "title": "Version Id"
+          },
+          "pdf_sha256": {
+            "type": "string",
+            "title": "Pdf Sha256"
+          },
+          "page_count": {
+            "type": "integer",
+            "title": "Page Count"
+          },
+          "duration_ms": {
+            "type": "integer",
+            "title": "Duration Ms"
+          },
+          "pdf_url": {
+            "type": "string",
+            "title": "Pdf Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version_id",
+          "pdf_sha256",
+          "page_count",
+          "duration_ms",
+          "pdf_url"
+        ],
+        "title": "CompileResponse"
+      },
+      "ConnectResponse": {
+        "properties": {
+          "authorize_url": {
+            "type": "string",
+            "title": "Authorize Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "authorize_url"
+        ],
+        "title": "ConnectResponse"
+      },
+      "DeviceRead": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "last_seen_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Seen At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "created_at",
+          "last_seen_at"
+        ],
+        "title": "DeviceRead"
+      },
+      "DiffStats": {
+        "properties": {
+          "bullets_unchanged": {
+            "type": "integer",
+            "title": "Bullets Unchanged"
+          },
+          "bullets_edited": {
+            "type": "integer",
+            "title": "Bullets Edited"
+          },
+          "bullets_moved": {
+            "type": "integer",
+            "title": "Bullets Moved"
+          },
+          "bullets_removed": {
+            "type": "integer",
+            "title": "Bullets Removed"
+          },
+          "entries_moved": {
+            "type": "integer",
+            "title": "Entries Moved"
+          },
+          "entries_removed": {
+            "type": "integer",
+            "title": "Entries Removed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "bullets_unchanged",
+          "bullets_edited",
+          "bullets_moved",
+          "bullets_removed",
+          "entries_moved",
+          "entries_removed"
+        ],
+        "title": "DiffStats"
+      },
+      "Education": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+            "title": "Id"
+          },
+          "institution": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Institution"
+          },
+          "area": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Area"
+          },
+          "study_type": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Study Type"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}(-(0[1-9]|1[0-2]))?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          },
+          "end_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}(-(0[1-9]|1[0-2]))?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "courses": {
+            "items": {
+              "type": "string",
+              "maxLength": 500,
+              "minLength": 1
+            },
+            "type": "array",
+            "title": "Courses"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "institution",
+          "area",
+          "study_type"
+        ],
+        "title": "Education"
+      },
+      "EmailEventRead": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "job_application_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Application Id"
+          },
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "sender": {
+            "type": "string",
+            "title": "Sender"
+          },
+          "subject": {
+            "type": "string",
+            "title": "Subject"
+          },
+          "detected_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detected Status"
+          },
+          "received_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Received At"
+          },
+          "classification_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Classification Reason"
+          },
+          "match_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Match Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "job_application_id",
+          "provider",
+          "sender",
+          "subject",
+          "detected_status",
+          "received_at",
+          "classification_reason",
+          "match_reason"
+        ],
+        "title": "EmailEventRead"
+      },
+      "EngineResult": {
+        "properties": {
+          "engine": {
+            "type": "string",
+            "enum": [
+              "pypdf",
+              "pdfplumber",
+              "pdftotext"
+            ],
+            "title": "Engine"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "skipped",
+              "error"
+            ],
+            "title": "Status"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "raw_text": {
+            "type": "string",
+            "title": "Raw Text",
+            "default": ""
+          },
+          "char_count": {
+            "type": "integer",
+            "title": "Char Count",
+            "default": 0
+          },
+          "contact": {
+            "items": {
+              "$ref": "#/components/schemas/FieldCheck"
+            },
+            "type": "array",
+            "title": "Contact"
+          },
+          "bullets": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BulletRecovery"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reading_order": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadingOrder"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "glyph_issues": {
+            "items": {
+              "$ref": "#/components/schemas/GlyphIssue"
+            },
+            "type": "array",
+            "title": "Glyph Issues"
+          },
+          "keyword_coverage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KeywordCoverage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "engine",
+          "status",
+          "detail",
+          "raw_text",
+          "char_count",
+          "contact",
+          "bullets",
+          "reading_order",
+          "glyph_issues",
+          "keyword_coverage"
+        ],
+        "title": "EngineResult"
+      },
+      "EntryDiff": {
+        "properties": {
+          "section": {
+            "type": "string",
+            "enum": [
+              "experience",
+              "projects",
+              "education",
+              "skills"
+            ],
+            "title": "Section"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "kept",
+              "removed"
+            ],
+            "title": "Status"
+          },
+          "moved": {
+            "type": "boolean",
+            "title": "Moved"
+          },
+          "from_index": {
+            "type": "integer",
+            "title": "From Index"
+          },
+          "to_index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Index"
+          },
+          "bullets": {
+            "items": {
+              "$ref": "#/components/schemas/BulletDiff"
+            },
+            "type": "array",
+            "title": "Bullets"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ItemDiff"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "section",
+          "id",
+          "title",
+          "status",
+          "moved",
+          "from_index",
+          "to_index",
+          "bullets",
+          "items"
+        ],
+        "title": "EntryDiff"
+      },
+      "EvidenceRead": {
+        "properties": {
+          "where": {
+            "type": "string",
+            "title": "Where"
+          },
+          "ref": {
+            "type": "string",
+            "title": "Ref"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "where",
+          "ref",
+          "text"
+        ],
+        "title": "EvidenceRead"
+      },
+      "Experience": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+            "title": "Id"
+          },
+          "company": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Company"
+          },
+          "position": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Position"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "pattern": "^(?i:https?)://\\S+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "start_date": {
+            "type": "string",
+            "pattern": "^\\d{4}(-(0[1-9]|1[0-2]))?$",
+            "title": "Start Date"
+          },
+          "end_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}(-(0[1-9]|1[0-2]))?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date"
+          },
+          "highlights": {
+            "items": {
+              "$ref": "#/components/schemas/Bullet"
+            },
+            "type": "array",
+            "title": "Highlights"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "company",
+          "position",
+          "start_date"
+        ],
+        "title": "Experience"
+      },
+      "FieldCheck": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "title": "Field"
+          },
+          "expected": {
+            "type": "string",
+            "title": "Expected"
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "exact",
+              "spacing_only",
+              "missing"
+            ],
+            "title": "Level"
+          }
+        },
+        "type": "object",
+        "required": [
+          "field",
+          "expected",
+          "level"
+        ],
+        "title": "FieldCheck"
+      },
+      "FieldDiff": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "title": "Field"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "unchanged",
+              "edited",
+              "removed"
+            ],
+            "title": "Status"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          }
+        },
+        "type": "object",
+        "required": [
+          "field",
+          "status",
+          "before",
+          "after"
+        ],
+        "title": "FieldDiff"
+      },
+      "Flag": {
+        "properties": {
+          "severity": {
+            "type": "string",
+            "enum": [
+              "error",
+              "warning",
+              "info"
+            ],
+            "title": "Severity"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "engines": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "pypdf",
+                "pdfplumber",
+                "pdftotext"
+              ]
+            },
+            "type": "array",
+            "title": "Engines"
+          }
+        },
+        "type": "object",
+        "required": [
+          "severity",
+          "code",
+          "message",
+          "engines"
+        ],
+        "title": "Flag"
+      },
+      "FolderRead": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "exists": {
+            "type": "boolean",
+            "title": "Exists"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "exists"
+        ],
+        "title": "FolderRead"
+      },
+      "FontInfo": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "subtype": {
+            "type": "string",
+            "title": "Subtype"
+          },
+          "embedded": {
+            "type": "boolean",
+            "title": "Embedded"
+          },
+          "has_to_unicode": {
+            "type": "boolean",
+            "title": "Has To Unicode"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "subtype",
+          "embedded",
+          "has_to_unicode"
+        ],
+        "title": "FontInfo"
+      },
+      "FunnelRead": {
+        "properties": {
+          "sent": {
+            "type": "integer",
+            "title": "Sent"
+          },
+          "replied": {
+            "type": "integer",
+            "title": "Replied"
+          },
+          "advanced": {
+            "type": "integer",
+            "title": "Advanced"
+          },
+          "interviewed": {
+            "type": "integer",
+            "title": "Interviewed"
+          },
+          "offers": {
+            "type": "integer",
+            "title": "Offers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sent",
+          "replied",
+          "advanced",
+          "interviewed",
+          "offers"
+        ],
+        "title": "FunnelRead"
+      },
+      "GhostRead": {
+        "properties": {
+          "level": {
+            "type": "string",
+            "enum": [
+              "none",
+              "watch",
+              "likely"
+            ],
+            "title": "Level"
+          },
+          "days_listed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days Listed"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons"
+          }
+        },
+        "type": "object",
+        "required": [
+          "level",
+          "days_listed",
+          "reasons"
+        ],
+        "title": "GhostRead"
+      },
+      "GitHubMatchesRead": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "fetched_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Fetched At"
+          },
+          "cached": {
+            "type": "boolean",
+            "title": "Cached"
+          },
+          "jd_keywords": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Jd Keywords"
+          },
+          "matches": {
+            "items": {
+              "$ref": "#/components/schemas/RepoMatchRead"
+            },
+            "type": "array",
+            "title": "Matches"
+          }
+        },
+        "type": "object",
+        "required": [
+          "username",
+          "fetched_at",
+          "cached",
+          "jd_keywords",
+          "matches"
+        ],
+        "title": "GitHubMatchesRead"
+      },
+      "GlyphIssue": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "cid",
+              "private_use",
+              "ligature",
+              "replacement_char",
+              "control_char"
+            ],
+            "title": "Kind"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "sample": {
+            "type": "string",
+            "title": "Sample"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "count",
+          "sample"
+        ],
+        "title": "GlyphIssue"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "ItemDiff": {
+        "properties": {
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "kept",
+              "removed"
+            ],
+            "title": "Status"
+          },
+          "moved": {
+            "type": "boolean",
+            "title": "Moved"
+          }
+        },
+        "type": "object",
+        "required": [
+          "value",
+          "status",
+          "moved"
+        ],
+        "title": "ItemDiff",
+        "description": "A keyword, course or profile: these can only be kept, dropped or reordered."
+      },
+      "KeywordCoverage": {
+        "properties": {
+          "jd_source": {
+            "type": "string",
+            "enum": [
+              "job_application",
+              "request"
+            ],
+            "title": "Jd Source"
+          },
+          "jd_keywords": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Jd Keywords"
+          },
+          "matched": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Matched"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing"
+          },
+          "ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ratio"
+          }
+        },
+        "type": "object",
+        "required": [
+          "jd_source",
+          "jd_keywords",
+          "matched",
+          "missing",
+          "ratio"
+        ],
+        "title": "KeywordCoverage"
+      },
+      "LibraryFileRead": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "source_path": {
+            "type": "string",
+            "title": "Source Path"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          },
+          "page_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Count"
+          },
+          "first_seen_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "First Seen At"
+          },
+          "resume_version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resume Version Id"
+          },
+          "job_application_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Application Id"
+          },
+          "match_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Match Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "source_path",
+          "sha256",
+          "revision",
+          "size_bytes",
+          "page_count",
+          "first_seen_at",
+          "resume_version_id",
+          "job_application_id",
+          "match_reason"
+        ],
+        "title": "LibraryFileRead"
+      },
+      "LibraryStatus": {
+        "properties": {
+          "watching": {
+            "type": "boolean",
+            "title": "Watching"
+          },
+          "folders": {
+            "items": {
+              "$ref": "#/components/schemas/FolderRead"
+            },
+            "type": "array",
+            "title": "Folders"
+          }
+        },
+        "type": "object",
+        "required": [
+          "watching",
+          "folders"
+        ],
+        "title": "LibraryStatus"
+      },
+      "LinkRequest": {
+        "properties": {
+          "job_application_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Application Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_application_id"
+        ],
+        "title": "LinkRequest"
+      },
+      "MasterResumeCreate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "structured_json": {
+            "$ref": "#/components/schemas/ResumeDocument"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "structured_json"
+        ],
+        "title": "MasterResumeCreate"
+      },
+      "MasterResumeRead": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "structured_json": {
+            "$ref": "#/components/schemas/ResumeDocument"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "structured_json",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "MasterResumeRead"
+      },
+      "MasterResumeSummary": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "bullet_count": {
+            "type": "integer",
+            "title": "Bullet Count"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "bullet_count",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "MasterResumeSummary"
+      },
+      "MasterResumeUpdate": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "structured_json": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResumeDocument"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "MasterResumeUpdate"
+      },
+      "MobileStatus": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "running": {
+            "type": "boolean",
+            "title": "Running"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "port": {
+            "type": "integer",
+            "title": "Port"
+          },
+          "hosts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Hosts"
+          },
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceRead"
+            },
+            "type": "array",
+            "title": "Devices"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled",
+          "running",
+          "error",
+          "port",
+          "hosts",
+          "devices"
+        ],
+        "title": "MobileStatus"
+      },
+      "MobileSwitch": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "title": "MobileSwitch"
+      },
+      "PairingRead": {
+        "properties": {
+          "link": {
+            "type": "string",
+            "title": "Link"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          },
+          "qr": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Qr"
+          }
+        },
+        "type": "object",
+        "required": [
+          "link",
+          "expires_at",
+          "qr"
+        ],
+        "title": "PairingRead"
+      },
+      "Profile": {
+        "properties": {
+          "network": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Network"
+          },
+          "username": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Username"
+          },
+          "url": {
+            "type": "string",
+            "maxLength": 2000,
+            "pattern": "^(?i:https?)://\\S+$",
+            "title": "Url"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "network",
+          "username",
+          "url"
+        ],
+        "title": "Profile"
+      },
+      "Project": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "pattern": "^(?i:https?)://\\S+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}(-(0[1-9]|1[0-2]))?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          },
+          "end_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}(-(0[1-9]|1[0-2]))?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date"
+          },
+          "keywords": {
+            "items": {
+              "type": "string",
+              "maxLength": 500,
+              "minLength": 1
+            },
+            "type": "array",
+            "title": "Keywords"
+          },
+          "highlights": {
+            "items": {
+              "$ref": "#/components/schemas/Bullet"
+            },
+            "type": "array",
+            "title": "Highlights"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "Project"
+      },
+      "ProposedEdit": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "bullet_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bullet Id"
+          },
+          "before": {
+            "type": "string",
+            "title": "Before"
+          },
+          "after": {
+            "type": "string",
+            "title": "After"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "bullet_id",
+          "before",
+          "after",
+          "reason"
+        ],
+        "title": "ProposedEdit"
+      },
+      "ReadingOrder": {
+        "properties": {
+          "in_order": {
+            "type": "boolean",
+            "title": "In Order"
+          },
+          "out_of_order_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Out Of Order Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "in_order",
+          "out_of_order_ids"
+        ],
+        "title": "ReadingOrder"
+      },
+      "RejectedChange": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "proposed": {
+            "type": "string",
+            "title": "Proposed"
+          },
+          "violations": {
+            "items": {
+              "$ref": "#/components/schemas/Violation"
+            },
+            "type": "array",
+            "title": "Violations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "proposed",
+          "violations"
+        ],
+        "title": "RejectedChange"
+      },
+      "RepoMatchRead": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "stars": {
+            "type": "integer",
+            "title": "Stars"
+          },
+          "pushed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Pushed At"
+          },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Languages"
+          },
+          "score": {
+            "type": "number",
+            "title": "Score"
+          },
+          "matched": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Matched"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "url",
+          "description",
+          "stars",
+          "pushed_at",
+          "languages",
+          "score",
+          "matched",
+          "reasons"
+        ],
+        "title": "RepoMatchRead"
+      },
+      "RequirementRead": {
+        "properties": {
+          "keyword": {
+            "type": "string",
+            "title": "Keyword"
+          },
+          "coverage": {
+            "type": "string",
+            "enum": [
+              "shown",
+              "cut",
+              "missing"
+            ],
+            "title": "Coverage"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceRead"
+            },
+            "type": "array",
+            "title": "Evidence"
+          }
+        },
+        "type": "object",
+        "required": [
+          "keyword",
+          "coverage",
+          "evidence"
+        ],
+        "title": "RequirementRead"
+      },
+      "ResumeDiff": {
+        "properties": {
+          "base": {
+            "$ref": "#/components/schemas/ResumeDocument"
+          },
+          "basics": {
+            "items": {
+              "$ref": "#/components/schemas/FieldDiff"
+            },
+            "type": "array",
+            "title": "Basics"
+          },
+          "profiles": {
+            "items": {
+              "$ref": "#/components/schemas/ItemDiff"
+            },
+            "type": "array",
+            "title": "Profiles"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/EntryDiff"
+            },
+            "type": "array",
+            "title": "Entries"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/DiffStats"
+          }
+        },
+        "type": "object",
+        "required": [
+          "base",
+          "basics",
+          "profiles",
+          "entries",
+          "stats"
+        ],
+        "title": "ResumeDiff"
+      },
+      "ResumeDocument": {
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "const": 1,
+            "title": "Schema Version",
+            "default": 1
+          },
+          "basics": {
+            "$ref": "#/components/schemas/Basics"
+          },
+          "experience": {
+            "items": {
+              "$ref": "#/components/schemas/Experience"
+            },
+            "type": "array",
+            "title": "Experience"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/Project"
+            },
+            "type": "array",
+            "title": "Projects"
+          },
+          "education": {
+            "items": {
+              "$ref": "#/components/schemas/Education"
+            },
+            "type": "array",
+            "title": "Education"
+          },
+          "skills": {
+            "items": {
+              "$ref": "#/components/schemas/SkillGroup"
+            },
+            "type": "array",
+            "title": "Skills"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "basics"
+        ],
+        "title": "ResumeDocument"
+      },
+      "ResumeGroupRead": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "tailored",
+              "as_is",
+              "none"
+            ],
+            "title": "Kind"
+          },
+          "master_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Master Id"
+          },
+          "master_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Master Name"
+          },
+          "funnel": {
+            "$ref": "#/components/schemas/FunnelRead"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "master_id",
+          "master_name",
+          "funnel"
+        ],
+        "title": "ResumeGroupRead"
+      },
+      "SentRead": {
+        "properties": {
+          "application_id": {
+            "type": "integer",
+            "title": "Application Id"
+          },
+          "company": {
+            "type": "string",
+            "title": "Company"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ApplicationStatus"
+          },
+          "applied_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Applied At"
+          },
+          "furthest": {
+            "$ref": "#/components/schemas/ApplicationStatus"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "replied",
+              "waiting",
+              "no_reply"
+            ],
+            "title": "Outcome"
+          },
+          "days_to_reply": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days To Reply"
+          },
+          "version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version Id"
+          },
+          "master_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Master Id"
+          },
+          "master_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Master Name"
+          },
+          "resume_kind": {
+            "type": "string",
+            "enum": [
+              "tailored",
+              "as_is",
+              "none"
+            ],
+            "title": "Resume Kind"
+          }
+        },
+        "type": "object",
+        "required": [
+          "application_id",
+          "company",
+          "role",
+          "status",
+          "applied_at",
+          "furthest",
+          "outcome",
+          "days_to_reply",
+          "version_id",
+          "master_id",
+          "master_name",
+          "resume_kind"
+        ],
+        "title": "SentRead"
+      },
+      "SkillGroup": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "keywords": {
+            "items": {
+              "type": "string",
+              "maxLength": 500,
+              "minLength": 1
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Keywords"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "keywords"
+        ],
+        "title": "SkillGroup"
+      },
+      "SnapshotRead": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "final_url": {
+            "type": "string",
+            "title": "Final Url"
+          },
+          "http_status": {
+            "type": "integer",
+            "title": "Http Status"
+          },
+          "fetched_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Fetched At"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "content_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Sha256"
+          },
+          "listing_state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "closed",
+              "unknown"
+            ],
+            "title": "Listing State"
+          },
+          "closed_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed Reason"
+          },
+          "date_posted": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Posted"
+          },
+          "valid_through": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Through"
+          },
+          "has_text": {
+            "type": "boolean",
+            "title": "Has Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "url",
+          "final_url",
+          "http_status",
+          "fetched_at",
+          "title",
+          "content_sha256",
+          "listing_state",
+          "closed_reason",
+          "date_posted",
+          "valid_through",
+          "has_text"
+        ],
+        "title": "SnapshotRead"
+      },
+      "SnapshotRequest": {
+        "properties": {
+          "url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url",
+            "description": "Defaults to the application's job_url"
+          },
+          "use_as_description": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Use As Description",
+            "description": "Save the extracted text as the archived job description. Defaults to true when the application has none yet."
+          }
+        },
+        "type": "object",
+        "title": "SnapshotRequest"
+      },
+      "SyncReportRead": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "scanned": {
+            "type": "integer",
+            "title": "Scanned"
+          },
+          "relevant": {
+            "type": "integer",
+            "title": "Relevant"
+          },
+          "already_seen": {
+            "type": "integer",
+            "title": "Already Seen"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ChangeRead"
+            },
+            "type": "array",
+            "title": "Changes"
+          },
+          "unmatched": {
+            "type": "integer",
+            "title": "Unmatched"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "scanned",
+          "relevant",
+          "already_seen",
+          "changes",
+          "unmatched"
+        ],
+        "title": "SyncReportRead"
+      },
+      "SyncRequest": {
+        "properties": {
+          "days": {
+            "type": "integer",
+            "maximum": 365.0,
+            "minimum": 1.0,
+            "title": "Days",
+            "default": 30
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "gmail",
+                  "outlook"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          }
+        },
+        "type": "object",
+        "title": "SyncRequest"
+      },
+      "TailorProposal": {
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": [
+              "llm",
+              "keywords"
+            ],
+            "title": "Method"
+          },
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "prompt_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Version"
+          },
+          "fallback_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback Reason",
+            "description": "Why auto mode fell back to keyword ranking"
+          },
+          "tailored_json": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Tailored Json"
+          },
+          "diff": {
+            "$ref": "#/components/schemas/ResumeDiff"
+          },
+          "edits": {
+            "items": {
+              "$ref": "#/components/schemas/ProposedEdit"
+            },
+            "type": "array",
+            "title": "Edits"
+          },
+          "rejected": {
+            "items": {
+              "$ref": "#/components/schemas/RejectedChange"
+            },
+            "type": "array",
+            "title": "Rejected"
+          },
+          "ignored_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Ignored Ids",
+            "description": "Ids the model returned that the master lacks"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "method",
+          "provider",
+          "model",
+          "prompt_version",
+          "fallback_reason",
+          "tailored_json",
+          "diff",
+          "edits",
+          "rejected",
+          "ignored_ids",
+          "notes"
+        ],
+        "title": "TailorProposal"
+      },
+      "TailorRequest": {
+        "properties": {
+          "master_id": {
+            "type": "integer",
+            "title": "Master Id"
+          },
+          "job_application_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Application Id"
+          },
+          "jd_text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jd Text",
+            "description": "Job description. Defaults to the application's archived copy."
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "llm",
+              "keywords"
+            ],
+            "title": "Method",
+            "description": "llm: the configured model. keywords: deterministic ranking only. auto: the model if it is reachable, otherwise keywords.",
+            "default": "auto"
+          }
+        },
+        "type": "object",
+        "required": [
+          "master_id"
+        ],
+        "title": "TailorRequest"
+      },
+      "TailoringPreview": {
+        "properties": {
+          "violations": {
+            "items": {
+              "$ref": "#/components/schemas/Violation"
+            },
+            "type": "array",
+            "title": "Violations"
+          },
+          "diff": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResumeDiff"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "violations",
+          "diff"
+        ],
+        "title": "TailoringPreview"
+      },
+      "TailoringPreviewRequest": {
+        "properties": {
+          "master_id": {
+            "type": "integer",
+            "title": "Master Id"
+          },
+          "tailored_json": {
+            "$ref": "#/components/schemas/ResumeDocument"
+          }
+        },
+        "type": "object",
+        "required": [
+          "master_id",
+          "tailored_json"
+        ],
+        "title": "TailoringPreviewRequest"
+      },
+      "TimelineRead": {
+        "properties": {
+          "received_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Received At"
+          },
+          "subject": {
+            "type": "string",
+            "title": "Subject"
+          },
+          "detected_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detected Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "received_at",
+          "subject",
+          "detected_status"
+        ],
+        "title": "TimelineRead"
+      },
+      "ToolStatusRead": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "required_for": {
+            "type": "string",
+            "title": "Required For"
+          },
+          "install_hint": {
+            "type": "string",
+            "title": "Install Hint"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "available",
+          "path",
+          "version",
+          "required_for",
+          "install_hint"
+        ],
+        "title": "ToolStatusRead"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "VersionCreate": {
+        "properties": {
+          "master_id": {
+            "type": "integer",
+            "title": "Master Id"
+          },
+          "job_application_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Application Id"
+          },
+          "tailored_json": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResumeDocument"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Tailored content. Omit to snapshot the master unchanged. It must pass the tailoring guardrails (only existing entries/bullets, minimal edits)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "master_id"
+        ],
+        "title": "VersionCreate"
+      },
+      "VersionRead": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "master_id": {
+            "type": "integer",
+            "title": "Master Id"
+          },
+          "job_application_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Application Id"
+          },
+          "tailored_json": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Tailored Json"
+          },
+          "diff_stats": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiffStats"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "compiled_pdf_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compiled Pdf Path"
+          },
+          "pdf_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pdf Sha256"
+          },
+          "has_ats_report": {
+            "type": "boolean",
+            "title": "Has Ats Report"
+          },
+          "ats_passed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ats Passed"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "master_id",
+          "job_application_id",
+          "tailored_json",
+          "diff_stats",
+          "compiled_pdf_path",
+          "pdf_sha256",
+          "has_ats_report",
+          "ats_passed",
+          "created_at"
+        ],
+        "title": "VersionRead"
+      },
+      "Violation": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "unknown_id",
+              "wrong_section",
+              "parent_changed",
+              "fact_changed",
+              "new_item",
+              "duplicate_item",
+              "new_number",
+              "new_term",
+              "buzzword",
+              "rewrite_too_large",
+              "too_long"
+            ],
+            "title": "Code"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "path",
+          "message"
+        ],
+        "title": "Violation"
+      },
+      "WeekRead": {
+        "properties": {
+          "starts_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Starts On"
+          },
+          "sent": {
+            "type": "integer",
+            "title": "Sent"
+          },
+          "replied": {
+            "type": "integer",
+            "title": "Replied"
+          }
+        },
+        "type": "object",
+        "required": [
+          "starts_on",
+          "sent",
+          "replied"
+        ],
+        "title": "WeekRead"
+      }
+    }
+  }
+}

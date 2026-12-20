@@ -1,0 +1,364 @@
+import Foundation
+import Observation
+
+/// The app's state. The screen always shows the local copy; syncing happens behind it.
+@MainActor
+@Observable
+final class AppModel {
+    enum SyncState: Equatable {
+        case idle, syncing
+        case failed(String)
+    }
+
+    private(set) var connection: MacConnection?
+    private(set) var syncState = SyncState.idle
+    /// Nil until iOS has answered, so nothing offers to turn on what is already on.
+    private(set) var permission: ReminderPermission?
+    private(set) var pendingChanges: [PendingChange]
+    private var snapshot: LocalStore.Snapshot
+    /// Bumped when a PDF is saved, so views look at the disk again.
+    private var pdfRevision = 0
+
+    /// Applications on the navigation stack.
+    var path: [Int] = []
+    /// A scanned code waiting for confirmation.
+    var pairingRequest: PairingLink?
+    /// Queue of user-facing notices so back-to-back conflicts never overwrite each other.
+    private var noticeQueue: [String] = []
+    var notice: String? {
+        get { noticeQueue.first }
+        set {
+            if let value = newValue {
+                if noticeQueue.last != value { noticeQueue.append(value) }
+            } else if !noticeQueue.isEmpty {
+                noticeQueue.removeFirst()
+            }
+        }
+    }
+
+    private let store: LocalStore
+    private let connections: any ConnectionStore
+    private let reminders: any ReminderScheduler
+    private let makeAPI: @Sendable (MacConnection) -> any MacAPI
+    private let now: @Sendable () -> Date
+    private var api: (any MacAPI)?
+    private var isSyncing = false
+    private var syncAgain = false
+    private var reminderWork: Task<Void, Never>?
+
+    init(
+        store: LocalStore = .standard,
+        connections: any ConnectionStore = KeychainConnectionStore(),
+        reminders: any ReminderScheduler = NotificationReminders(),
+        makeAPI: @escaping @Sendable (MacConnection) -> any MacAPI = { MacClient($0) },
+        now: @escaping @Sendable () -> Date = { .now }
+    ) {
+        self.store = store
+        self.connections = connections
+        self.reminders = reminders
+        self.makeAPI = makeAPI
+        self.now = now
+        let connection = connections.load()
+        self.connection = connection
+        api = connection.map(makeAPI)
+        // Without a pairing, leftovers on disk belong to nobody.
+        snapshot = connection == nil ? LocalStore.Snapshot() : store.loadSnapshot()
+        pendingChanges = connection == nil ? [] : store.loadOutbox()
+    }
+
+    // MARK: - Reading
+
+    var applications: [JobApplication] { snapshot.applications.map { $0.applying(pendingChanges) } }
+    var syncedAt: Date? { snapshot.syncedAt }
+
+    func application(_ id: Int) -> JobApplication? {
+        snapshot.applications.first { $0.id == id }?.applying(pendingChanges)
+    }
+
+    func hasPendingChange(_ id: Int) -> Bool {
+        pendingChanges.contains { $0.applicationID == id }
+    }
+
+    func pdfURL(_ document: Document) -> URL? {
+        _ = pdfRevision
+        return store.pdf(document.sha256)
+    }
+
+    // MARK: - Changing
+
+    func setStatus(_ id: Int, to status: ApplicationStatus) {
+        guard let current = application(id)?.status, current != status else { return }
+        add(PendingChange(applicationID: id, madeAt: now(), kind: .status(from: current, to: status)))
+    }
+
+    func setFollowUp(_ id: Int, to date: Date?) {
+        guard let current = application(id), current.nextFollowUpAt != date else { return }
+        // Only the latest reminder matters; statuses are all kept because they are history.
+        pendingChanges.removeAll { $0.applicationID == id && $0.isFollowUp }
+        add(
+            PendingChange(applicationID: id, madeAt: now(), kind: .followUp(date)),
+            askForReminderPermission: date != nil)
+    }
+
+    private func add(_ change: PendingChange, askForReminderPermission: Bool = false) {
+        pendingChanges.append(change)
+        saveOutbox()
+        Task {
+            if askForReminderPermission && permission == .notAsked {
+                await allowReminders()
+            } else {
+                await refreshReminders()
+            }
+            await sync()
+        }
+    }
+
+    private func saveOutbox() {
+        do { try store.save(pendingChanges) } catch {
+            notice = "This change couldn't be saved on your iPhone. Check that it has free storage."
+        }
+    }
+
+    // MARK: - Syncing
+
+    private struct Superseded: Error {}
+
+    /// Send what changed here, fetch what changed on the Mac, then download missing PDFs.
+    func sync() async {
+        guard let api, let token = connection?.token else { return }
+        guard !isSyncing else {
+            syncAgain = true
+            return
+        }
+        isSyncing = true
+        syncState = .syncing
+        defer { isSyncing = false }
+
+        var failedReason: String?
+        repeat {
+            syncAgain = false
+            failedReason = nil
+            do {
+                try await sendChanges(api, token)
+                try await fetchApplications(api, token)
+                try await downloadPDFs(api, token)
+            } catch is Superseded {
+                return
+            } catch where connection?.token != token {
+                return  // a late failure from a Mac this phone has since left
+            } catch APIError.notPaired {
+                await forget()
+                notice = "This iPhone was removed from Stint on your Mac, so its copies were erased. "
+                    + "To use it again, pair it from the Phone page."
+                return
+            } catch {
+                failedReason = Self.describe(error)
+                syncAgain = false
+            }
+        } while syncAgain
+
+        syncState = failedReason.map(SyncState.failed) ?? .idle
+        await refreshReminders()
+    }
+
+    /// After waiting on the network, make sure the phone is still paired with the same Mac.
+    private func check(_ token: String) throws {
+        if connection?.token != token { throw Superseded() }
+    }
+
+    private func sendChanges(_ api: any MacAPI, _ token: String) async throws {
+        while let change = pendingChanges.first {
+            do {
+                let updated = try await api.send(change)
+                try check(token)
+                // Remove from outbox as soon as the Mac confirms receipt so a disk write error
+                // never leaves an already-applied change stranded in the outbox.
+                drop { $0.id == change.id }
+                if let index = snapshot.applications.firstIndex(where: { $0.id == updated.id }) {
+                    snapshot.applications[index] = updated
+                    try store.save(snapshot)
+                }
+            } catch APIError.conflict(let message) {
+                try check(token)
+                // Later status changes were built on this one, so they go with it.
+                drop { $0.applicationID == change.applicationID && !$0.isFollowUp }
+                notice = "\(message) Your change on this iPhone wasn't applied."
+            } catch APIError.gone {
+                try check(token)
+                let company = application(change.applicationID)?.company ?? "That application"
+                drop { $0.applicationID == change.applicationID }
+                notice = "\(company) was deleted on your Mac, so your change wasn't applied."
+            } catch APIError.rejected(let message) {
+                try check(token)
+                if change.isFollowUp {
+                    drop { $0.id == change.id }
+                } else {
+                    drop { $0.applicationID == change.applicationID && !$0.isFollowUp }
+                }
+                notice = "A change wasn't applied: \(message)"
+            }
+        }
+    }
+
+    private func drop(_ matches: (PendingChange) -> Bool) {
+        pendingChanges.removeAll(where: matches)
+        saveOutbox()
+    }
+
+    private func fetchApplications(_ api: any MacAPI, _ token: String) async throws {
+        let payload = try await api.sync(etag: snapshot.etag)
+        try check(token)
+        if let payload {
+            snapshot.applications = payload.applications
+            snapshot.etag = payload.etag
+        }
+        snapshot.syncedAt = now()
+        try store.save(snapshot)
+    }
+
+    private func downloadPDFs(_ api: any MacAPI, _ token: String) async throws {
+        let wanted = Set(snapshot.applications.flatMap(\.documents).map(\.sha256))
+        for sha256 in wanted.sorted() where store.pdf(sha256) == nil {
+            let generation = store.generation
+            do {
+                let data = try await api.pdf(sha256)
+                try check(token)
+                let store = store
+                try await Task.detached {
+                    try store.savePDF(data, sha256: sha256, expectedGeneration: generation)
+                }.value
+                try check(token)
+                pdfRevision += 1
+            } catch APIError.gone {
+                continue  // replaced on the Mac since the list was made; the next sync sorts it out
+            } catch is LocalStore.WrongContent {
+                continue  // never show a file that isn't exactly the one that was sent
+            }
+        }
+        store.removePDFs(except: wanted)
+    }
+
+    private static func describe(_ error: any Error) -> String {
+        switch error as? APIError {
+        case .unreachable: "Can't reach your Mac"
+        case .wrongComputer: "Your Mac's identity changed. Pair again to keep syncing"
+        case .server(let code): "Your Mac answered with an error (\(code))"
+        case nil: "This iPhone couldn't save the latest copy. Check its free storage"
+        default: "Sync stopped"
+        }
+    }
+
+    // MARK: - Pairing
+
+    func open(_ url: URL) { openPasted(url.absoluteString) }
+
+    func openPasted(_ text: String) {
+        let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines))
+        if let link = url.flatMap(PairingLink.init) {
+            pairingRequest = link
+        } else {
+            notice = "That isn't a Stint pairing link. Open the Phone page in Stint on your Mac "
+                + "and scan the code shown there."
+        }
+    }
+
+    /// Returns a message to show when it didn't work.
+    func pair(_ link: PairingLink, deviceName: String) async -> String? {
+        let new: MacConnection
+        do {
+            new = try await MacClient.pair(link, deviceName: deviceName)
+        } catch {
+            return switch error {
+            case .unreachable:
+                "Can't reach \(link.name). Check that this iPhone is on the same Wi-Fi, that Stint is "
+                    + "running, and that Stint may use the local network in Settings."
+            case .wrongComputer:
+                "The computer that answered isn't the one that made this code. Show a new code and scan it again."
+            case .rejected(let message): message
+            default: "\(link.name) couldn't finish pairing. Show a new code and try again."
+            }
+        }
+        return adopt(new)
+    }
+
+    /// Switch to a newly paired Mac, saving to the keychain first so a keychain failure never
+    /// destroys the previous pairing or local copies.
+    func adopt(_ new: MacConnection) -> String? {
+        let previous = api
+        do { try connections.save(new) } catch {
+            let orphaned = makeAPI(new)
+            Task { try? await orphaned.unpair() }
+            return "The pairing couldn't be saved in this iPhone's keychain. Try again."
+        }
+        if let previous { Task { try? await previous.unpair() } }
+        store.erase()
+        connection = new
+        api = makeAPI(new)
+        snapshot = LocalStore.Snapshot()
+        pendingChanges = []
+        path = []
+        syncState = .idle
+        syncAgain = false
+        pairingRequest = nil
+        Task {
+            await clearReminders()
+            await sync()
+        }
+        return nil
+    }
+
+    func unpair() async {
+        let api = api
+        let name = connection?.name ?? "your Mac"
+        await forget()
+        do { try await api?.unpair() } catch .notPaired { return } catch {
+            notice = "This iPhone's copies are erased, but \(name) couldn't be reached. "
+                + "Remove this iPhone on the Phone page there too."
+        }
+    }
+
+    private func forget() async {
+        connections.delete()
+        store.erase()
+        connection = nil
+        api = nil
+        snapshot = LocalStore.Snapshot()
+        pendingChanges = []
+        path = []
+        syncState = .idle
+        syncAgain = false
+        await clearReminders()
+    }
+
+    // MARK: - Reminders
+
+    func allowReminders() async {
+        await reminders.askPermission()
+        await refreshReminders()
+    }
+
+    /// Clear all pending and delivered notifications regardless of current permission state.
+    private func clearReminders() async {
+        let previous = reminderWork
+        let work = Task {
+            await previous?.value
+            await reminders.clearAll()
+            permission = await reminders.permission()
+        }
+        reminderWork = work
+        await work.value
+    }
+
+    /// One at a time, so an older list never lands on top of a newer one.
+    func refreshReminders() async {
+        let previous = reminderWork
+        let work = Task {
+            await previous?.value
+            permission = await reminders.permission()
+            guard permission == .allowed else { return }
+            await reminders.schedule(ReminderPlan.make(for: applications, now: now()))
+        }
+        reminderWork = work
+        await work.value
+    }
+}

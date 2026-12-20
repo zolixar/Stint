@@ -1,0 +1,236 @@
+import SwiftUI
+
+struct ApplicationView: View {
+    let id: Int
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if let application = model.application(id) {
+            ApplicationDetail(application: application)
+        } else {
+            ContentUnavailableView(
+                "Not here any more", systemImage: "tray",
+                description: Text("This application was deleted on your Mac."))
+                .background(Color.paper)
+        }
+    }
+}
+
+private struct ApplicationDetail: View {
+    let application: JobApplication
+    @Environment(AppModel.self) private var model
+    @State private var picksDate = false
+    @State private var hapticCount = 0
+
+    private var calendar: Calendar { .current }
+
+    var body: some View {
+        List {
+            Group {
+                Section {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(application.company)
+                            .font(.system(.largeTitle, design: .serif, weight: .semibold))
+                            .accessibilityAddTraits(.isHeader)
+                        Text(application.role).foregroundStyle(.graphite)
+                    }
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(.init(top: 0, leading: 4, bottom: 0, trailing: 4))
+                }
+                Section {
+                    Picker("Status", selection: status) {
+                        ForEach(ApplicationStatus.allCases, id: \.self) { Text($0.label).tag($0) }
+                    }
+                    if !application.status.isClosed {
+                        followUp
+                        if application.nextFollowUpAt != nil, model.permission == .notAsked {
+                            Button("Turn on notifications on this iPhone") {
+                                Task { await model.allowReminders() }
+                            }
+                        }
+                    }
+                } footer: {
+                    if model.hasPendingChange(application.id) {
+                        Text("Not sent to your Mac yet. It will go out on your next sync.")
+                    }
+                }
+                if application.status == .interview { afterInterview }
+                sent
+                listing
+                if !application.history.isEmpty { history }
+            }
+            .listRowBackground(Color.sheet)
+        }
+        .onPaper()
+        .navigationTitle(application.company)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            // The company is already the page's own title.
+            ToolbarItem(placement: .principal) { Text("") .accessibilityHidden(true) }
+        }
+        .sensoryFeedback(.success, trigger: hapticCount)
+        .sheet(isPresented: $picksDate) {
+            FollowUpPicker(start: application.nextFollowUpAt) {
+                model.setFollowUp(application.id, to: $0)
+            }
+        }
+    }
+
+    private var status: Binding<ApplicationStatus> {
+        Binding(
+            get: { application.status },
+            set: { next in
+                if next != application.status {
+                    model.setStatus(application.id, to: next)
+                    if next != .rejected && next != .ghosted { hapticCount += 1 }
+                }
+            })
+    }
+
+    private func remind(inDays days: Int) {
+        model.setFollowUp(application.id, to: calendar.morning(inDays: days, from: .now))
+    }
+
+    private var followUp: some View {
+        LabeledContent("Follow up") {
+            Menu {
+                Button("In 3 days") { remind(inDays: 3) }
+                Button("In a week") { remind(inDays: 7) }
+                Button("Pick a date…") { picksDate = true }
+                if application.nextFollowUpAt != nil {
+                    Button("Clear", role: .destructive) { model.setFollowUp(application.id, to: nil) }
+                }
+            } label: {
+                if let date = application.nextFollowUpAt {
+                    let late = calendar.days(from: .now, to: date) < 0
+                    Text("\(date.formatted(.dateTime.month().day())), \(DayText.relative(date))")
+                        .foregroundStyle(late ? .redPencil : .bluePencil)
+                } else {
+                    Text("Set a reminder")
+                }
+            }
+        }
+    }
+
+    private var afterInterview: some View {
+        Section {
+            Button("Waiting to hear back, remind me in 5 days") { remind(inDays: 5) }
+            Button("They made an offer") {
+                model.setStatus(application.id, to: .offer)
+                hapticCount += 1
+            }
+            Button("They said no") { model.setStatus(application.id, to: .rejected) }
+                .foregroundStyle(.redPencil)
+        } header: {
+            SectionTitle("How did the interview go?")
+        }
+    }
+
+    private var sent: some View {
+        Section {
+            if application.documents.isEmpty {
+                Text("No PDF is linked to this application.").foregroundStyle(.graphite)
+            }
+            ForEach(application.documents) { document in
+                if let url = model.pdfURL(document) {
+                    NavigationLink {
+                        PDFScreen(document: document, url: url)
+                    } label: {
+                        DocumentRow(document: document, isSaved: true)
+                    }
+                } else {
+                    DocumentRow(document: document, isSaved: false)
+                }
+            }
+        } header: {
+            SectionTitle("Resume")
+        }
+    }
+
+    private var listing: some View {
+        Section {
+            if let description = application.description, !description.isEmpty {
+                NavigationLink("Job description") {
+                    JobDescriptionView(company: application.company, markdown: description)
+                }
+            } else {
+                Text("No job description was saved.").foregroundStyle(.graphite)
+            }
+            if let url = application.listingURL {
+                Link("Open the listing in Safari", destination: url)
+            }
+        } header: {
+            SectionTitle("Listing")
+        }
+    }
+
+    private var history: some View {
+        Section {
+            ForEach(Array(application.history.enumerated().reversed()), id: \.offset) { _, item in
+                LabeledContent {
+                    Text(item.changedAt, format: .dateTime.month().day())
+                } label: {
+                    Text(item.toStatus.label)
+                    if item.source == .email { Text("From an email") }
+                }
+            }
+        } header: {
+            SectionTitle("History")
+        }
+    }
+}
+
+private struct DocumentRow: View {
+    let document: Document
+    let isSaved: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(document.name)
+            Text(detail).font(.footnote).foregroundStyle(.graphite)
+        }
+        .foregroundStyle(isSaved ? .ink : .graphite)
+    }
+
+    private var detail: String {
+        let date = document.createdAt.formatted(.dateTime.month().day())
+        return isSaved ? "\(date), saved on this iPhone" : "\(date), not downloaded yet"
+    }
+}
+
+private struct FollowUpPicker: View {
+    let onSave: (Date) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var date: Date
+
+    init(start: Date?, onSave: @escaping (Date) -> Void) {
+        self.onSave = onSave
+        let tomorrow = Calendar.current.morning(inDays: 1, from: .now)
+        _date = State(initialValue: max(start ?? tomorrow, tomorrow))
+    }
+
+    var body: some View {
+        NavigationStack {
+            DatePicker(
+                "Follow up on", selection: $date,
+                in: Calendar.current.morning(inDays: 1, from: .now)..., displayedComponents: .date
+            )
+            .datePickerStyle(.graphical)
+            .padding(.horizontal)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .background(Color.paper)
+            .navigationTitle("Follow up on")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Set reminder") {
+                        onSave(Calendar.current.morning(of: date))
+                        dismiss()
+                    }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}

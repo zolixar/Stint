@@ -1,0 +1,253 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+
+import type { ATSReport, Resume, ResumeDiff } from "@/lib/api/types";
+
+import { AtsInspector, highlightKeywords } from "./ats-inspector";
+import { ProofDiff } from "./proof-diff";
+import { ResumeSheet, dateRange, formatYearMonth } from "./resume-sheet";
+
+const sampleResume: Resume = {
+  schema_version: 1,
+  basics: {
+    name: "Nadia Okafor",
+    label: "Backend Engineer",
+    email: "nadia@example.com",
+    phone: "+1 555 0100",
+    location: "Chicago, IL",
+    url: "https://nadia.dev/",
+    summary: "Backend engineer building Python services.",
+    profiles: [{ network: "GitHub", username: "nadia", url: "https://github.com/nadia/" }],
+  },
+  experience: [
+    {
+      id: "exp.ledgerline",
+      company: "Ledgerline",
+      position: "Senior Software Engineer",
+      location: "Chicago, IL",
+      start_date: "2023-03",
+      end_date: null,
+      highlights: [
+        { id: "exp.ledgerline.1", text: "Rebuilt invoice reconciliation in Python.", tags: [] },
+        { id: "exp.ledgerline.2", text: "Mentored three junior engineers.", tags: [] },
+      ],
+    },
+  ],
+  projects: [],
+  education: [
+    {
+      id: "edu.uiuc",
+      institution: "University of Illinois",
+      study_type: "B.S.",
+      area: "Computer Science",
+      start_date: "2016-08",
+      end_date: "2020-05",
+      courses: ["Distributed Systems"],
+    },
+  ],
+  skills: [{ id: "skills.lang", name: "Languages", keywords: ["Python", "SQL", "Bash"] }],
+};
+
+describe("ResumeSheet", () => {
+  it("formats YYYY-MM dates and ranges", () => {
+    expect(formatYearMonth("2023-03")).toBe("Mar 2023");
+    expect(formatYearMonth(null)).toBe("Present");
+    expect(dateRange("2023-03", null)).toBe("Mar 2023 – Present");
+    expect(dateRange(null, null)).toBe("");
+  });
+
+  it("renders stable margin ids and strips URL protocols", () => {
+    const html = renderToStaticMarkup(createElement(ResumeSheet, { resume: sampleResume }));
+    expect(html).toContain("Nadia Okafor");
+    expect(html).toContain("exp.ledgerline.1");
+    expect(html).toContain("nadia.dev");
+    expect(html).not.toContain("https://nadia.dev");
+  });
+});
+
+describe("ProofDiff", () => {
+  it("renders struck deletions, inserted text, and move annotations", () => {
+    const diff: ResumeDiff = {
+      base: sampleResume,
+      basics: [{ field: "summary", status: "unchanged", before: "x", after: "x" }],
+      profiles: [],
+      entries: [
+        {
+          section: "experience",
+          id: "exp.ledgerline",
+          title: "Senior Software Engineer, Ledgerline",
+          status: "kept",
+          moved: false,
+          from_index: 0,
+          to_index: 0,
+          bullets: [
+            {
+              id: "exp.ledgerline.1",
+              status: "edited",
+              moved: true,
+              from_index: 1,
+              to_index: 0,
+              before: "Rebuilt invoice reconciliation in Python.",
+              after: "Rebuilt the invoice pipeline in Python.",
+            },
+            {
+              id: "exp.ledgerline.2",
+              status: "removed",
+              moved: false,
+              from_index: 0,
+              to_index: null,
+              before: "Mentored three junior engineers.",
+              after: null,
+            },
+          ],
+          items: [
+            { value: "Python", status: "kept", moved: false },
+            { value: "Bash", status: "removed", moved: false },
+          ],
+        },
+      ],
+      stats: {
+        bullets_unchanged: 0,
+        bullets_edited: 1,
+        bullets_moved: 1,
+        bullets_removed: 1,
+        entries_moved: 0,
+        entries_removed: 0,
+      },
+    };
+    const html = renderToStaticMarkup(createElement(ProofDiff, { diff }));
+    expect(html).toContain('class="mark-del"');
+    expect(html).toContain('class="mark-ins"');
+    expect(html).toContain("edited; moved from 2nd to 1st");
+    expect(html).toContain("cut Bash");
+  });
+
+  it("shows master order on the left and tailored order on the right for reordered skills", () => {
+    const diff: ResumeDiff = {
+      base: sampleResume,
+      basics: [],
+      profiles: [],
+      entries: [
+        {
+          section: "skills",
+          id: "skills.lang",
+          title: "Languages",
+          status: "kept",
+          moved: false,
+          from_index: 0,
+          to_index: 0,
+          bullets: [],
+          items: [
+            { value: "SQL", status: "kept", moved: true },
+            { value: "Python", status: "kept", moved: false },
+            { value: "Bash", status: "removed", moved: false },
+          ],
+        },
+      ],
+      stats: {
+        bullets_unchanged: 0,
+        bullets_edited: 0,
+        bullets_moved: 0,
+        bullets_removed: 0,
+        entries_moved: 0,
+        entries_removed: 0,
+      },
+    };
+    const html = renderToStaticMarkup(createElement(ProofDiff, { diff }));
+    // Left column preserves master order: Python, SQL, Bash
+    expect(html).toContain(
+      '<span>Python</span><span>, SQL</span><span>, <del class="mark-del">Bash</del></span>',
+    );
+    // Right column reflects tailored order: SQL, Python
+    expect(html).toContain("<span>SQL</span><span>, Python</span>");
+    expect(html).toContain("cut Bash; reordered");
+  });
+});
+
+describe("AtsInspector", () => {
+  it("merges duplicate flags across engines and highlights matched keywords", () => {
+    const engine = (name: "pypdf" | "pdfplumber") => ({
+      engine: name,
+      status: "ok" as const,
+      detail: null,
+      raw_text: "Nadia Okafor built Python and PostgreSQL services.",
+      char_count: 50,
+      contact: [{ field: "email", expected: "nadia@example.com", level: "exact" as const }],
+      bullets: {
+        total: 1,
+        exact: 1,
+        spacing_only: 0,
+        missing: 0,
+        ratio: 1,
+        checks: [
+          {
+            id: "exp.ledgerline.1",
+            parent_id: "exp.ledgerline",
+            text: "Rebuilt invoice reconciliation in Python.",
+            level: "exact" as const,
+            best_overlap: 1,
+          },
+        ],
+      },
+      reading_order: { in_order: true, out_of_order_ids: [] },
+      glyph_issues: [],
+      keyword_coverage: {
+        jd_source: "job_application" as const,
+        jd_keywords: ["Python", "PostgreSQL", "Kafka"],
+        matched: ["Python", "PostgreSQL"],
+        missing: ["Kafka"],
+        ratio: 0.667,
+      },
+    });
+    const report: ATSReport = {
+      generated_at: "2026-06-15T12:00:00Z",
+      pdf_sha256: "abcdef0123456789",
+      page_count: 1,
+      fonts: [
+        { name: "ABCDEF+LibertinusSerif", subtype: "Type0", embedded: true, has_to_unicode: true },
+      ],
+      engines: [engine("pypdf"), engine("pdfplumber")],
+      flags: [
+        {
+          severity: "info",
+          code: "keywords_missing",
+          message: "1/3 JD keywords absent: Kafka",
+          engines: ["pypdf"],
+        },
+        {
+          severity: "info",
+          code: "keywords_missing",
+          message: "1/3 JD keywords absent: Kafka",
+          engines: ["pdfplumber"],
+        },
+      ],
+      passed: true,
+    };
+    const html = renderToStaticMarkup(createElement(AtsInspector, { report }));
+    expect(html).toContain("All 2 engines read every bullet in order");
+    expect(html).toContain("(every engine)");
+    expect(html).toContain("<mark class=\"bg-blue-wash text-blue-pencil\">Python</mark>");
+    expect(html).toContain("LibertinusSerif");
+    expect(html).not.toContain("ABCDEF+LibertinusSerif");
+  });
+
+  it("highlights whole-token keywords without false substring or acronym matches", () => {
+    const html = renderToStaticMarkup(
+      createElement(
+        "pre",
+        null,
+        highlightKeywords(
+          "Good interest in JavaScript and REST APIs with Go and Java.",
+          ["REST", "Java", "Go"],
+        ),
+      ),
+    );
+    expect(html).not.toContain("inte<mark");
+    expect(html).not.toContain("<mark class=\"bg-blue-wash text-blue-pencil\">Java</mark>Script");
+    expect(html).not.toContain("<mark class=\"bg-blue-wash text-blue-pencil\">Go</mark>od");
+    expect(html).toContain("<mark class=\"bg-blue-wash text-blue-pencil\">REST</mark> APIs");
+    expect(html).toContain("with <mark class=\"bg-blue-wash text-blue-pencil\">Go</mark>");
+    expect(html).toContain("and <mark class=\"bg-blue-wash text-blue-pencil\">Java</mark>.");
+  });
+});

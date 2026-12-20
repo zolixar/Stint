@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "basics": {
+    "name": "Jordan Rivera",
+    "label": "Backend Software Engineer",
+    "email": "jordan.rivera@example.com",
+    "phone": "+1 (555) 010-2030",
+    "location": "Austin, TX",
+    "url": "https://jordanrivera.example.dev",
+    "summary": "Backend engineer with five years building data-heavy Python and Go services. Comfortable owning a system from schema design to on-call.",
+    "profiles": [
+      { "network": "GitHub", "username": "jrivera--stint-demo", "url": "https://github.com/jrivera--stint-demo" },
+      { "network": "LinkedIn", "username": "jordan-rivera", "url": "https://www.linkedin.com/in/jordan-rivera" }
+    ]
+  },
+  "experience": [
+    {
+      "id": "exp.ledgerline",
+      "company": "Ledgerline",
+      "position": "Senior Backend Engineer",
+      "location": "Remote",
+      "start_date": "2023-03",
+      "end_date": null,
+      "highlights": [
+        { "id": "exp.ledgerline.1", "text": "Rebuilt the invoice reconciliation pipeline in Python and PostgreSQL, cutting nightly batch time from 3h 40m to 25m.", "tags": ["python", "postgresql", "performance"] },
+        { "id": "exp.ledgerline.2", "text": "Designed an idempotent webhook ingestion service on Kafka that processes 1.2M events per day with zero duplicate charges since launch.", "tags": ["kafka", "distributed-systems"] },
+        { "id": "exp.ledgerline.3", "text": "Introduced OpenTelemetry tracing across 14 services and wrote the runbooks used in the on-call rotation.", "tags": ["observability", "on-call"] },
+        { "id": "exp.ledgerline.4", "text": "Mentored three engineers through their first production launches and ran the weekly backend design review.", "tags": ["mentoring"] }
+      ]
+    },
+    {
+      "id": "exp.parcelbird",
+      "company": "Parcelbird",
+      "position": "Software Engineer",
+      "location": "Austin, TX",
+      "start_date": "2020-06",
+      "end_date": "2023-02",
+      "highlights": [
+        { "id": "exp.parcelbird.1", "text": "Built the carrier rate-shopping API in FastAPI serving 300 requests per second at p99 latency under 120 ms.", "tags": ["fastapi", "api-design"] },
+        { "id": "exp.parcelbird.2", "text": "Migrated 40 cron jobs to Airflow DAGs with retries and alerting, removing a class of silent nightly failures.", "tags": ["airflow", "data-pipelines"] },
+        { "id": "exp.parcelbird.3", "text": "Containerized the monolith with Docker and moved deploys to GitHub Actions, taking release time from one hour to eight minutes.", "tags": ["docker", "ci-cd"] }
+      ]
+    }
+  ],
+  "projects": [
+    {
+      "id": "proj.tidepool",
+      "name": "tidepool",
+      "description": "Open-source rate limiter library for asyncio services.",
+      "url": "https://github.com/jrivera--stint-demo/tidepool",
+      "start_date": "2022-01",
+      "end_date": null,
+      "keywords": ["Python", "asyncio", "Redis"],
+      "highlights": [
+        { "id": "proj.tidepool.1", "text": "Implemented token-bucket and sliding-window limiters backed by Redis Lua scripts for atomic updates.", "tags": ["redis"] },
+        { "id": "proj.tidepool.2", "text": "Reached 1,100 GitHub stars and 40 external contributors; maintains 98% test coverage in CI.", "tags": ["open-source"] }
+      ]
+    },
+    {
+      "id": "proj.quarry",
+      "name": "quarry",
+      "description": "Command-line tool that diffs two PostgreSQL schemas and emits migration SQL.",
+      "url": "https://github.com/jrivera--stint-demo/quarry",
+      "keywords": ["Go", "PostgreSQL"],
+      "highlights": [
+        { "id": "proj.quarry.1", "text": "Parses pg_dump output into a typed schema graph and orders DDL statements by dependency.", "tags": ["go", "postgresql"] }
+      ]
+    }
+  ],
+  "education": [
+    {
+      "id": "edu.utexas",
+      "institution": "University of Texas at Austin",
+      "area": "Computer Science",
+      "study_type": "B.S.",
+      "location": "Austin, TX",
+      "start_date": "2016-08",
+      "end_date": "2020-05",
+      "score": "GPA 3.7",
+      "courses": ["Operating Systems", "Distributed Systems", "Databases"]
+    }
+  ],
+  "skills": [
+    { "id": "skill.languages", "name": "Languages", "keywords": ["Python", "Go", "SQL", "TypeScript", "Bash"] },
+    { "id": "skill.backend", "name": "Backend", "keywords": ["FastAPI", "PostgreSQL", "Redis", "Kafka", "Airflow"] },
+    { "id": "skill.infra", "name": "Infrastructure", "keywords": ["Docker", "Kubernetes", "AWS", "Terraform", "GitHub Actions", "OpenTelemetry"] }
+  ]
+}

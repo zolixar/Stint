@@ -1,0 +1,54 @@
+from __future__ import annotations
+
+import json
+import shutil
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.config import Settings
+from app.main import create_app
+from app.schemas.resume import ResumeDocument
+from app.services.email.tokens import MemoryTokenStore
+
+BACKEND = Path(__file__).resolve().parent.parent
+SEED_PATH = BACKEND / "seed" / "seed_resume.json"
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
+
+requires_typst = pytest.mark.skipif(
+    shutil.which("typst") is None, reason="typst not installed (brew install typst)"
+)
+requires_pdftotext = pytest.mark.skipif(
+    shutil.which("pdftotext") is None, reason="pdftotext not installed (brew install poppler)"
+)
+
+
+@pytest.fixture
+def seed_json() -> dict[str, Any]:
+    data: dict[str, Any] = json.loads(SEED_PATH.read_text(encoding="utf-8"))
+    return data
+
+
+@pytest.fixture
+def seed_resume(seed_json: dict[str, Any]) -> ResumeDocument:
+    return ResumeDocument.model_validate(seed_json)
+
+
+@pytest.fixture
+def settings(tmp_path: Path) -> Settings:
+    # Tests never touch the real keychain, network-backed LLMs or the background mail loop.
+    return Settings(data_dir=tmp_path / "stint-data", email_sync_interval_min=0)
+
+
+@pytest.fixture
+def token_store() -> MemoryTokenStore:
+    return MemoryTokenStore()
+
+
+@pytest.fixture
+def client(settings: Settings, token_store: MemoryTokenStore) -> Iterator[TestClient]:
+    with TestClient(create_app(settings, token_store)) as c:
+        yield c

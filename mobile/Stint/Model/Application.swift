@@ -1,0 +1,113 @@
+import Foundation
+
+enum ApplicationStatus: String, Codable, CaseIterable, Sendable {
+    case saved = "Saved"
+    case applied = "Applied"
+    case assessment = "OA"
+    case interview = "Interview"
+    case offer = "Offer"
+    case rejected = "Rejected"
+    case ghosted = "Ghosted"
+
+    /// The same wording as the web app.
+    var label: String {
+        switch self {
+        case .assessment: "Online assessment"
+        case .interview: "Interviewing"
+        case .ghosted: "No reply"
+        default: rawValue
+        }
+    }
+
+    var isClosed: Bool { self == .rejected || self == .ghosted }
+
+    /// Furthest along first, closed last: the order of the list.
+    static let byProgress: [ApplicationStatus] = [
+        .offer, .interview, .assessment, .applied, .saved, .ghosted, .rejected,
+    ]
+}
+
+/// A PDF that belongs to an application, identified by the hash of its exact bytes.
+struct Document: Codable, Hashable, Identifiable, Sendable {
+    enum Kind: String, Codable, Sendable { case compiled, folder }
+
+    let sha256: String
+    let name: String
+    let kind: Kind
+    let sizeBytes: Int
+    let createdAt: Date
+
+    var id: String { sha256 }
+}
+
+struct HistoryItem: Codable, Hashable, Sendable {
+    enum Source: String, Codable, Sendable { case manual, email }
+
+    let toStatus: ApplicationStatus
+    let source: Source
+    let changedAt: Date
+}
+
+struct JobApplication: Codable, Hashable, Identifiable, Sendable {
+    let id: Int
+    let company: String
+    let role: String
+    var status: ApplicationStatus
+    let jobUrl: String?
+    let description: String?
+    var appliedAt: Date?
+    var nextFollowUpAt: Date?
+    let lastEmailAt: Date?
+    let updatedAt: Date
+    let documents: [Document]
+    var history: [HistoryItem]
+
+    /// Follow-ups stop mattering once an application is closed.
+    var activeFollowUp: Date? { status.isClosed ? nil : nextFollowUpAt }
+
+    /// The listing's address, if it is a web page. Anything else isn't offered as a link.
+    var listingURL: URL? {
+        guard let jobUrl, let url = URL(string: jobUrl),
+              let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme)
+        else { return nil }
+        return url
+    }
+}
+
+/// JSON in the backend's format: snake_case keys and ISO 8601 dates, with or without
+/// fractional seconds.
+enum StintJSON {
+    static func parseDate(_ text: String) -> Date? {
+        (try? Date(text, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
+            ?? (try? Date(text, strategy: Date.ISO8601FormatStyle()))
+    }
+
+    static func format(_ date: Date) -> String {
+        date.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+    }
+
+    static var decoder: JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let container = try decoder.singleValueContainer()
+            let text = try container.decode(String.self)
+            guard let date = parseDate(text) else {
+                throw DecodingError.dataCorruptedError(
+                    in: container, debugDescription: "not an ISO 8601 date: \(text)")
+            }
+            return date
+        }
+        return decoder
+    }
+
+    static var encoder: JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        encoder.dateEncodingStrategy = .custom { date, encoder in
+            var container = encoder.singleValueContainer()
+            try container.encode(format(date))
+        }
+        return encoder
+    }
+}

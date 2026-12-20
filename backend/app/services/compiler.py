@@ -1,0 +1,127 @@
+"""Typst compiler wrapper: validated resume JSON + template -> PDF.
+
+Compilation runs in a throwaway directory used as Typst's ``--root``, so the template can
+read only the data file we hand it. Only Typst's embedded fonts are used, which makes the
+output identical across machines; with a fixed ``creation_timestamp`` it is byte-identical.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import shutil
+import subprocess
+import tempfile
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from pypdf import PdfReader
+
+from app.config import Settings
+from app.schemas.resume import ResumeDocument
+from app.services.io import atomic_move_file
+from app.services.toolchain import resolve
+
+TEMPLATES = Path(__file__).resolve().parent.parent / "templates"
+DEFAULT_TEMPLATE = TEMPLATES / "resume.typ"
+BRIEF_TEMPLATE = TEMPLATES / "brief.typ"
+
+
+class CompileError(RuntimeError):
+    def __init__(self, diagnostics: str) -> None:
+        self.diagnostics = diagnostics
+        super().__init__(f"Typst compilation failed:\n{diagnostics}")
+
+
+@dataclass(frozen=True, slots=True)
+class CompileResult:
+    pdf_path: Path
+    sha256: str
+    page_count: int
+    duration_ms: int
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 16), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def compile_resume(
+    resume: ResumeDocument,
+    out_pdf: Path,
+    settings: Settings,
+    *,
+    template: Path = DEFAULT_TEMPLATE,
+    creation_timestamp: int | None = None,
+) -> CompileResult:
+    return compile_typst(
+        resume.model_dump(mode="json"),
+        out_pdf,
+        settings,
+        template=template,
+        creation_timestamp=creation_timestamp,
+    )
+
+
+def compile_typst(
+    data: dict[str, Any],
+    out_pdf: Path,
+    settings: Settings,
+    *,
+    template: Path,
+    creation_timestamp: int | None = None,
+) -> CompileResult:
+    """Compile any template that reads its JSON from ``sys.inputs.data``."""
+    typst = resolve("typst", settings)
+    if not template.is_file():
+        raise CompileError(f"template not found: {template}")
+
+    out_pdf.parent.mkdir(parents=True, exist_ok=True)
+    started = time.perf_counter()
+    with tempfile.TemporaryDirectory(prefix="stint-typst-") as tmp:
+        root = Path(tmp)
+        shutil.copyfile(template, root / "main.typ")
+        (root / "data.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        tmp_pdf = root / "out.pdf"
+        cmd = [
+            typst,
+            "compile",
+            "--root",
+            str(root),
+            "--ignore-system-fonts",
+            "--diagnostic-format",
+            "short",
+            "--input",
+            "data=data.json",
+        ]
+        if creation_timestamp is not None:
+            cmd += ["--creation-timestamp", str(creation_timestamp)]
+        cmd += [str(root / "main.typ"), str(tmp_pdf)]
+
+        try:
+            proc = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=settings.compile_timeout_s,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise CompileError(f"typst timed out after {settings.compile_timeout_s}s") from exc
+        if proc.returncode != 0 or not tmp_pdf.is_file():
+            diagnostics = (proc.stderr or proc.stdout).replace(str(root) + "/", "")
+            raise CompileError(diagnostics.strip() or f"typst exited with {proc.returncode}")
+        atomic_move_file(tmp_pdf, out_pdf)
+
+    return CompileResult(
+        pdf_path=out_pdf,
+        sha256=sha256_file(out_pdf),
+        page_count=len(PdfReader(out_pdf).pages),
+        duration_ms=round((time.perf_counter() - started) * 1000),
+    )

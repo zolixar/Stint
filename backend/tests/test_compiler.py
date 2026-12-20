@@ -1,0 +1,88 @@
+from __future__ import annotations
+
+import copy
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from pypdf import PdfReader
+
+from app.config import Settings
+from app.main import create_app
+from app.schemas.resume import ResumeDocument
+from app.services.ats import normalize
+from app.services.compiler import CompileError, compile_resume
+from app.services.email.tokens import MemoryTokenStore
+from app.services.toolchain import ToolMissingError
+from tests.conftest import requires_typst
+
+
+@requires_typst
+def test_seed_compiles_to_one_page_pdf(
+    seed_resume: ResumeDocument, settings: Settings, tmp_path: Path
+) -> None:
+    result = compile_resume(seed_resume, tmp_path / "out.pdf", settings)
+    assert result.pdf_path.read_bytes().startswith(b"%PDF-")
+    assert result.page_count == 1
+    assert len(result.sha256) == 64
+    meta = PdfReader(result.pdf_path).metadata
+    assert meta is not None and meta.author == "Jordan Rivera"
+
+
+@requires_typst
+def test_compilation_is_byte_for_byte_deterministic(
+    seed_resume: ResumeDocument, settings: Settings, tmp_path: Path
+) -> None:
+    a = compile_resume(seed_resume, tmp_path / "a.pdf", settings, creation_timestamp=1_700_000_000)
+    b = compile_resume(seed_resume, tmp_path / "b.pdf", settings, creation_timestamp=1_700_000_000)
+    assert a.sha256 == b.sha256
+
+
+@requires_typst
+def test_resume_text_is_never_evaluated_as_typst(
+    seed_json: dict[str, Any], settings: Settings, tmp_path: Path
+) -> None:
+    hostile = '#panic("boom") *not bold* $x^2$ <label> @ref [brackets] // not a comment'
+    data = copy.deepcopy(seed_json)
+    data["experience"][0]["highlights"][0]["text"] = hostile
+    result = compile_resume(ResumeDocument.model_validate(data), tmp_path / "x.pdf", settings)
+    extracted = "\n".join(p.extract_text() for p in PdfReader(result.pdf_path).pages)
+    assert normalize(hostile) in normalize(extracted)
+
+
+def test_missing_typst_gives_install_hint(seed_resume: ResumeDocument, tmp_path: Path) -> None:
+    settings = Settings(data_dir=tmp_path, typst_bin="typst-definitely-not-installed")
+    with pytest.raises(ToolMissingError) as info:
+        compile_resume(seed_resume, tmp_path / "out.pdf", settings)
+    assert info.value.tool == "typst"
+    assert "install" in str(info.value).lower()
+
+
+def test_missing_typst_returns_424_from_api(seed_json: dict[str, Any], tmp_path: Path) -> None:
+    settings = Settings(
+        data_dir=tmp_path, typst_bin="typst-definitely-not-installed", email_sync_interval_min=0
+    )
+    with TestClient(create_app(settings, MemoryTokenStore())) as client:
+        mid = client.post(
+            "/api/master-resumes", json={"name": "M", "structured_json": seed_json}
+        ).json()["id"]
+        vid = client.post("/api/resumes/versions", json={"master_id": mid}).json()["id"]
+        res = client.post(f"/api/resumes/{vid}/compile")
+    assert res.status_code == 424
+    body = res.json()
+    assert body["error"] == "tool_missing"
+    assert body["detail"]["tool"] == "typst"
+    assert body["detail"]["install_hint"]
+
+
+@requires_typst
+def test_template_errors_surface_typst_diagnostics(
+    seed_resume: ResumeDocument, settings: Settings, tmp_path: Path
+) -> None:
+    broken = tmp_path / "broken.typ"
+    broken.write_text("#let x = (\n", encoding="utf-8")
+    with pytest.raises(CompileError) as info:
+        compile_resume(seed_resume, tmp_path / "out.pdf", settings, template=broken)
+    assert "main.typ" in info.value.diagnostics
+    assert "stint-typst-" not in info.value.diagnostics  # temp root is stripped from paths

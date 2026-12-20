@@ -1,0 +1,98 @@
+@import "tailwindcss";
+
+/*
+ * Stint: "proof room". The resume is a typeset page; the app is the desk around it.
+ * Cool paper, blue-black ink, and two pencils: blue marks what was inserted, red what was
+ * struck. Colour is reserved for meaning; everything else is ink and graphite.
+ */
+@theme {
+  --color-paper: #f7f8f6;
+  --color-sheet: #ffffff;
+  --color-wash: #eef1f0;
+  --color-rule: #d5dad9;
+  --color-graphite: #5b6670;
+  --color-ink: #1d2327;
+  --color-pencil-grey: #7f8c94; /* chart fill for "the rest", beside ink */
+  --color-blue-pencil: #2457c5;
+  --color-blue-wash: #e7eefb;
+  --color-red-pencil: #c2352b;
+  --color-red-wash: #fbeceb;
+  --color-amber: #855200;
+  --color-amber-wash: #fbf2e1;
+
+  --font-sans: var(--font-public-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-source-serif), ui-serif, Georgia, serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+
+  /* Type scale (1.2 minor third from 16px) */
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-base: 1rem;
+  --text-lg: 1.2rem;
+  --text-xl: 1.44rem;
+  --text-2xl: 1.728rem;
+  --text-3xl: 2.074rem;
+}
+
+@layer base {
+  html {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-blue-pencil);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--color-blue-wash);
+  }
+
+  a {
+    text-underline-offset: 0.18em;
+    text-decoration-thickness: 1px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  .field {
+    @apply w-full rounded-[3px] border border-rule bg-sheet px-2.5 py-1.5 text-ink placeholder:text-graphite/70;
+  }
+  .field:focus-visible {
+    outline-offset: 0;
+  }
+  .btn {
+    @apply inline-flex items-center gap-1.5 rounded-[3px] border border-ink bg-ink px-3 py-1.5 text-sm font-medium text-paper transition-colors hover:bg-ink/85 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-quiet {
+    @apply inline-flex items-center gap-1.5 rounded-[3px] border border-rule bg-sheet px-3 py-1.5 text-sm font-medium text-ink transition-colors hover:border-graphite disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .label {
+    @apply mb-1 block text-sm font-medium text-graphite;
+  }
+
+  /* Proofreader marks */
+  .mark-del {
+    @apply text-red-pencil line-through decoration-red-pencil decoration-[1.5px];
+  }
+  .mark-ins {
+    @apply bg-blue-wash text-blue-pencil underline decoration-blue-pencil decoration-[1.5px] underline-offset-[3px];
+  }
+  .margin-note {
+    @apply font-serif text-sm italic text-blue-pencil;
+  }
+}

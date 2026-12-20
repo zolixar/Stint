@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The bundled splash page only. The web app on the loopback port gets no IPC access: it is a remote URL and no capability lists it.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}
