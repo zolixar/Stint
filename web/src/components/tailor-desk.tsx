@@ -1,12 +1,46 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useActionState, useMemo, useState } from "react";
 
 import { saveTailoredVersion } from "@/app/actions";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { InlineDiff, ProofDiff } from "@/components/proof-diff";
-import type { ResumeDiff, TailorProposal } from "@/lib/api/types";
+import type { ResumeDiff, TailoringStatus, TailorProposal } from "@/lib/api/types";
 import { describeDiff } from "@/lib/diff-text";
+
+type DeskProps = { masterId: number; applicationId: number; company: string };
+
+export function ApiTailoring({
+  config,
+  generateAction,
+  ...desk
+}: DeskProps & {
+  config: TailoringStatus;
+  generateAction: () => Promise<{ proposal?: TailorProposal; failure?: string }>;
+}) {
+  const [result, submit] = useActionState(generateAction, null);
+  if (result?.proposal) return <TailorDesk {...desk} proposal={result.proposal} />;
+
+  return (
+    <form action={submit} className="mt-8 max-w-prose space-y-3">
+      <h2 className="font-serif text-xl font-semibold">{config.model}</h2>
+      <p className="text-graphite">
+        Generating a proposal sends the job description and a resume outline to{" "}
+        <strong className="text-ink">{config.api_host}</strong>. The outline includes your summary,
+        employers, dates, bullets, projects and skills. API usage may incur charges.
+      </p>
+      {config.api_key_set ? (
+        <SubmitButton pending="Generating proposal…">Generate with API</SubmitButton>
+      ) : (
+        <p className="border-l-2 border-amber px-3 py-1 text-sm text-amber">
+          Add your key to <code>STINT_OPENAI_API_KEY</code> in <code>backend/.env</code> and
+          restart Stint. You can use keyword ranking now without a key.
+        </p>
+      )}
+      {result?.failure && <p role="alert" className="text-sm text-red-pencil">{result.failure}</p>}
+    </form>
+  );
+}
 
 /**
  * Interactive tailoring proof sheet: ticking or unticking suggested wording edits live-updates
@@ -17,12 +51,7 @@ export function TailorDesk({
   masterId,
   applicationId,
   company,
-}: {
-  proposal: TailorProposal;
-  masterId: number;
-  applicationId: number;
-  company: string;
-}) {
+}: DeskProps & { proposal: TailorProposal }) {
   const [accepted, setAccepted] = useState<Set<string>>(
     () => new Set(proposal.edits.map((e) => e.path)),
   );

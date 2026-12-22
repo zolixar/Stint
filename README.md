@@ -51,7 +51,7 @@ cd backend
 .venv/bin/uvicorn app.main:app --reload --no-access-log
 ```
 
-Open **Resumes → Add a master resume** and paste or import JSON. Start from a copy of the [sample resume](backend/seed/seed_resume.json) outside the checkout. Give each entry and bullet a unique, stable `id` so Stint can follow it across edits. Dates accept `YYYY` or `YYYY-MM`. See the [resume schema](backend/app/schemas/resume.py) for all fields.
+Open **Resumes → Add a master resume** and paste or import JSON. Start from a copy of the [sample resume](backend/seed/seed_resume.json) outside the checkout. It can hold experience, projects, education, volunteering, and skills. Give each entry and bullet a unique, stable `id` so Stint can follow it across edits. Dates accept `YYYY` or `YYYY-MM`. See the [resume schema](backend/app/schemas/resume.py) for all fields.
 
 1. **Save a job.** Add the company, role, and job description in **Pipeline**. You can also save a snapshot of the listing and set a follow-up date.
 2. **Tailor a version.** Rank bullets by keyword or ask a model to suggest changes. Review the diff, accept or reject edits, then save a version. Editing the master later leaves saved versions intact.

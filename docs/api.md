@@ -9,7 +9,8 @@ The main API listens on `http://127.0.0.1:8000` in the documented setup. It has 
 | Method | Path | What it does |
 |---|---|---|
 | `GET` | `/api/system/health` | Liveness check |
-| `GET` | `/api/system/tools` | Installed binaries with install hints |
+| `GET` | `/api/system/tailoring` | Active provider, model, API host and whether a key is set. No model request. |
+| `GET` | `/api/system/tools` | Local binaries for the selected configuration with install hints |
 | `GET/POST` | `/api/master-resumes` | List / create (validated against resume schema) |
 | `GET/PUT/DELETE` | `/api/master-resumes/{id}` | Read / edit / delete (`409` if versions exist) |
 | `GET/POST` | `/api/applications` | List by status (`?status=`) or create |

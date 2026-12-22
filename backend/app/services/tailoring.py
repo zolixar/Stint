@@ -34,7 +34,13 @@ from app.services.ats import normalize, term_pattern
 from app.services.lexicon import BUZZWORDS, TECH_TERMS
 from app.services.sequence import longest_increasing_positions, merge_removed
 
-SECTIONS: tuple[SectionName, ...] = ("experience", "projects", "education", "skills")
+SECTIONS: tuple[SectionName, ...] = (
+    "experience",
+    "projects",
+    "education",
+    "volunteering",
+    "skills",
+)
 _LIST_FIELDS = {"highlights", "keywords", "courses"}
 _LOCKED_BASICS = ("name", "email")
 _REMOVABLE_BASICS = ("label", "phone", "location", "url")
@@ -284,6 +290,8 @@ def _title(section: SectionName, entry: Any) -> str:
         return f"{entry.position}, {entry.company}"
     if section == "education":
         return str(entry.institution)
+    if section == "volunteering":
+        return f"{entry.position}, {entry.organization}"
     return str(entry.name)
 
 

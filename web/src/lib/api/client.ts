@@ -4,7 +4,7 @@ import createClient from "openapi-fetch";
 
 import type { paths } from "./schema";
 
-/** The FastAPI core engine. Everything runs on this machine. */
+/** Stint's local FastAPI backend handles all configured model requests. */
 export const API_URL = process.env.STINT_API_URL ?? "http://127.0.0.1:8000";
 
 export const api = createClient<paths>({ baseUrl: API_URL, cache: "no-store" });

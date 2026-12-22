@@ -56,3 +56,14 @@ def test_unknown_fields_rejected(seed_json: dict[str, Any]) -> None:
     bad["basics"]["ats_score"] = 99
     with pytest.raises(ValidationError, match="Extra inputs"):
         ResumeDocument.model_validate(bad)
+
+
+def test_volunteering_is_optional_and_its_ids_are_checked(
+    volunteer_json: dict[str, Any], seed_resume: ResumeDocument
+) -> None:
+    assert seed_resume.volunteering == []  # resumes saved before the section still load
+    parents = [p for p, _ in ResumeDocument.model_validate(volunteer_json).iter_bullets()]
+    assert parents[-1] == "vol.library"  # printed after projects
+    volunteer_json["volunteering"][0]["id"] = "edu.utexas"
+    with pytest.raises(ValidationError, match="duplicate ids"):
+        ResumeDocument.model_validate(volunteer_json)

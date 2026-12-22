@@ -40,6 +40,27 @@ def test_compilation_is_byte_for_byte_deterministic(
 
 
 @requires_typst
+def test_volunteering_is_printed_after_education(
+    volunteer_json: dict[str, Any], settings: Settings, tmp_path: Path
+) -> None:
+    resume = ResumeDocument.model_validate(volunteer_json)
+    result = compile_resume(resume, tmp_path / "v.pdf", settings)
+    text = normalize("\n".join(p.extract_text() for p in PdfReader(result.pdf_path).pages))
+    in_order = [
+        "university of texas at austin",
+        "volunteering",
+        "coding tutor, city library",
+        "sep 2019 - mar 2020",
+        "taught a weekly beginner class for 12 adults.",
+        "founding member, robotics club",
+        "skills",
+    ]
+    found = [text.find(s) for s in in_order[:-1]] + [text.rfind("skills")]
+    assert -1 not in found
+    assert found == sorted(found)
+
+
+@requires_typst
 def test_resume_text_is_never_evaluated_as_typst(
     seed_json: dict[str, Any], settings: Settings, tmp_path: Path
 ) -> None:

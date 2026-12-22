@@ -7,12 +7,20 @@ from typing import Any
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
+from app.config import Settings
 from app.demo import DEMO_JD
 from app.schemas.resume import ResumeDocument
 from app.schemas.tailor import TailorPlan
 from app.services import tailor as tailor_service
-from app.services.llm import OllamaProvider, ProviderError, ProviderUnavailable
+from app.services.llm import (
+    OllamaProvider,
+    OpenAICompatibleProvider,
+    ProviderError,
+    ProviderUnavailable,
+    provider_from_settings,
+)
 from app.services.tailor import apply_plan, build_prompts, rank_plan, request_plan
 from app.services.tailoring import check_tailoring
 
@@ -152,6 +160,16 @@ def test_rank_plan_orders_by_job_keywords_without_edits(seed_resume: ResumeDocum
 # --------------------------------------------------------------------------- providers
 
 
+def test_volunteering_is_always_kept_and_never_sent_to_a_model(
+    volunteer_json: dict[str, Any],
+) -> None:
+    master = ResumeDocument.model_validate(volunteer_json)
+    system, user = build_prompts(master, DEMO_JD)
+    assert "City Library" not in system + user
+    for plan in (TailorPlan.model_validate(_plan()), rank_plan(master, DEMO_JD)):
+        assert apply_plan(master, plan).tailored.volunteering == master.volunteering
+
+
 def test_request_plan_retries_once_on_bad_json(seed_resume: ResumeDocument) -> None:
     provider = FakeProvider(["{not json", json.dumps(_plan())])
     plan = request_plan(provider, seed_resume, DEMO_JD)
@@ -194,6 +212,51 @@ def test_ollama_errors_are_actionable() -> None:
         missing.complete_json("s", "u", {})
 
 
+def test_openai_request_uses_key_and_outline(seed_resume: ResumeDocument) -> None:
+    settings = Settings(llm_provider="openai", openai_api_key=SecretStr(" test-secret "))
+    provider = provider_from_settings(settings)
+    assert isinstance(provider, OpenAICompatibleProvider)
+    assert "test-secret" not in repr(provider)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert str(request.url) == "https://api.openai.com/v1/chat/completions"
+        assert request.headers["authorization"] == "Bearer test-secret"
+        body = json.loads(request.content)
+        assert body["model"] == settings.openai_model
+        assert "temperature" not in body
+        assert "test-secret" not in request.content.decode()
+        user = body["messages"][1]["content"]
+        assert DEMO_JD.strip() in user and "exp.ledgerline.1" in user
+        assert seed_resume.basics.email not in user
+        output = body["response_format"]["json_schema"]
+        assert output["strict"] is True
+        schema = output["schema"]
+        for obj in (schema, *schema["$defs"].values()):
+            assert obj["additionalProperties"] is False
+            assert obj["required"] == list(obj["properties"])
+            assert all("default" not in p for p in obj["properties"].values())
+        return httpx.Response(
+            200, json={"choices": [{"message": {"content": json.dumps(_plan())}}]}
+        )
+
+    provider.transport = httpx.MockTransport(handler)
+    plan = request_plan(provider, seed_resume, DEMO_JD)
+    assert plan.experience[0].id == "exp.ledgerline"
+
+
+def test_api_error_does_not_echo_upstream_response() -> None:
+    provider = OpenAICompatibleProvider(
+        "https://api.test/v1",
+        "m",
+        "test-secret",
+        5,
+        transport=httpx.MockTransport(lambda r: httpx.Response(400, text="test-secret")),
+    )
+    with pytest.raises(ProviderError, match="HTTP 400") as exc:
+        provider.complete_json("s", "u", {})
+    assert "test-secret" not in str(exc.value)
+
+
 # --------------------------------------------------------------------------- API
 
 
@@ -206,6 +269,44 @@ def _setup(client: TestClient, seed_json: dict[str, Any]) -> tuple[int, int]:
         json={"company": "Quayside", "role": "Platform", "archived_jd_markdown": DEMO_JD},
     ).json()["id"]
     return mid, aid
+
+
+def test_api_status_only_exposes_host_model_and_key_presence(
+    client: TestClient,
+    settings: Settings,
+) -> None:
+    settings.llm_provider = "openai"
+    settings.openai_base_url = "https://user:password@api.test/v1?secret=example"
+    settings.openai_api_key = SecretStr("test-secret")
+    assert client.get("/api/system/tailoring").json() == {
+        "provider": "openai",
+        "model": settings.openai_model,
+        "api_host": "api.test",
+        "api_key_set": True,
+    }
+    assert [t["name"] for t in client.get("/api/system/tools").json()] == ["typst", "pdftotext"]
+
+
+@pytest.mark.parametrize("key", ["", "   "])
+def test_blank_api_key_never_calls_a_model(
+    client: TestClient,
+    settings: Settings,
+    seed_json: dict[str, Any],
+    key: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings.llm_provider = "openai"
+    settings.openai_api_key = Settings(openai_api_key=SecretStr(key)).openai_api_key
+    monkeypatch.setattr(
+        httpx.Client, "send", lambda *a, **kw: pytest.fail("unexpected network request")
+    )
+    assert client.get("/api/system/tailoring").json()["api_key_set"] is False
+    mid, aid = _setup(client, seed_json)
+    data = {"master_id": mid, "job_application_id": aid}
+    res = client.post("/api/resumes/tailor", json={**data, "method": "llm"})
+    assert res.status_code == 424
+    assert "STINT_OPENAI_API_KEY" in res.json()["message"]
+    assert client.post("/api/resumes/tailor", json=data).json()["method"] == "keywords"
 
 
 def test_api_auto_falls_back_to_keywords_when_ollama_is_down(

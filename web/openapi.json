@@ -31,6 +31,28 @@
         }
       }
     },
+    "/api/system/tailoring": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Tailoring",
+        "description": "Report the configured provider without starting a model or contacting the API.",
+        "operationId": "tailoring_api_system_tailoring_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TailoringStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/system/tools": {
       "get": {
         "tags": [
@@ -3318,6 +3340,7 @@
               "experience",
               "projects",
               "education",
+              "volunteering",
               "skills"
             ],
             "title": "Section"
@@ -4612,6 +4635,13 @@
             "type": "array",
             "title": "Education"
           },
+          "volunteering": {
+            "items": {
+              "$ref": "#/components/schemas/Volunteering"
+            },
+            "type": "array",
+            "title": "Volunteering"
+          },
           "skills": {
             "items": {
               "$ref": "#/components/schemas/SkillGroup"
@@ -5227,6 +5257,53 @@
         ],
         "title": "TailoringPreviewRequest"
       },
+      "TailoringStatus": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "ollama",
+              "openai",
+              "keywords"
+            ],
+            "title": "Provider"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "api_host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Host"
+          },
+          "api_key_set": {
+            "type": "boolean",
+            "title": "Api Key Set"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "model",
+          "api_host",
+          "api_key_set"
+        ],
+        "title": "TailoringStatus"
+      },
       "TimelineRead": {
         "properties": {
           "received_at": {
@@ -5514,6 +5591,86 @@
           "message"
         ],
         "title": "Violation"
+      },
+      "Volunteering": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+            "title": "Id"
+          },
+          "organization": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Organization"
+          },
+          "position": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Position"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "pattern": "^(?i:https?)://\\S+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "start_date": {
+            "type": "string",
+            "pattern": "^\\d{4}(-(0[1-9]|1[0-2]))?$",
+            "title": "Start Date"
+          },
+          "end_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}(-(0[1-9]|1[0-2]))?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date"
+          },
+          "highlights": {
+            "items": {
+              "$ref": "#/components/schemas/Bullet"
+            },
+            "type": "array",
+            "title": "Highlights"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "organization",
+          "position",
+          "start_date"
+        ],
+        "title": "Volunteering"
       },
       "WeekRead": {
         "properties": {

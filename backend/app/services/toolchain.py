@@ -33,7 +33,7 @@ _INSTALL_HINTS: dict[ToolName, dict[str, str]] = {
 _REQUIRED_FOR: dict[ToolName, str] = {
     "typst": "compiling resumes to PDF",
     "pdftotext": "the third (optional) ATS extraction engine",
-    "ollama": "local tailoring (Phase 3)",
+    "ollama": "local model tailoring",
 }
 
 _VERSION_ARGS: dict[ToolName, list[str]] = {
@@ -113,4 +113,7 @@ def status(tool: ToolName, settings: Settings) -> ToolStatus:
 
 
 def all_statuses(settings: Settings) -> list[ToolStatus]:
-    return [status(t, settings) for t in ("typst", "pdftotext", "ollama")]
+    tools: list[ToolName] = ["typst", "pdftotext"]
+    if settings.llm_provider == "ollama":
+        tools.append("ollama")
+    return [status(t, settings) for t in tools]

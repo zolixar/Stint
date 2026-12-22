@@ -21,6 +21,7 @@ export type ToolStatus = S["ToolStatusRead"];
 export type Ghost = S["GhostRead"];
 export type Snapshot = S["SnapshotRead"];
 export type TailorProposal = S["TailorProposal"];
+export type TailoringStatus = S["TailoringStatus"];
 export type ProposedEdit = S["ProposedEdit"];
 export type RejectedChange = S["RejectedChange"];
 export type Brief = S["BriefRead"];

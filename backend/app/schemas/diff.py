@@ -8,7 +8,7 @@ from pydantic import BaseModel
 
 from app.schemas.resume import ResumeDocument
 
-SectionName = Literal["experience", "projects", "education", "skills"]
+SectionName = Literal["experience", "projects", "education", "volunteering", "skills"]
 
 ViolationCode = Literal[
     "unknown_id",

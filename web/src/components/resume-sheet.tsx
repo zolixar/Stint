@@ -11,7 +11,8 @@ export function formatYearMonth(value: string | null | undefined): string {
 }
 
 export function dateRange(start?: string | null, end?: string | null): string {
-  return start ? `${formatYearMonth(start)} – ${formatYearMonth(end)}` : "";
+  if (!start) return end ? formatYearMonth(end) : "";
+  return `${formatYearMonth(start)} – ${formatYearMonth(end)}`;
 }
 
 const bare = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
@@ -101,6 +102,26 @@ export function ResumeSheet({ resume }: { resume: Resume }) {
                   <em>Courses:</em> {e.courses.join(", ")}
                 </p>
               )}
+            </Entry>
+          ))}
+        </Section>
+      )}
+
+      {resume.volunteering && resume.volunteering.length > 0 && (
+        <Section title="Volunteering">
+          {resume.volunteering.map((v) => (
+            <Entry
+              key={v.id}
+              id={v.id}
+              head={
+                <>
+                  <strong>{v.position}</strong>, {v.organization}
+                </>
+              }
+              dates={dateRange(v.start_date, v.end_date)}
+              sub={v.location}
+            >
+              <Bullets items={v.highlights ?? []} />
             </Entry>
           ))}
         </Section>

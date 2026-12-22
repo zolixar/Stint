@@ -108,6 +108,19 @@
   }
 }
 
+// ---------------------------------------------------------------- volunteering
+#if data.volunteering.len() > 0 {
+  section("Volunteering")
+  for v in data.volunteering {
+    let head = if opt(v, "url") != none [*#v.position*, #link(v.url)[#v.organization]] else [*#v.position*, #v.organization]
+    entry-head(head, date-range(v.start_date, opt(v, "end_date")))
+    if opt(v, "location") != none {
+      block(above: 0em, below: 0.35em, text(style: "italic")[#v.location])
+    }
+    bullets(v.highlights)
+  }
+}
+
 // ---------------------------------------------------------------- skills
 #if data.skills.len() > 0 {
   section("Skills")

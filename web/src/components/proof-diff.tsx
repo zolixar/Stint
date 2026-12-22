@@ -15,6 +15,7 @@ const SECTION_TITLE: Record<EntryDiff["section"], string> = {
   experience: "Experience",
   projects: "Projects",
   education: "Education",
+  volunteering: "Volunteering",
   skills: "Skills",
 };
 

@@ -7,7 +7,8 @@ Everything that matters for correctness (parsing, id checks, guardrails) happens
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from copy import deepcopy
+from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 import httpx
@@ -118,22 +119,29 @@ class OpenAICompatibleProvider:
 
     base_url: str
     model: str
-    api_key: str
+    api_key: str = field(repr=False)
     timeout_s: float
     transport: httpx.BaseTransport | None = None
     name: str = "openai"
 
     def complete_json(self, system: str, user: str, schema: dict[str, Any]) -> str:
+        # Strict outputs require all fields, including nullable text and empty lists.
+        plan = deepcopy(schema)
+        for obj in (plan, *plan.get("$defs", {}).values()):
+            if "properties" in obj:
+                obj["required"] = list(obj["properties"])
+                for prop in obj["properties"].values():
+                    prop.pop("default", None)
+
         body = {
             "model": self.model,
-            "temperature": 0,
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
             ],
             "response_format": {
                 "type": "json_schema",
-                "json_schema": {"name": "tailor_plan", "schema": schema},
+                "json_schema": {"name": "tailor_plan", "schema": plan, "strict": True},
             },
         }
         try:
@@ -147,14 +155,22 @@ class OpenAICompatibleProvider:
             raise ProviderError(f"{self.name} took longer than {self.timeout_s:.0f}s") from exc
         except (httpx.HTTPError, ValueError) as exc:
             raise ProviderUnavailable(
-                self.name, f"Can't reach {self.base_url}.", "Check the network and base URL."
+                self.name,
+                "Can't reach the model API.",
+                "Check the network and STINT_OPENAI_BASE_URL.",
             ) from exc
         if res.status_code in (401, 403):
             raise ProviderUnavailable(
                 self.name, "The API key was refused.", "Check STINT_OPENAI_API_KEY."
             )
         if res.is_error:
-            raise ProviderError(f"{self.name} returned {res.status_code}: {res.text[:300]}")
+            # Upstream errors may echo request data, including credentials.
+            if res.status_code == 429:
+                raise ProviderError("API limit reached. Check your quota or try again later.")
+            raise ProviderError(
+                f"API request failed (HTTP {res.status_code}). Check STINT_OPENAI_MODEL "
+                "and STINT_OPENAI_BASE_URL."
+            )
         try:
             content = res.json()["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError, json.JSONDecodeError) as exc:
@@ -172,8 +188,8 @@ def provider_from_settings(settings: Settings) -> LLMProvider | None:
         if settings.openai_api_key is None:
             raise ProviderUnavailable(
                 "openai",
-                "STINT_LLM_PROVIDER is openai but no key is set.",
-                "Set STINT_OPENAI_API_KEY, or switch back to ollama.",
+                "API tailoring needs a key.",
+                "Set STINT_OPENAI_API_KEY in backend/.env and restart Stint.",
             )
         return OpenAICompatibleProvider(
             settings.openai_base_url,

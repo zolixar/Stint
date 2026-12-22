@@ -86,6 +86,17 @@ class Project(StrictModel):
     highlights: list[Bullet] = Field(default_factory=list)
 
 
+class Volunteering(StrictModel):
+    id: Id
+    organization: NonEmpty
+    position: NonEmpty
+    location: NonEmpty | None = None
+    url: Url | None = None
+    start_date: YearMonth
+    end_date: YearMonth | None = None
+    highlights: list[Bullet] = Field(default_factory=list)
+
+
 class SkillGroup(StrictModel):
     id: Id
     name: NonEmpty
@@ -98,6 +109,7 @@ class ResumeDocument(StrictModel):
     experience: list[Experience] = Field(default_factory=list)
     projects: list[Project] = Field(default_factory=list)
     education: list[Education] = Field(default_factory=list)
+    volunteering: list[Volunteering] = Field(default_factory=list)
     skills: list[SkillGroup] = Field(default_factory=list)
 
     @model_validator(mode="after")
@@ -111,7 +123,13 @@ class ResumeDocument(StrictModel):
         return self
 
     def all_ids(self) -> Iterator[str]:
-        for section in (self.experience, self.projects, self.education, self.skills):
+        for section in (
+            self.experience,
+            self.projects,
+            self.education,
+            self.volunteering,
+            self.skills,
+        ):
             for item in section:
                 yield item.id
         for _, bullet in self.iter_bullets():
@@ -125,6 +143,9 @@ class ResumeDocument(StrictModel):
         for project in self.projects:
             for bullet in project.highlights:
                 yield project.id, bullet
+        for role in self.volunteering:
+            for bullet in role.highlights:
+                yield role.id, bullet
 
     def keyword_vocabulary(self) -> set[str]:
         """Skill and project keywords the candidate has verified."""

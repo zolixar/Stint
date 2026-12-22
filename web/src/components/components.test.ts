@@ -55,6 +55,7 @@ describe("ResumeSheet", () => {
     expect(formatYearMonth(null)).toBe("Present");
     expect(dateRange("2023-03", null)).toBe("Mar 2023 – Present");
     expect(dateRange(null, null)).toBe("");
+    expect(dateRange(null, "2026-12")).toBe("Dec 2026"); // same as the PDF template
   });
 
   it("renders stable margin ids and strips URL protocols", () => {
@@ -63,6 +64,28 @@ describe("ResumeSheet", () => {
     expect(html).toContain("exp.ledgerline.1");
     expect(html).toContain("nadia.dev");
     expect(html).not.toContain("https://nadia.dev");
+    expect(html).not.toContain("Volunteering");
+  });
+
+  it("shows volunteering between education and skills", () => {
+    const resume: Resume = {
+      ...sampleResume,
+      volunteering: [
+        {
+          id: "vol.library",
+          organization: "City Library",
+          position: "Coding tutor",
+          start_date: "2019-09",
+          end_date: "2020-03",
+          highlights: [{ id: "vol.library.1", text: "Taught a weekly class.", tags: [] }],
+        },
+      ],
+    };
+    const html = renderToStaticMarkup(createElement(ResumeSheet, { resume }));
+    const order = ["Education", "Volunteering", "City Library", "Sep 2019 – Mar 2020", "vol.library.1", "Skills"];
+    const found = order.map((text) => html.indexOf(text));
+    expect(found).not.toContain(-1);
+    expect(found).toEqual([...found].sort((a, b) => a - b));
   });
 });
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import json
 import os
 import shutil
@@ -45,6 +46,33 @@ def seed_json() -> dict[str, Any]:
 @pytest.fixture
 def seed_resume(seed_json: dict[str, Any]) -> ResumeDocument:
     return ResumeDocument.model_validate(seed_json)
+
+
+@pytest.fixture
+def volunteer_json(seed_json: dict[str, Any]) -> dict[str, Any]:
+    """The seed resume with a Volunteering section: one role with a bullet, one without."""
+    data = copy.deepcopy(seed_json)
+    data["volunteering"] = [
+        {
+            "id": "vol.library",
+            "organization": "City Library",
+            "position": "Coding tutor",
+            "location": "Austin, TX",
+            "start_date": "2019-09",
+            "end_date": "2020-03",
+            "highlights": [
+                {"id": "vol.library.1", "text": "Taught a weekly beginner class for 12 adults."}
+            ],
+        },
+        {
+            "id": "vol.club",
+            "organization": "Robotics Club",
+            "position": "Founding member",
+            "start_date": "2017-09",
+            "end_date": "2019-09",
+        },
+    ]
+    return data
 
 
 @pytest.fixture

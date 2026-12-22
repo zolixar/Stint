@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
-import { TailorDesk } from "@/components/tailor-desk";
+import { ApiTailoring, TailorDesk } from "@/components/tailor-desk";
 import { ApiError, api, unwrap } from "@/lib/api/client";
 import type { Application, TailorProposal } from "@/lib/api/types";
 import { parsePositiveInt } from "@/lib/format";
@@ -24,12 +24,7 @@ export async function generateMetadata({
   }
 }
 
-const METHODS = [
-  { key: "auto", label: "Best available" },
-  { key: "llm", label: "Local model" },
-  { key: "keywords", label: "Keyword ranking" },
-] as const;
-type Method = (typeof METHODS)[number]["key"];
+type Method = "auto" | "llm" | "keywords";
 
 export default function TailorPage({ params, searchParams }: PageProps<"/applications/[id]/tailor">) {
   return (
@@ -60,8 +55,6 @@ async function TailorView({
   const id = parsePositiveInt((await params).id);
   if (id === null) notFound();
   const sp = await searchParams;
-  const rawMethod = sp.method;
-  const method: Method = METHODS.some((m) => m.key === rawMethod) ? (rawMethod as Method) : "auto";
 
   let application: Application;
   try {
@@ -72,7 +65,10 @@ async function TailorView({
     if (err instanceof ApiError && err.status === 404) notFound();
     throw err;
   }
-  const masters = await unwrap(api.GET("/api/master-resumes"));
+  const [masters, config] = await Promise.all([
+    unwrap(api.GET("/api/master-resumes")),
+    unwrap(api.GET("/api/system/tailoring")),
+  ]);
 
   const back = (
     <p className="text-sm">
@@ -99,17 +95,32 @@ async function TailorView({
   const selectedMaster = masters.find((m) => m.id === rawMaster) ?? masters[0];
   const masterId = selectedMaster.id;
 
-  let proposal: TailorProposal | null = null;
-  let failure: string | null = null;
-  try {
-    proposal = await unwrap(
-      api.POST("/api/resumes/tailor", {
-        body: { master_id: masterId, job_application_id: id, jd_text: null, method },
-      }),
-    );
-  } catch (err) {
-    failure = err instanceof Error ? err.message : "Tailoring failed.";
+  const methods: { key: Method; label: string }[] = [];
+  if (config.provider === "ollama") {
+    methods.push({ key: "auto", label: "Best available" }, { key: "llm", label: "Local model" });
+  } else if (config.provider === "openai") {
+    methods.push({ key: "llm", label: "API model" });
   }
+  methods.push({ key: "keywords", label: "Keyword ranking" });
+  const method = (methods.find((m) => m.key === sp.method) ?? methods[0]).key;
+  const useApi = config.provider === "openai" && method === "llm";
+
+  async function generate(): Promise<{ proposal?: TailorProposal; failure?: string }> {
+    "use server";
+    try {
+      const proposal = await unwrap(
+        api.POST("/api/resumes/tailor", {
+          body: { master_id: masterId, job_application_id: id, jd_text: null, method },
+        }),
+      );
+      return { proposal };
+    } catch (err) {
+      return { failure: err instanceof Error ? err.message : "Tailoring failed." };
+    }
+  }
+
+  // Rendering, prefetching or reloading the page must never trigger a paid API call.
+  const { proposal, failure } = useApi ? {} : await generate();
 
   return (
     <>
@@ -119,16 +130,16 @@ async function TailorView({
           Tailor for {application.company}
         </h1>
         <p className="mt-1 max-w-prose text-graphite">
-          Proposals only choose, reorder and lightly reword lines from your master resume. Nothing
-          is saved, and the master never changes, until you save a version below.
+          Review the proposed changes before saving a version. Your master resume stays unchanged.
         </p>
       </header>
 
       <div className="mt-6 flex flex-wrap items-center gap-6">
         <nav aria-label="Tailoring method" className="flex flex-wrap gap-2 text-sm">
-          {METHODS.map((m) => (
+          {methods.map((m) => (
             <Link
               key={m.key}
+              prefetch={false}
               href={tailorHref(id, m.key, masterId, masters[0].id)}
               aria-current={method === m.key ? "page" : undefined}
               className={`rounded-[3px] border px-2.5 py-1 no-underline ${
@@ -146,6 +157,7 @@ async function TailorView({
             {masters.map((m) => (
               <Link
                 key={m.id}
+                prefetch={false}
                 href={tailorHref(id, method, m.id, masters[0].id)}
                 aria-current={masterId === m.id ? "page" : undefined}
                 className={`rounded-[3px] border px-2.5 py-1 no-underline ${
@@ -158,6 +170,17 @@ async function TailorView({
           </nav>
         )}
       </div>
+
+      {useApi && (
+        <ApiTailoring
+          key={`${id}-${masterId}-${config.model}-${config.api_host}`}
+          masterId={masterId}
+          applicationId={id}
+          company={application.company}
+          config={config}
+          generateAction={generate}
+        />
+      )}
 
       {failure && (
         <p role="alert" className="mt-6 max-w-3xl border-l-2 border-red-pencil bg-red-wash px-3 py-2 text-sm text-red-pencil">

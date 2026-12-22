@@ -121,7 +121,58 @@ def test_entry_in_wrong_section(seed_json: dict[str, Any], seed_resume: ResumeDo
     assert "wrong_section" in _codes(seed_resume, _tailor(seed_json, misplace))
 
 
+@pytest.mark.parametrize(
+    ("field", "value", "code"),
+    [
+        ("position", "Head of teaching", "fact_changed"),
+        ("organization", "National Library", "fact_changed"),
+        ("start_date", "2015-09", "fact_changed"),
+        ("highlights", [{"id": "vol.library.9", "text": "Ran the library."}], "unknown_id"),
+        (
+            "highlights",
+            [{"id": "vol.library.1", "text": "Taught a weekly beginner class for 120 adults."}],
+            "new_number",
+        ),
+    ],
+)
+def test_volunteering_follows_the_same_guardrails(
+    volunteer_json: dict[str, Any], field: str, value: Any, code: str
+) -> None:
+    master = ResumeDocument.model_validate(volunteer_json)
+
+    def change(doc: dict[str, Any]) -> None:
+        doc["volunteering"][0][field] = value
+
+    assert code in _codes(master, _tailor(volunteer_json, change))
+
+
+def test_volunteering_cannot_be_passed_off_as_a_job(volunteer_json: dict[str, Any]) -> None:
+    master = ResumeDocument.model_validate(volunteer_json)
+
+    def promote(doc: dict[str, Any]) -> None:
+        role = doc["volunteering"].pop()
+        role["company"] = role.pop("organization")
+        doc["experience"].append(role)
+
+    assert "wrong_section" in _codes(master, _tailor(volunteer_json, promote))
+
+
 # --------------------------------------------------------------------------- diff
+
+
+def test_dropped_volunteering_shows_in_the_diff(volunteer_json: dict[str, Any]) -> None:
+    master = ResumeDocument.model_validate(volunteer_json)
+
+    def drop(doc: dict[str, Any]) -> None:
+        doc["volunteering"].pop(0)
+
+    diff = diff_resumes(master, _tailor(volunteer_json, drop))
+    rows = [(e.title, e.status) for e in diff.entries if e.section == "volunteering"]
+    assert rows == [
+        ("Coding tutor, City Library", "removed"),
+        ("Founding member, Robotics Club", "kept"),
+    ]
+    assert (diff.stats.entries_removed, diff.stats.bullets_removed) == (1, 1)
 
 
 def test_identical_version_has_empty_diff(seed_resume: ResumeDocument) -> None:

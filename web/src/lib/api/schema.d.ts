@@ -21,6 +21,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/system/tailoring": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tailoring
+         * @description Report the configured provider without starting a model or contacting the API.
+         */
+        get: operations["tailoring_api_system_tailoring_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/system/tools": {
         parameters: {
             query?: never;
@@ -1137,7 +1157,7 @@ export interface components {
              * Section
              * @enum {string}
              */
-            section: "experience" | "projects" | "education" | "skills";
+            section: "experience" | "projects" | "education" | "volunteering" | "skills";
             /** Id */
             id: string;
             /** Title */
@@ -1573,6 +1593,8 @@ export interface components {
             projects?: components["schemas"]["Project"][];
             /** Education */
             education?: components["schemas"]["Education"][];
+            /** Volunteering */
+            volunteering?: components["schemas"]["Volunteering"][];
             /** Skills */
             skills?: components["schemas"]["SkillGroup"][];
         };
@@ -1771,6 +1793,20 @@ export interface components {
             master_id: number;
             tailored_json: components["schemas"]["ResumeDocument"];
         };
+        /** TailoringStatus */
+        TailoringStatus: {
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "ollama" | "openai" | "keywords";
+            /** Model */
+            model: string | null;
+            /** Api Host */
+            api_host: string | null;
+            /** Api Key Set */
+            api_key_set: boolean;
+        };
         /** TimelineRead */
         TimelineRead: {
             /**
@@ -1859,6 +1895,25 @@ export interface components {
             /** Message */
             message: string;
         };
+        /** Volunteering */
+        Volunteering: {
+            /** Id */
+            id: string;
+            /** Organization */
+            organization: string;
+            /** Position */
+            position: string;
+            /** Location */
+            location?: string | null;
+            /** Url */
+            url?: string | null;
+            /** Start Date */
+            start_date: string;
+            /** End Date */
+            end_date?: string | null;
+            /** Highlights */
+            highlights?: components["schemas"]["Bullet"][];
+        };
         /** WeekRead */
         WeekRead: {
             /**
@@ -1898,6 +1953,26 @@ export interface operations {
                     "application/json": {
                         [key: string]: string;
                     };
+                };
+            };
+        };
+    };
+    tailoring_api_system_tailoring_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TailoringStatus"];
                 };
             };
         };

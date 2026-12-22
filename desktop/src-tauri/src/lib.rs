@@ -1,12 +1,12 @@
 //! Stint desktop shell.
 //!
 //! The desktop app earns its place by doing what a browser tab cannot: it keeps the local
-//! engine running with the resume-folder watcher switched on, starts Ollama for offline
-//! tailoring when it is installed, and compiles with the native Typst binary. The UI itself
+//! engine running with the resume-folder watcher switched on, starts Ollama only for
+//! local model tailoring, and compiles with the native Typst binary. The UI itself
 //! is the same Next.js app as the web build, served on a loopback port.
 //!
-//! Startup: show a local splash page, start (or reuse) the backend, the web server and
-//! Ollama, wait for their HTTP endpoints, then point the window at the web app. Every child
+//! Startup: show a local splash page, start (or reuse) the backend and the web server,
+//! wait for their HTTP endpoints, then point the window at the web app. Every child
 //! runs in its own process group and is stopped when the app exits.
 
 use std::env;
@@ -93,6 +93,13 @@ fn http_probe(port: u16, path: &str) -> Option<String> {
     let _ = stream.set_write_timeout(Some(Duration::from_millis(500)));
     let req = format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
     stream.write_all(req.as_bytes()).ok()?;
+    // The small API responses can arrive in multiple reads. Only the web status line
+    // is needed for Next.js, which may still be streaming its page.
+    if path.starts_with("/api/") {
+        let mut response = String::new();
+        stream.take(4096).read_to_string(&mut response).ok()?;
+        return Some(response);
+    }
     let mut buf = [0u8; 1024];
     let n = stream.read(&mut buf).ok()?;
     if n == 0 {
@@ -362,8 +369,24 @@ fn start_web(root: &Path, path: &str, children: &Children) -> Result<Option<Path
     spawn_logged("web", command, path, children).map(Some)
 }
 
-/// Ollama is optional: start it when it is installed and not already serving.
-fn start_ollama(path: &str, children: &Children) -> Result<&'static str, StartupError> {
+fn tailoring_provider(response: &str) -> Option<String> {
+    let (headers, body) = response.split_once("\r\n\r\n")?;
+    if !headers.starts_with("HTTP/1.1 200") && !headers.starts_with("HTTP/1.0 200") {
+        return None;
+    }
+    let config: serde_json::Value = serde_json::from_str(body).ok()?;
+    Some(config.get("provider")?.as_str()?.to_owned())
+}
+
+/// Ask the running engine so .env settings and previously started backends are respected.
+fn start_tailoring(path: &str, children: &Children) -> Result<&'static str, StartupError> {
+    let provider = http_probe(API_PORT, "/api/system/tailoring").and_then(|r| tailoring_provider(&r));
+    match provider.as_deref() {
+        Some("openai") => return Ok("API tailoring selected. No local model needed."),
+        Some("keywords") => return Ok("Tailoring uses keyword ranking."),
+        Some("ollama") => {}
+        _ => return Ok("Could not confirm the tailoring provider. Skipping local model startup."),
+    }
     if ollama_open(OLLAMA_PORT) {
         return Ok("Ollama is already running.");
     }
@@ -468,12 +491,12 @@ fn boot(app: &AppHandle, window: &WebviewWindow) -> Result<(), StartupError> {
 
     show_status(app, window, "working", "Starting the local engine", "");
     let backend_log = start_backend(&root, &path, &children)?;
-    let ollama_note = start_ollama(&path, &children)?;
     let web_log = start_web(&root, &path, &children)?;
 
-    show_status(app, window, "working", "Waiting for the engine", ollama_note);
+    show_status(app, window, "working", "Waiting for the engine", "");
     wait_for(|| backend_healthy(API_PORT), API_PORT, "backend", backend_log.as_deref(), &children)?;
-    show_status(app, window, "working", "Waiting for the interface", ollama_note);
+    let tailoring_note = start_tailoring(&path, &children)?;
+    show_status(app, window, "working", "Waiting for the interface", tailoring_note);
     wait_for(|| web_healthy(WEB_PORT), WEB_PORT, "web", web_log.as_deref(), &children)?;
 
     let url: Url = format!("http://127.0.0.1:{WEB_PORT}/").parse().expect("static url");
@@ -676,6 +699,14 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tailoring_uses_the_backend_provider_and_ignores_model_names() {
+        let response = "HTTP/1.1 200 OK\r\n\r\n{\"provider\":\"openai\",\"model\":\"ollama\"}";
+        assert_eq!(tailoring_provider(response).as_deref(), Some("openai"));
+        assert_eq!(tailoring_provider("HTTP/1.1 200 OK\r\n\r\n{}"), None);
+        assert_eq!(tailoring_provider("HTTP/1.1 503 Error\r\n\r\n{\"provider\":\"ollama\"}"), None);
+    }
 
     #[test]
     fn nvm_semver_sorts_numerically() {

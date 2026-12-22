@@ -26,7 +26,7 @@ class Settings(BaseSettings):
     ollama_url: str = "http://127.0.0.1:11434"
     ollama_model: str = "llama3.1:8b"
     openai_base_url: str = "https://api.openai.com/v1"
-    openai_model: str = "gpt-4.1-mini"
+    openai_model: str = "gpt-6-luna"
     openai_api_key: SecretStr | None = None
     llm_timeout_s: float = 180.0
 
@@ -49,6 +49,12 @@ class Settings(BaseSettings):
     # The phone app's own HTTPS server. Off until you turn it on from the Phone page.
     mobile_host: str = "0.0.0.0"
     mobile_port: int = 8010
+
+    @field_validator("openai_api_key", mode="after")
+    @classmethod
+    def _clean_api_key(cls, value: SecretStr | None) -> SecretStr | None:
+        key = value.get_secret_value().strip() if value else ""
+        return SecretStr(key) if key else None
 
     @field_validator("data_dir", "watch_dirs", mode="after")
     @classmethod
