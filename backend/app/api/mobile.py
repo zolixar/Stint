@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from sqlmodel import col, select
 from starlette.concurrency import run_in_threadpool
 
-from app.api.deps import SessionDep
+from app.api.deps import SessionDep, get_or_404
 from app.models import MobileDevice
 from app.services.mobile import MobileServer
 
@@ -95,9 +95,6 @@ def new_pairing(request: Request) -> PairingRead:
 @router.delete("/devices/{device_id}", status_code=status.HTTP_204_NO_CONTENT)
 def remove_device(device_id: int, session: SessionDep) -> Response:
     """Revoke a phone. It erases its copies the next time it tries to sync."""
-    device = session.get(MobileDevice, device_id)
-    if device is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, f"device {device_id} not found")
-    session.delete(device)
+    session.delete(get_or_404(session, MobileDevice, device_id, "device"))
     session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

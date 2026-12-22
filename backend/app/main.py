@@ -11,6 +11,8 @@ from urllib.parse import urlparse
 
 from fastapi import FastAPI, Request, Response, status
 from fastapi.responses import JSONResponse
+from sqlmodel import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.api import (
     analytics,
@@ -24,16 +26,12 @@ from app.api import (
     tailor,
     versions,
 )
-from app.api.versions import TailoringRejected
 from app.config import Settings, get_settings
 from app.db import make_engine, run_migrations
+from app.errors import StintError, error_response
 from app.mobile_app import create_mobile_app
-from app.schemas.api import ErrorBody
-from app.services.compiler import CompileError
 from app.services.email.tokens import KeyringTokenStore, TokenStore
-from app.services.llm import ProviderError, ProviderUnavailable
 from app.services.mobile import MobileServer
-from app.services.toolchain import ToolMissingError
 from app.services.watcher import watch_forever
 
 log = logging.getLogger("stint")
@@ -42,21 +40,15 @@ log = logging.getLogger("stint")
 async def _sync_mail_periodically(app: FastAPI, settings: Settings) -> None:
     """While an account is connected, sync in the background so the pipeline keeps itself
     up to date without anyone pressing a button."""
-    from sqlmodel import Session
-    from starlette.concurrency import run_in_threadpool
+
+    def sync_once() -> None:
+        with Session(app.state.engine) as session:
+            email.run_sync(session, settings, app.state.token_store, days=7)
 
     while True:
         await asyncio.sleep(settings.email_sync_interval_min * 60)
-        store: TokenStore = app.state.token_store
-        if not await run_in_threadpool(email.connected_providers, store):
-            continue
-
-        def once(store: TokenStore = store) -> None:
-            with Session(app.state.engine) as session:
-                email.run_sync(session, settings, store, days=7)
-
         try:
-            await run_in_threadpool(once)
+            await run_in_threadpool(sync_once)
         except Exception:  # keep the loop alive; the next run retries
             log.exception("background mail sync failed")
 
@@ -116,66 +108,30 @@ def create_app(settings: Settings | None = None, token_store: TokenStore | None 
                 parsed = urlparse(origin)
                 allowed_hosts = {"localhost", "127.0.0.1", "::1", "tauri.localhost"}
                 if parsed.hostname not in allowed_hosts and parsed.scheme != "tauri":
-                    return JSONResponse(
-                        ErrorBody(
-                            error="forbidden_origin",
-                            message="Cross-origin requests to the local Stint API are blocked.",
-                        ).model_dump(),
-                        status_code=status.HTTP_403_FORBIDDEN,
+                    return error_response(
+                        status.HTTP_403_FORBIDDEN,
+                        "forbidden_origin",
+                        "Cross-origin requests to the local Stint API are blocked.",
                     )
         return await call_next(request)
 
-    @app.exception_handler(ToolMissingError)
-    async def _tool_missing(_: Request, exc: ToolMissingError) -> JSONResponse:
-        body = ErrorBody(
-            error="tool_missing",
-            message=str(exc),
-            detail={"tool": exc.tool, "install_hint": exc.install_hint},
-        )
-        return JSONResponse(body.model_dump(), status_code=status.HTTP_424_FAILED_DEPENDENCY)
+    @app.exception_handler(StintError)
+    async def _explain(_: Request, exc: StintError) -> JSONResponse:
+        return error_response(exc.status_code, exc.code, str(exc), exc.detail)
 
-    @app.exception_handler(CompileError)
-    async def _compile_failed(_: Request, exc: CompileError) -> JSONResponse:
-        body = ErrorBody(
-            error="compile_failed",
-            message="Typst could not compile this resume.",
-            detail={"diagnostics": exc.diagnostics},
-        )
-        return JSONResponse(body.model_dump(), status_code=status.HTTP_422_UNPROCESSABLE_CONTENT)
-
-    @app.exception_handler(TailoringRejected)
-    async def _tailoring_rejected(_: Request, exc: TailoringRejected) -> JSONResponse:
-        body = ErrorBody(
-            error="tailoring_rejected",
-            message="The tailored resume adds or rewrites content the master does not contain.",
-            detail={"violations": [v.model_dump() for v in exc.preview.violations]},
-        )
-        return JSONResponse(body.model_dump(), status_code=status.HTTP_422_UNPROCESSABLE_CONTENT)
-
-    @app.exception_handler(ProviderUnavailable)
-    async def _provider_unavailable(_: Request, exc: ProviderUnavailable) -> JSONResponse:
-        body = ErrorBody(
-            error="provider_unavailable",
-            message=str(exc),
-            detail={"provider": exc.provider, "hint": exc.hint},
-        )
-        return JSONResponse(body.model_dump(), status_code=status.HTTP_424_FAILED_DEPENDENCY)
-
-    @app.exception_handler(ProviderError)
-    async def _provider_error(_: Request, exc: ProviderError) -> JSONResponse:
-        body = ErrorBody(error="provider_error", message=str(exc))
-        return JSONResponse(body.model_dump(), status_code=status.HTTP_502_BAD_GATEWAY)
-
-    app.include_router(system.router)
-    app.include_router(master_resumes.router)
-    app.include_router(versions.router)
-    app.include_router(applications.router)
-    app.include_router(tailor.router)
-    app.include_router(email.router)
-    app.include_router(brief.router)
-    app.include_router(analytics.router)
-    app.include_router(library.router)
-    app.include_router(mobile.router)
+    for api in (
+        system,
+        master_resumes,
+        versions,
+        applications,
+        tailor,
+        email,
+        brief,
+        analytics,
+        library,
+        mobile,
+    ):
+        app.include_router(api.router)
     return app
 
 

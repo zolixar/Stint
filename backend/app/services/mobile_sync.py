@@ -3,20 +3,15 @@ exact PDFs that belong to it, and its history."""
 
 from __future__ import annotations
 
+import contextlib
 from collections import defaultdict
-from dataclasses import dataclass
 from pathlib import Path
 
 from sqlmodel import Session, col, select
 
 from app.models import JobApplication, LibraryFile, ResumeVersion, StatusEvent
 from app.schemas.mobile import MobileApplication, MobileDocument, MobileHistoryItem
-
-
-@dataclass(frozen=True)
-class StoredPdf:
-    path: Path
-    document: MobileDocument
+from app.services.compiler import sha256_file
 
 
 def _size(path: Path) -> int | None:
@@ -26,12 +21,12 @@ def _size(path: Path) -> int | None:
         return None
 
 
-def stored_pdfs(
+def stored_documents(
     session: Session, application_id: int | None = None
-) -> dict[int, dict[str, StoredPdf]]:
+) -> dict[int, dict[str, MobileDocument]]:
     """PDFs linked to an application, by application and then by content hash. The same bytes
     found both as a version and in a watched folder count once, as the version."""
-    found: dict[int, dict[str, StoredPdf]] = defaultdict(dict)
+    found: dict[int, dict[str, MobileDocument]] = defaultdict(dict)
 
     versions = (
         select(ResumeVersion)
@@ -53,100 +48,48 @@ def stored_pdfs(
     for v in session.exec(versions).all():
         if v.job_application_id is None or not v.pdf_sha256 or not v.compiled_pdf_path:
             continue
-        path = Path(v.compiled_pdf_path)
-        if (size := _size(path)) is None:
+        if (size := _size(Path(v.compiled_pdf_path))) is None:
             continue
-        found[v.job_application_id][v.pdf_sha256] = StoredPdf(
-            path,
-            MobileDocument(
-                sha256=v.pdf_sha256,
-                name=f"Resume version {v.id}",
-                kind="compiled",
-                size_bytes=size,
-                created_at=v.created_at,
-            ),
+        found[v.job_application_id][v.pdf_sha256] = MobileDocument(
+            sha256=v.pdf_sha256,
+            name=f"Resume version {v.id}",
+            kind="compiled",
+            size_bytes=size,
+            created_at=v.created_at,
         )
     for f in session.exec(files).all():
-        path = Path(f.stored_path)
-        if f.job_application_id is None or (size := _size(path)) is None:
+        if f.job_application_id is None or (size := _size(Path(f.stored_path))) is None:
             continue
         found[f.job_application_id].setdefault(
             f.sha256,
-            StoredPdf(
-                path,
-                MobileDocument(
-                    sha256=f.sha256,
-                    name=Path(f.source_path).name,
-                    kind="folder",
-                    size_bytes=size,
-                    created_at=f.first_seen_at,
-                ),
+            MobileDocument(
+                sha256=f.sha256,
+                name=f.name,
+                kind="folder",
+                size_bytes=size,
+                created_at=f.first_seen_at,
             ),
         )
     return found
 
 
-def find_pdf(session: Session, sha256: str) -> StoredPdf | None:
-    """Only PDFs linked to an application can be fetched, whatever else is on disk."""
-    from app.services.compiler import sha256_file
-
+def find_pdf(session: Session, sha256: str) -> Path | None:
+    """The file with exactly these bytes. Only PDFs linked to an application can be fetched,
+    whatever else is on disk."""
     versions = session.exec(
-        select(ResumeVersion)
-        .where(
-            col(ResumeVersion.job_application_id).is_not(None),
-            ResumeVersion.pdf_sha256 == sha256,
+        select(ResumeVersion.compiled_pdf_path).where(
+            col(ResumeVersion.job_application_id).is_not(None), ResumeVersion.pdf_sha256 == sha256
         )
-        .order_by(col(ResumeVersion.created_at).desc(), col(ResumeVersion.id).desc())
     ).all()
-    for v in versions:
-        if not v.compiled_pdf_path:
-            continue
-        path = Path(v.compiled_pdf_path)
-        size = _size(path)
-        if size is None:
-            continue
-        try:
-            if sha256_file(path) == sha256:
-                return StoredPdf(
-                    path,
-                    MobileDocument(
-                        sha256=sha256,
-                        name=f"Resume version {v.id}",
-                        kind="compiled",
-                        size_bytes=size,
-                        created_at=v.created_at,
-                    ),
-                )
-        except OSError:
-            continue
-
     files = session.exec(
-        select(LibraryFile)
-        .where(
-            col(LibraryFile.job_application_id).is_not(None),
-            LibraryFile.sha256 == sha256,
+        select(LibraryFile.stored_path).where(
+            col(LibraryFile.job_application_id).is_not(None), LibraryFile.sha256 == sha256
         )
-        .order_by(col(LibraryFile.first_seen_at).desc(), col(LibraryFile.id).desc())
     ).all()
-    for f in files:
-        path = Path(f.stored_path)
-        size = _size(path)
-        if size is None:
-            continue
-        try:
-            if sha256_file(path) == sha256:
-                return StoredPdf(
-                    path,
-                    MobileDocument(
-                        sha256=sha256,
-                        name=Path(f.source_path).name,
-                        kind="folder",
-                        size_bytes=size,
-                        created_at=f.first_seen_at,
-                    ),
-                )
-        except OSError:
-            continue
+    for stored in [*versions, *files]:
+        with contextlib.suppress(OSError):
+            if stored and sha256_file(Path(stored)) == sha256:
+                return Path(stored)
     return None
 
 
@@ -164,12 +107,12 @@ def applications_for_phone(
         history[e.job_application_id].append(
             MobileHistoryItem(to_status=e.to_status, source=e.source, changed_at=e.changed_at)
         )
-    pdfs = stored_pdfs(session, application_id)
+    pdfs = stored_documents(session, application_id)
 
     rows: list[MobileApplication] = []
     for a in session.exec(query).all():
         assert a.id is not None
-        documents = [pdf.document for pdf in pdfs.get(a.id, {}).values()]
+        documents = pdfs.get(a.id, {}).values()
         rows.append(
             MobileApplication(
                 id=a.id,

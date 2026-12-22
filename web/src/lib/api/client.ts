@@ -9,6 +9,15 @@ export const API_URL = process.env.STINT_API_URL ?? "http://127.0.0.1:8000";
 
 export const api = createClient<paths>({ baseUrl: API_URL, cache: "no-store" });
 
+export const getApplication = (id: number) =>
+  api.GET("/api/applications/{application_id}", { params: { path: { application_id: id } } });
+
+export const getMaster = (id: number) =>
+  api.GET("/api/master-resumes/{master_id}", { params: { path: { master_id: id } } });
+
+export const getBrief = (id: number) =>
+  api.GET("/api/applications/{application_id}/brief", { params: { path: { application_id: id } } });
+
 export class BackendUnreachableError extends Error {
   constructor(cause: unknown) {
     super(
@@ -41,6 +50,7 @@ export function describeError(body: unknown, status: number): string {
     if (typeof b.message === "string") {
       const detail = b.detail && typeof b.detail === "object" ? (b.detail as Record<string, unknown>) : null;
       if (detail) {
+        if (typeof detail.diagnostics === "string") return `${b.message}\n\n${detail.diagnostics}`;
         if (Array.isArray(detail.violations) && detail.violations.length > 0) {
           const lines = (detail.violations as ViolationItem[])
             .slice(0, 6)
@@ -67,11 +77,11 @@ export function describeError(body: unknown, status: number): string {
   return `Request failed with status ${status}`;
 }
 
-type Result<T> = { data?: T; error?: unknown; response: Response };
+export type ApiResult<T> = { data?: T; error?: unknown; response: Response };
 
 /** Await an openapi-fetch call and return its data, or throw a typed, readable error. */
-export async function unwrap<T>(call: Promise<Result<T>>): Promise<T> {
-  let result: Result<T>;
+export async function unwrap<T>(call: Promise<ApiResult<T>>): Promise<T> {
+  let result: ApiResult<T>;
   try {
     result = await call;
   } catch (err) {

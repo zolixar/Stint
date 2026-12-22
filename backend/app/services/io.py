@@ -9,18 +9,23 @@ from __future__ import annotations
 import os
 import shutil
 import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
+from typing import IO
 
 
-def atomic_write_bytes(dest: Path, data: bytes, *, mode: int | None = None) -> None:
+@contextmanager
+def _replacing(dest: Path, mode: int | None = None) -> Iterator[IO[bytes]]:
+    """A temporary file that becomes ``dest`` if the block succeeds and vanishes if not."""
     dest.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(prefix=f".{dest.name}.", suffix=".tmp", dir=dest.parent)
     tmp = Path(tmp_name)
     try:
-        if mode is not None:
-            os.chmod(fd, mode)
         with os.fdopen(fd, "wb") as fh:
-            fh.write(data)
+            if mode is not None:
+                os.fchmod(fh.fileno(), mode)
+            yield fh
             fh.flush()
             os.fsync(fh.fileno())
         os.replace(tmp, dest)
@@ -29,22 +34,17 @@ def atomic_write_bytes(dest: Path, data: bytes, *, mode: int | None = None) -> N
         raise
 
 
+def atomic_write_bytes(dest: Path, data: bytes, *, mode: int | None = None) -> None:
+    with _replacing(dest, mode) as fh:
+        fh.write(data)
+
+
 def atomic_write_text(dest: Path, text: str, *, mode: int | None = None) -> None:
     atomic_write_bytes(dest, text.encode("utf-8"), mode=mode)
 
 
 def atomic_move_file(src: Path, dest: Path) -> None:
-    """Copy ``src`` into a temp file beside ``dest`` and atomically swap it into place."""
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(prefix=f".{dest.name}.", suffix=".tmp", dir=dest.parent)
-    tmp = Path(tmp_name)
-    try:
-        with os.fdopen(fd, "wb") as out_fh, src.open("rb") as in_fh:
-            shutil.copyfileobj(in_fh, out_fh, length=1 << 16)
-            out_fh.flush()
-            os.fsync(out_fh.fileno())
-        os.replace(tmp, dest)
-    except BaseException:
-        tmp.unlink(missing_ok=True)
-        raise
+    """Move across filesystems: copy beside ``dest``, swap it in, then remove ``src``."""
+    with _replacing(dest) as out, src.open("rb") as fh:
+        shutil.copyfileobj(fh, out, length=1 << 16)
     src.unlink(missing_ok=True)

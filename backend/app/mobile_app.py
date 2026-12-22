@@ -18,6 +18,7 @@ from sqlalchemy.orm.exc import StaleDataError
 from sqlmodel import Session, select
 
 from app.api.deps import SessionDep
+from app.errors import error_response
 from app.models import JobApplication, MobileDevice, utcnow
 from app.schemas.api import ErrorBody
 from app.schemas.mobile import (
@@ -27,7 +28,6 @@ from app.schemas.mobile import (
     PairResponse,
     SyncResponse,
 )
-from app.services.compiler import sha256_file
 from app.services.mobile import Pairings, hash_secret
 from app.services.mobile_sync import applications_for_phone, find_pdf
 from app.services.pipeline import change_status
@@ -107,21 +107,10 @@ def sync(
 def pdf(
     sha256: Annotated[str, Path(pattern=r"^[0-9a-f]{64}$")], session: SessionDep
 ) -> FileResponse:
-    stored = find_pdf(session, sha256)
-    if stored is None:
+    path = find_pdf(session, sha256)
+    if path is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "That exact PDF is no longer on this Mac.")
-    try:
-        if sha256_file(stored.path) != sha256:
-            raise HTTPException(
-                status.HTTP_404_NOT_FOUND, "That exact PDF is no longer on this Mac."
-            )
-    except OSError as exc:
-        raise HTTPException(
-            status.HTTP_404_NOT_FOUND, "That exact PDF is no longer on this Mac."
-        ) from exc
-    return FileResponse(
-        stored.path, media_type="application/pdf", headers={"Cache-Control": "no-store"}
-    )
+    return FileResponse(path, media_type="application/pdf", headers={"Cache-Control": "no-store"})
 
 
 @router.patch(
@@ -141,12 +130,12 @@ def update(
     changed = False
     if body.status is not None and body.status != application.status:
         if body.expected_status != application.status:
-            conflict = ErrorBody(
-                error="status_conflict",
-                message=f"{application.company} was already moved to {application.status.value}.",
-                detail={"current": application.status.value},
+            return error_response(
+                status.HTTP_409_CONFLICT,
+                "status_conflict",
+                f"{application.company} was already moved to {application.status.value}.",
+                {"current": application.status.value},
             )
-            return JSONResponse(conflict.model_dump(), status_code=status.HTTP_409_CONFLICT)
         # A phone clock running ahead mustn't put a change in the future.
         change_status(session, application, body.status, min(body.changed_at, now))
         changed = True

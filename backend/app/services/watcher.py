@@ -21,7 +21,7 @@ from pathlib import Path
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 from sqlalchemy import Engine
-from sqlmodel import Session, col, func, select
+from sqlmodel import Session, func, select
 from watchfiles import Change, awatch
 
 from app.config import Settings
@@ -45,23 +45,21 @@ def library_dir(settings: Settings) -> Path:
 _BUNDLE_SUFFIXES = (".app", ".framework", ".bundle", ".plugin", ".kext", ".pkg", ".photoslibrary")
 
 
-def _inside_bundle(path: Path, *, root: Path | None = None) -> bool:
-    rel = path
-    if root is not None:
-        with contextlib.suppress(ValueError):
-            rel = path.relative_to(root)
-    return any(
-        part.lower().endswith(_BUNDLE_SUFFIXES)
-        or (part.startswith(".") and part not in (".", ".."))
-        for part in rel.parts[:-1]
-    )
+def _relative(path: Path, root: Path | None) -> Path:
+    """Relative to the watched folder, so nothing above it (your home folder, "Job
+    Applications" itself) takes part in matching."""
+    return path.relative_to(root) if root and path.is_relative_to(root) else path
 
 
 def _is_pdf(path: Path, *, root: Path | None = None) -> bool:
+    folders = _relative(path, root).parts[:-1]
     return (
         path.suffix.lower() == ".pdf"
         and not path.name.startswith((".", "~$"))
-        and not _inside_bundle(path, root=root)
+        and not any(
+            f.lower().endswith(_BUNDLE_SUFFIXES) or (f.startswith(".") and f not in (".", ".."))
+            for f in folders
+        )
     )
 
 
@@ -75,35 +73,30 @@ def _page_count(path: Path) -> int | None:
 def _match_application(
     path: Path, applications: Iterable[JobApplication], *, root: Path | None = None
 ) -> tuple[int, str] | None:
-    # Prefer path segments relative to the watched folder so "Job Applications" or a user's
-    # home directory never triggers false company matches.
-    rel = path
-    if root is not None:
-        with contextlib.suppress(ValueError):
-            rel = path.relative_to(root)
-    parts = rel.parts[-3:] if len(rel.parts) > 0 else (path.name,)
-    haystack = " ".join(parts).lower()
+    haystack = " ".join(_relative(path, root).parts[-3:]).lower()
     words = set(re.findall(r"[a-z0-9]+", haystack))
     collapsed = re.sub(r"[^a-z0-9]", "", haystack)
-    best: tuple[int, int, float, int, str] | None = None
-    for app in applications:
+
+    def named(app: JobApplication) -> bool:
         tokens = company_tokens(app.company)
-        if not tokens:
-            continue
         compact = "".join(tokens)
-        matched = all(t in words for t in tokens) or (len(compact) >= 4 and compact in collapsed)
-        if matched:
-            assert app.id is not None
-            candidate = (
-                len(compact),
-                int(app.status not in _CLOSED_STATUSES),
-                app.updated_at.timestamp(),
-                app.id,
-                f"file name mentions {app.company}",
-            )
-            if best is None or candidate[:3] > best[:3]:
-                best = candidate
-    return (best[3], best[4]) if best else None
+        run_together = len(compact) >= 4 and compact in collapsed
+        return bool(tokens) and (words.issuperset(tokens) or run_together)
+
+    # The longest name wins, then an application that is still open, then the latest one.
+    best = max(
+        filter(named, applications),
+        key=lambda a: (
+            len("".join(company_tokens(a.company))),
+            a.status not in _CLOSED_STATUSES,
+            a.updated_at,
+        ),
+        default=None,
+    )
+    if best is None:
+        return None
+    assert best.id is not None
+    return best.id, f"file name mentions {best.company}"
 
 
 def _watch_root_for(path: Path, settings: Settings) -> Path | None:
@@ -222,12 +215,8 @@ def _pdfs(folder: Path) -> list[Path]:
 
 
 def scan(session: Session, settings: Settings) -> list[LibraryFile]:
-    added: list[LibraryFile] = []
-    for folder in existing_dirs(settings):
-        for path in _pdfs(folder):
-            if row := ingest(session, settings, path):
-                added.append(row)
-    return added
+    paths = [path for folder in existing_dirs(settings) for path in _pdfs(folder)]
+    return [row for path in paths if (row := ingest(session, settings, path))]
 
 
 async def watch_forever(engine: Engine, settings: Settings, stop: asyncio.Event) -> None:
@@ -256,21 +245,9 @@ async def watch_forever(engine: Engine, settings: Settings, stop: asyncio.Event)
                 await asyncio.wait_for(stop.wait(), timeout=15.0)
             continue
         async for changes in awatch(*folders, stop_event=stop, debounce=800):
-            paths = [
-                Path(p)
-                for kind, p in changes
-                if kind != Change.deleted
-                and _is_pdf(Path(p), root=_watch_root_for(Path(p), settings))
-            ]
+            paths = [Path(p) for kind, p in changes if kind != Change.deleted]
             if paths:
                 try:
                     await run_in_threadpool(ingest_paths, paths)
                 except Exception:
                     log.exception("failed to version %s", paths)
-
-
-def files_for(session: Session, application_id: int | None = None) -> list[LibraryFile]:
-    query = select(LibraryFile).order_by(col(LibraryFile.first_seen_at).desc())
-    if application_id is not None:
-        query = query.where(LibraryFile.job_application_id == application_id)
-    return list(session.exec(query).all())

@@ -34,7 +34,7 @@ from app.models import (
 )
 from app.schemas.resume import ResumeDocument
 from app.services.ats import run_ats_test
-from app.services.compiler import compile_resume
+from app.services.compiler import compile_and_record
 from app.services.tailoring import check_tailoring, diff_resumes
 from app.services.toolchain import ToolMissingError
 
@@ -118,17 +118,10 @@ def _seed_demo(
         session.commit()
         session.refresh(version)
         try:
-            result = compile_resume(
-                content,
-                settings.pdf_dir / f"version-{version.id}.pdf",
-                settings,
-                creation_timestamp=int(version.created_at.timestamp()),
-            )
+            result = compile_and_record(version, settings)
         except ToolMissingError as exc:
             print(f"version {version.id}: not compiled ({exc})")
             continue
-        version.compiled_pdf_path = str(result.pdf_path)
-        version.pdf_sha256 = result.sha256
         report = run_ats_test(
             result.pdf_path, content, settings, jd_text=jd, jd_source="job_application"
         )

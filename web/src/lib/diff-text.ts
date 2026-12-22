@@ -1,6 +1,8 @@
 import type { DiffStats, ResumeDiff } from "@/lib/api/types";
 import { listJoin, plural } from "@/lib/format";
 
+export const SAME_AS_MASTER = "Same as the master";
+
 /** "1 bullet edited, 1 moved and 2 removed; 1 entry dropped" or "Same as the master". */
 export function describeDiff(stats: DiffStats | null | undefined, diff?: ResumeDiff | null): string {
   if (!stats) return "No diff recorded";
@@ -41,5 +43,5 @@ export function describeDiff(stats: DiffStats | null | undefined, diff?: ResumeD
     if (extras.length) parts.push(listJoin(extras));
   }
 
-  return parts.length ? parts.join("; ") : "Same as the master";
+  return parts.length ? parts.join("; ") : SAME_AS_MASTER;
 }

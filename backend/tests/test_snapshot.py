@@ -66,7 +66,6 @@ def test_extract_reads_text_and_job_posting_dates() -> None:
     assert "window.track" not in ex.markdown and "Home Jobs About" not in ex.markdown
     assert ex.title == "Senior Platform Engineer"
     assert ex.date_posted == datetime(2026, 11, 1, tzinfo=UTC)
-    assert ex.hiring_org == "Quayside Payments"
 
 
 @pytest.mark.parametrize(
@@ -86,7 +85,7 @@ def test_extract_reads_text_and_job_posting_dates() -> None:
 )
 def test_listing_state(status: int, html: str, valid: str | None, expected: ListingState) -> None:
     fetched = Fetched("u", "u", status, html)
-    ex = extract(html, "u") if html else Extracted(None, "", None, None, None)
+    ex = extract(html, "u") if html else Extracted(None, "", None, None)
     state, reason = listing_state(fetched, ex, NOW)
     assert state == expected
     assert (reason is None) == (expected == ListingState.OPEN)

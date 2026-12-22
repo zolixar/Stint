@@ -13,9 +13,11 @@ use std::env;
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
+use std::os::unix::fs::PermissionsExt;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -39,24 +41,14 @@ struct Running {
     stopping: bool,
 }
 
-/// Latest splash status, replayed on `PageLoadEvent::Finished` so fast errors are never dropped.
-struct SplashStatus(Mutex<StatusSnapshot>);
+/// The script behind the latest splash status, replayed on `PageLoadEvent::Finished` so fast
+/// errors are never dropped.
+#[derive(Default)]
+struct SplashStatus(Mutex<String>);
 
-#[derive(Clone)]
-struct StatusSnapshot {
-    state: String,
-    message: String,
-    hint: String,
-}
-
-impl Default for SplashStatus {
-    fn default() -> Self {
-        Self(Mutex::new(StatusSnapshot {
-            state: "working".into(),
-            message: "Starting the local engine".into(),
-            hint: String::new(),
-        }))
-    }
+/// A panic elsewhere must not stop Stint from shutting its services down.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// A startup failure the splash page can show: what went wrong and what to do about it.
@@ -85,7 +77,7 @@ fn ollama_open(port: u16) -> bool {
         || tcp_open(SocketAddr::from(([0, 0, 0, 0, 0, 0, 0, 1], port)))
 }
 
-/// Send a tiny loopback HTTP/1.1 GET probe and return the raw response head + start of body.
+/// Send a tiny loopback HTTP/1.1 GET and return the start of the raw response.
 fn http_probe(port: u16, path: &str) -> Option<String> {
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
     let mut stream = TcpStream::connect_timeout(&addr, Duration::from_millis(300)).ok()?;
@@ -93,37 +85,27 @@ fn http_probe(port: u16, path: &str) -> Option<String> {
     let _ = stream.set_write_timeout(Some(Duration::from_millis(500)));
     let req = format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
     stream.write_all(req.as_bytes()).ok()?;
-    // The small API responses can arrive in multiple reads. Only the web status line
-    // is needed for Next.js, which may still be streaming its page.
-    if path.starts_with("/api/") {
-        let mut response = String::new();
-        stream.take(4096).read_to_string(&mut response).ok()?;
-        return Some(response);
-    }
-    let mut buf = [0u8; 1024];
-    let n = stream.read(&mut buf).ok()?;
-    if n == 0 {
-        return None;
-    }
-    Some(String::from_utf8_lossy(&buf[..n]).into_owned())
+    // Next.js may still be streaming its page when this times out; what arrived is enough.
+    let mut raw = Vec::new();
+    let _ = stream.take(4096).read_to_end(&mut raw);
+    Some(String::from_utf8_lossy(&raw).into_owned())
+}
+
+/// The status code and whatever part of the body arrived.
+fn parse_response(raw: &str) -> Option<(u16, &str)> {
+    let status = raw.strip_prefix("HTTP/1.")?.split_whitespace().nth(1)?.parse().ok()?;
+    Some((status, raw.split_once("\r\n\r\n").map_or("", |(_, body)| body)))
 }
 
 fn backend_healthy(port: u16) -> bool {
-    let Some(resp) = http_probe(port, "/api/system/health") else {
-        return false;
-    };
-    let ok_status = resp.starts_with("HTTP/1.1 200") || resp.starts_with("HTTP/1.0 200");
-    ok_status && resp.contains("\"ok\"")
+    http_probe(port, "/api/system/health").is_some_and(|raw| {
+        parse_response(&raw).is_some_and(|(code, body)| code == 200 && body.contains("\"ok\""))
+    })
 }
 
 fn web_healthy(port: u16) -> bool {
-    let Some(resp) = http_probe(port, "/") else {
-        return false;
-    };
-    resp.starts_with("HTTP/1.1 2")
-        || resp.starts_with("HTTP/1.1 3")
-        || resp.starts_with("HTTP/1.0 2")
-        || resp.starts_with("HTTP/1.0 3")
+    http_probe(port, "/")
+        .is_some_and(|raw| parse_response(&raw).is_some_and(|(code, _)| (200..400).contains(&code)))
 }
 
 fn home_dir() -> PathBuf {
@@ -216,11 +198,7 @@ fn login_shell_path() -> Option<String> {
 
     let mut command = Command::new(program);
     command.args(&args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        command.process_group(0);
-    }
+    command.process_group(0);
     let mut child = command.spawn().ok()?;
     let mut stdout = child.stdout.take()?;
     // Drain stdout on a background thread so a verbose shell profile can never deadlock the pipe.
@@ -233,7 +211,7 @@ fn login_shell_path() -> Option<String> {
     let deadline = Instant::now() + Duration::from_secs(3);
     while child.try_wait().ok()?.is_none() {
         if Instant::now() > deadline {
-            kill_group_now(&child);
+            signal_group(&child, "-KILL");
             let _ = child.wait();
             return None;
         }
@@ -245,18 +223,7 @@ fn login_shell_path() -> Option<String> {
 }
 
 fn is_executable(path: &Path) -> bool {
-    if !path.is_file() {
-        return false;
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::metadata(path).map(|m| m.permissions().mode() & 0o111 != 0).unwrap_or(false)
-    }
-    #[cfg(not(unix))]
-    {
-        true
-    }
+    fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
 
 fn find_in_path(name: &str, path: &str) -> Option<PathBuf> {
@@ -270,11 +237,8 @@ fn spawn_logged(
     path: &str,
     children: &Children,
 ) -> Result<PathBuf, StartupError> {
-    {
-        let running = children.0.lock().unwrap_or_else(|e| e.into_inner());
-        if running.stopping {
-            return Err(StartupError::quitting());
-        }
+    if lock(&children.0).stopping {
+        return Err(StartupError::quitting());
     }
     let logs = data_dir().join("logs");
     fs::create_dir_all(&logs).map_err(|e| {
@@ -292,18 +256,15 @@ fn spawn_logged(
     })?;
     let log_err = log.try_clone().map_err(|e| StartupError::new(e.to_string(), ""))?;
     command.env("PATH", path).stdin(Stdio::null()).stdout(log).stderr(log_err);
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        command.process_group(0);
-    }
+    command.process_group(0);
     let mut child = command.spawn().map_err(|e| {
         StartupError::new(format!("Could not start the {name}: {e}"), format!("See {}.", log_path.display()))
     })?;
-    let mut running = children.0.lock().unwrap_or_else(|e| e.into_inner());
+    let mut running = lock(&children.0);
     if running.stopping {
         drop(running);
-        stop_and_reap(&mut child);
+        signal_group(&child, "-TERM");
+        reap(&mut child, Instant::now() + Duration::from_secs(2));
         return Err(StartupError::quitting());
     }
     running.list.push((name, child));
@@ -369,11 +330,8 @@ fn start_web(root: &Path, path: &str, children: &Children) -> Result<Option<Path
     spawn_logged("web", command, path, children).map(Some)
 }
 
-fn tailoring_provider(response: &str) -> Option<String> {
-    let (headers, body) = response.split_once("\r\n\r\n")?;
-    if !headers.starts_with("HTTP/1.1 200") && !headers.starts_with("HTTP/1.0 200") {
-        return None;
-    }
+fn tailoring_provider(raw: &str) -> Option<String> {
+    let (200, body) = parse_response(raw)? else { return None };
     let config: serde_json::Value = serde_json::from_str(body).ok()?;
     Some(config.get("provider")?.as_str()?.to_owned())
 }
@@ -417,7 +375,7 @@ fn wait_for<F: Fn() -> bool>(
     };
     loop {
         {
-            let mut guard = children.0.lock().unwrap_or_else(|e| e.into_inner());
+            let mut guard = lock(&children.0);
             if guard.stopping {
                 return Err(StartupError::quitting());
             }
@@ -443,45 +401,11 @@ fn wait_for<F: Fn() -> bool>(
     }
 }
 
-fn push_status(window: &WebviewWindow, snapshot: &StatusSnapshot) {
-    let payload = format!(
-        "window.stintStatus && window.stintStatus({}, {}, {})",
-        js_string(&snapshot.state),
-        js_string(&snapshot.message),
-        js_string(&snapshot.hint)
-    );
-    let _ = window.eval(payload);
-}
-
 fn show_status(app: &AppHandle, window: &WebviewWindow, state: &str, message: &str, hint: &str) {
-    let snapshot =
-        StatusSnapshot { state: state.to_owned(), message: message.to_owned(), hint: hint.to_owned() };
-    {
-        let status = app.state::<SplashStatus>();
-        let mut guard = status.0.lock().unwrap_or_else(|e| e.into_inner());
-        *guard = snapshot.clone();
-    }
-    push_status(window, &snapshot);
-}
-
-fn js_string(value: &str) -> String {
-    let mut out = String::with_capacity(value.len() + 2);
-    out.push('"');
-    for ch in value.chars() {
-        match ch {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '<' => out.push_str("\\u003c"),
-            c if (c as u32) < 0x20 || c == '\u{2028}' || c == '\u{2029}' => {
-                out.push_str(&format!("\\u{:04x}", c as u32));
-            }
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
+    let [state, message, hint] = [state, message, hint].map(|text| serde_json::json!(text));
+    let script = format!("window.stintStatus && window.stintStatus({state}, {message}, {hint})");
+    *lock(&app.state::<SplashStatus>().0) = script.clone();
+    let _ = window.eval(script);
 }
 
 fn boot(app: &AppHandle, window: &WebviewWindow) -> Result<(), StartupError> {
@@ -550,67 +474,40 @@ fn unique_download_path(suggested: &Path) -> PathBuf {
     downloads.join(file_name)
 }
 
-fn stop_and_reap(child: &mut Child) {
-    stop_group(child);
-    let deadline = Instant::now() + Duration::from_secs(2);
+/// Signal a child's whole process group, so nothing it started keeps holding a port.
+fn signal_group(child: &Child, signal: &str) {
+    let _ = Command::new("/bin/kill").args([signal, "--", &format!("-{}", child.id())]).status();
+}
+
+/// Give a child that was asked to stop until `deadline`, then force its whole group to quit.
+fn reap(child: &mut Child, deadline: Instant) {
     while matches!(child.try_wait(), Ok(None)) && Instant::now() < deadline {
         thread::sleep(Duration::from_millis(50));
     }
-    kill_group_now(child);
+    signal_group(child, "-KILL");
     let _ = child.kill();
     let _ = child.wait();
 }
 
 fn stop_children(app: &AppHandle) {
-    let children = app.state::<Children>();
     let mut list = {
-        let mut guard = children.0.lock().unwrap_or_else(|e| e.into_inner());
-        guard.stopping = true;
-        std::mem::take(&mut guard.list)
+        let children = app.state::<Children>();
+        let mut running = lock(&children.0);
+        running.stopping = true;
+        std::mem::take(&mut running.list)
     };
     for (_, child) in &list {
-        stop_group(child);
+        signal_group(child, "-TERM");
     }
     let deadline = Instant::now() + Duration::from_secs(3);
     for (_, child) in &mut list {
-        while matches!(child.try_wait(), Ok(None)) && Instant::now() < deadline {
-            thread::sleep(Duration::from_millis(50));
-        }
-        // Always SIGKILL the entire process group so surviving worker grandchildren never hold ports.
-        kill_group_now(child);
-        let _ = child.kill();
-        let _ = child.wait();
-    }
-}
-
-/// Ask a child's whole process group to stop gracefully.
-fn stop_group(child: &Child) {
-    #[cfg(unix)]
-    {
-        let _ = Command::new("/bin/kill").args(["-TERM", "--", &format!("-{}", child.id())]).status();
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = Command::new("taskkill").args(["/T", "/F", "/PID", &child.id().to_string()]).status();
-    }
-}
-
-/// Force-kill a child's entire process group if any grandchildren lingered after SIGTERM.
-fn kill_group_now(child: &Child) {
-    #[cfg(unix)]
-    {
-        let _ = Command::new("/bin/kill").args(["-KILL", "--", &format!("-{}", child.id())]).status();
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = Command::new("taskkill").args(["/T", "/F", "/PID", &child.id().to_string()]).status();
+        reap(child, deadline);
     }
 }
 
 /// Quitting from the menu runs `RunEvent::Exit`, but a terminate signal (logout, `kill`, Ctrl-C
 /// in a terminal) ends the process without it. Catch those signals so the engine and web
 /// server stop with the app instead of holding their ports.
-#[cfg(unix)]
 fn stop_on_signals(app: AppHandle) -> std::io::Result<()> {
     use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
     let mut signals = signal_hook::iterator::Signals::new([SIGTERM, SIGINT, SIGHUP])?;
@@ -623,7 +520,6 @@ fn stop_on_signals(app: AppHandle) -> std::io::Result<()> {
     Ok(())
 }
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
@@ -643,9 +539,8 @@ pub fn run() {
                     if matches!(payload.event(), PageLoadEvent::Finished)
                         && matches!(payload.url().scheme(), "tauri" | "asset")
                     {
-                        let status = load_handle.state::<SplashStatus>();
-                        let snapshot = status.0.lock().unwrap_or_else(|e| e.into_inner()).clone();
-                        push_status(&win, &snapshot);
+                        let script = lock(&load_handle.state::<SplashStatus>().0).clone();
+                        let _ = win.eval(script);
                     }
                 })
                 .on_navigation(move |url| {
@@ -674,7 +569,6 @@ pub fn run() {
                     true
                 })
                 .build()?;
-            #[cfg(unix)]
             stop_on_signals(handle.clone())?;
             thread::spawn(move || {
                 if let Err(err) = boot(&handle, &window) {
@@ -706,6 +600,14 @@ mod tests {
         assert_eq!(tailoring_provider(response).as_deref(), Some("openai"));
         assert_eq!(tailoring_provider("HTTP/1.1 200 OK\r\n\r\n{}"), None);
         assert_eq!(tailoring_provider("HTTP/1.1 503 Error\r\n\r\n{\"provider\":\"ollama\"}"), None);
+    }
+
+    #[test]
+    fn a_response_cut_off_mid_header_still_has_a_status() {
+        assert_eq!(parse_response("HTTP/1.1 200 OK\r\nLink: </a"), Some((200, "")));
+        assert_eq!(parse_response("HTTP/1.0 307 Moved\r\n\r\nhi"), Some((307, "hi")));
+        assert_eq!(parse_response(""), None);
+        assert_eq!(parse_response("SSH-2.0-OpenSSH_9.9 200"), None);
     }
 
     #[test]

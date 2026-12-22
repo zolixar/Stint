@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from pathlib import Path
 
 from sqlmodel import Field, SQLModel
 
@@ -27,3 +28,7 @@ class LibraryFile(SQLModel, table=True):
         default=None, foreign_key="job_application.id", index=True
     )
     match_reason: str | None = None
+
+    @property
+    def name(self) -> str:
+        return Path(self.source_path).name

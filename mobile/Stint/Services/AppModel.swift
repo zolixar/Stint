@@ -180,8 +180,7 @@ final class AppModel {
                 }
             } catch APIError.conflict(let message) {
                 try check(token)
-                // Later status changes were built on this one, so they go with it.
-                drop { $0.applicationID == change.applicationID && !$0.isFollowUp }
+                dropWithDependents(change)
                 notice = "\(message) Your change on this iPhone wasn't applied."
             } catch APIError.gone {
                 try check(token)
@@ -190,13 +189,17 @@ final class AppModel {
                 notice = "\(company) was deleted on your Mac, so your change wasn't applied."
             } catch APIError.rejected(let message) {
                 try check(token)
-                if change.isFollowUp {
-                    drop { $0.id == change.id }
-                } else {
-                    drop { $0.applicationID == change.applicationID && !$0.isFollowUp }
-                }
+                dropWithDependents(change)
                 notice = "A change wasn't applied: \(message)"
             }
+        }
+    }
+
+    /// Later status changes were built on an earlier one, so they go with it.
+    private func dropWithDependents(_ change: PendingChange) {
+        drop {
+            $0.id == change.id
+                || !change.isFollowUp && !$0.isFollowUp && $0.applicationID == change.applicationID
         }
     }
 
@@ -291,14 +294,7 @@ final class AppModel {
             return "The pairing couldn't be saved in this iPhone's keychain. Try again."
         }
         if let previous { Task { try? await previous.unpair() } }
-        store.erase()
-        connection = new
-        api = makeAPI(new)
-        snapshot = LocalStore.Snapshot()
-        pendingChanges = []
-        path = []
-        syncState = .idle
-        syncAgain = false
+        reset(to: new)
         pairingRequest = nil
         Task {
             await clearReminders()
@@ -319,15 +315,20 @@ final class AppModel {
 
     private func forget() async {
         connections.delete()
+        reset(to: nil)
+        await clearReminders()
+    }
+
+    /// Start empty with this Mac, or with none.
+    private func reset(to new: MacConnection?) {
         store.erase()
-        connection = nil
-        api = nil
+        connection = new
+        api = new.map(makeAPI)
         snapshot = LocalStore.Snapshot()
         pendingChanges = []
         path = []
         syncState = .idle
         syncAgain = false
-        await clearReminders()
     }
 
     // MARK: - Reminders
@@ -337,26 +338,28 @@ final class AppModel {
         await refreshReminders()
     }
 
-    /// Clear all pending and delivered notifications regardless of current permission state.
-    private func clearReminders() async {
-        let previous = reminderWork
-        let work = Task {
-            await previous?.value
-            await reminders.clearAll()
-            permission = await reminders.permission()
-        }
-        reminderWork = work
-        await work.value
-    }
-
-    /// One at a time, so an older list never lands on top of a newer one.
     func refreshReminders() async {
-        let previous = reminderWork
-        let work = Task {
-            await previous?.value
+        await updateReminders { [self] in
             permission = await reminders.permission()
             guard permission == .allowed else { return }
             await reminders.schedule(ReminderPlan.make(for: applications, now: now()))
+        }
+    }
+
+    /// Clear all pending and delivered notifications regardless of current permission state.
+    private func clearReminders() async {
+        await updateReminders { [self] in
+            await reminders.clearAll()
+            permission = await reminders.permission()
+        }
+    }
+
+    /// One at a time, so an older list never lands on top of a newer one.
+    private func updateReminders(_ update: @escaping @MainActor () async -> Void) async {
+        let previous = reminderWork
+        let work = Task {
+            await previous?.value
+            await update()
         }
         reminderWork = work
         await work.value

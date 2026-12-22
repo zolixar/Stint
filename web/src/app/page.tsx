@@ -9,6 +9,7 @@ import {
   CLOSED_STATUSES,
   STATUS_LABEL,
   STATUSES,
+  groupByStatus,
   type Application,
   type ApplicationStatus,
 } from "@/lib/api/types";
@@ -51,12 +52,9 @@ async function Pipeline() {
     );
   }
 
-  const byStatus = new Map<ApplicationStatus, Application[]>(STATUSES.map((s) => [s, []]));
-  for (const a of applications) byStatus.get(a.status)?.push(a);
-
   return (
     <>
-      <StageStrip byStatus={byStatus} total={applications.length} />
+      <StageStrip byStatus={groupByStatus(applications)} total={applications.length} />
       <Attention applications={applications} now={now} />
       <PipelineList applications={applications} nowIso={now.toISOString()} />
     </>

@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 
 import {
@@ -19,29 +17,18 @@ import {
   SubmitButton,
 } from "@/components/forms";
 import { GitHubMatches } from "@/components/github-matches";
-import { ApiError, api, unwrap } from "@/lib/api/client";
+import { api, getApplication, unwrap } from "@/lib/api/client";
 import {
   CLOSED_STATUSES,
   STATUS_LABEL,
-  type Application,
   type ApplicationStatus,
 } from "@/lib/api/types";
 import { describeDiff } from "@/lib/diff-text";
-import { dayDelta, formatDate, parsePositiveInt, relativeDays, safeHttpUrl } from "@/lib/format";
+import { dayDelta, formatDate, relativeDays, safeHttpUrl } from "@/lib/format";
+import { orNotFound, routeId, titleFrom } from "@/lib/page";
 
-export async function generateMetadata({
-  params,
-}: PageProps<"/applications/[id]">): Promise<Metadata> {
-  const id = parsePositiveInt((await params).id);
-  if (id === null) return { title: "Application" };
-  try {
-    const app = await unwrap(
-      api.GET("/api/applications/{application_id}", { params: { path: { application_id: id } } }),
-    );
-    return { title: `${app.company} — ${app.role}` };
-  } catch {
-    return { title: "Application" };
-  }
+export function generateMetadata({ params }: PageProps<"/applications/[id]">): Promise<Metadata> {
+  return titleFrom(params, getApplication, (a) => `${a.company} — ${a.role}`, "Application");
 }
 
 export default function ApplicationPage({ params }: PageProps<"/applications/[id]">) {
@@ -60,19 +47,8 @@ export default function ApplicationPage({ params }: PageProps<"/applications/[id
 }
 
 async function ApplicationView({ params }: { params: Promise<{ id: string }> }) {
-  await connection();
-  const id = parsePositiveInt((await params).id);
-  if (id === null) notFound();
-
-  let application: Application;
-  try {
-    application = await unwrap(
-      api.GET("/api/applications/{application_id}", { params: { path: { application_id: id } } }),
-    );
-  } catch (err) {
-    if (err instanceof ApiError && err.status === 404) notFound();
-    throw err;
-  }
+  const id = await routeId(params);
+  const a = await orNotFound(getApplication(id));
   const [versions, masters, snapshots, emails] = await Promise.all([
     unwrap(api.GET("/api/resumes/versions", { params: { query: { job_application_id: id } } })),
     unwrap(api.GET("/api/master-resumes")),
@@ -80,7 +56,6 @@ async function ApplicationView({ params }: { params: Promise<{ id: string }> }) 
     unwrap(api.GET("/api/applications/{application_id}/emails", { params: { path: { application_id: id } } })),
   ]);
   const now = new Date();
-  const a = application;
   const closed = CLOSED_STATUSES.has(a.status);
   const followUpDue = !closed && a.next_follow_up_at ? dayDelta(a.next_follow_up_at, now) : null;
   const followUpValue = a.next_follow_up_at
@@ -299,7 +274,7 @@ async function ApplicationView({ params }: { params: Promise<{ id: string }> }) 
                     </select>
                   </div>
                 )}
-                <SubmitButton quiet pending="Creating…">
+                <SubmitButton quiet pending="Building the PDF…">
                   Snapshot master as-is
                 </SubmitButton>
               </ActionForm>

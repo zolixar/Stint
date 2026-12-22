@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
+from sqlmodel import col, select
 
-from app.api.deps import SessionDep, SettingsDep
+from app.api.deps import SessionDep, SettingsDep, get_or_404
 from app.models import JobApplication
 from app.models.library_file import LibraryFile
-from app.services.watcher import files_for, scan
+from app.services.watcher import scan
 
 router = APIRouter(prefix="/api/library", tags=["library"])
 
@@ -45,11 +47,6 @@ class LinkRequest(BaseModel):
     job_application_id: int | None
 
 
-def _read(f: LibraryFile) -> LibraryFileRead:
-    assert f.id is not None
-    return LibraryFileRead(name=Path(f.source_path).name, **f.model_dump())
-
-
 @router.get("/status", response_model=LibraryStatus)
 def library_status(request: Request, settings: SettingsDep) -> LibraryStatus:
     task = getattr(request.app.state, "watch_task", None)
@@ -60,32 +57,30 @@ def library_status(request: Request, settings: SettingsDep) -> LibraryStatus:
 
 
 @router.get("/files", response_model=list[LibraryFileRead])
-def list_files(session: SessionDep, application_id: int | None = None) -> list[LibraryFileRead]:
-    return [_read(f) for f in files_for(session, application_id)]
+def list_files(session: SessionDep, application_id: int | None = None) -> Sequence[LibraryFile]:
+    query = select(LibraryFile).order_by(col(LibraryFile.first_seen_at).desc())
+    if application_id is not None:
+        query = query.where(LibraryFile.job_application_id == application_id)
+    return session.exec(query).all()
 
 
 @router.post("/scan", response_model=list[LibraryFileRead])
-def scan_now(session: SessionDep, settings: SettingsDep) -> list[LibraryFileRead]:
+def scan_now(session: SessionDep, settings: SettingsDep) -> list[LibraryFile]:
     """Look through the watched folders once and version anything new."""
-    return [_read(f) for f in scan(session, settings)]
+    return scan(session, settings)
 
 
 @router.patch("/files/{file_id}", response_model=LibraryFileRead)
-def link(file_id: int, body: LinkRequest, session: SessionDep) -> LibraryFileRead:
-    row = session.get(LibraryFile, file_id)
-    if row is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, f"file {file_id} not found")
-    if (
-        body.job_application_id is not None
-        and session.get(JobApplication, body.job_application_id) is None
-    ):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "application not found")
+def link(file_id: int, body: LinkRequest, session: SessionDep) -> LibraryFile:
+    row = get_or_404(session, LibraryFile, file_id, "file")
+    if body.job_application_id is not None:
+        get_or_404(session, JobApplication, body.job_application_id, "application")
     row.job_application_id = body.job_application_id
     row.match_reason = "linked by you" if body.job_application_id else None
     session.add(row)
     session.commit()
     session.refresh(row)
-    return _read(row)
+    return row
 
 
 @router.get("/files/{file_id}/pdf", response_class=FileResponse)
@@ -96,6 +91,6 @@ def file_pdf(file_id: int, session: SessionDep) -> FileResponse:
     return FileResponse(
         row.stored_path,
         media_type="application/pdf",
-        filename=Path(row.source_path).name,
+        filename=row.name,
         content_disposition_type="inline",
     )

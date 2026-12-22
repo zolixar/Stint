@@ -8,13 +8,13 @@ recorded once. Only recruiting emails are stored, and only their metadata: never
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import dataclass, field
 from datetime import datetime
 
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, select
 
 from app.models import (
+    STAGE_RANK,
     ApplicationStatus,
     EmailEvent,
     EmailProvider,
@@ -23,11 +23,11 @@ from app.models import (
     StatusSource,
     utcnow,
 )
+from app.schemas.email import ChangeRead, SyncReportRead, new_report
 from app.services.email.classify import MailMessage, classify
 from app.services.email.match import match_application
 
 S = ApplicationStatus
-STAGE_RANK = {S.SAVED: 0, S.APPLIED: 1, S.OA: 2, S.INTERVIEW: 3, S.OFFER: 4}
 
 
 def next_status(
@@ -46,39 +46,19 @@ def next_status(
     return None
 
 
-@dataclass
-class StatusChange:
-    application_id: int
-    company: str
-    from_status: str
-    to_status: str
-    subject: str
-    received_at: datetime
-
-
-@dataclass
-class SyncReport:
-    provider: str
-    scanned: int = 0
-    relevant: int = 0
-    already_seen: int = 0
-    changes: list[StatusChange] = field(default_factory=list)
-    unmatched: list[int] = field(default_factory=list)
-
-
 def apply_event(
     session: Session,
     application: JobApplication,
     detected: ApplicationStatus,
     received_at: datetime,
     subject: str,
-) -> StatusChange | None:
+) -> ChangeRead | None:
     assert application.id is not None
     if application.last_email_at is None or received_at > application.last_email_at:
         application.last_email_at = received_at
     previous = application.status
     new = next_status(previous, detected)
-    # Don't let an older email overwrite a more recent manual status change.
+    # A rejection that is older than your last manual change doesn't undo it.
     latest_manual = session.exec(
         select(StatusEvent)
         .where(
@@ -87,11 +67,9 @@ def apply_event(
         )
         .order_by(col(StatusEvent.changed_at).desc())
     ).first()
-    if new is not None and latest_manual is not None and received_at < latest_manual.changed_at:
-        if previous == S.GHOSTED or detected != S.REJECTED:
-            pass
-        else:
-            new = None
+    older_than_manual = latest_manual is not None and received_at < latest_manual.changed_at
+    if older_than_manual and detected == S.REJECTED and previous != S.GHOSTED:
+        new = None
     existing_event = session.exec(
         select(StatusEvent).where(
             StatusEvent.job_application_id == application.id,
@@ -118,8 +96,13 @@ def apply_event(
     if new != S.SAVED and application.applied_at is None:
         application.applied_at = received_at
     application.updated_at = utcnow()
-    return StatusChange(
-        application.id, application.company, previous.value, new.value, subject, received_at
+    return ChangeRead(
+        application_id=application.id,
+        company=application.company,
+        from_status=previous.value,
+        to_status=new.value,
+        subject=subject,
+        received_at=received_at,
     )
 
 
@@ -129,8 +112,8 @@ def apply_messages(
     messages: Iterable[MailMessage],
     *,
     pre_skipped: int = 0,
-) -> SyncReport:
-    report = SyncReport(provider=provider.value, scanned=pre_skipped, already_seen=pre_skipped)
+) -> SyncReportRead:
+    report = new_report(provider.value, already_seen=pre_skipped)
     seen = set(
         session.exec(
             select(EmailEvent.provider_message_id).where(EmailEvent.provider == provider)
@@ -169,9 +152,7 @@ def apply_messages(
             if change:
                 report.changes.append(change)
         else:
-            session.flush()
-            assert event.id is not None
-            report.unmatched.append(event.id)
+            report.unmatched += 1
     try:
         session.commit()
     except IntegrityError:

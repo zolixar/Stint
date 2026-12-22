@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from dataclasses import asdict
 from typing import Literal
 from urllib.parse import urlsplit
 
@@ -47,4 +46,4 @@ def tailoring(settings: SettingsDep) -> TailoringStatus:
 @router.get("/tools", response_model=list[ToolStatusRead])
 def tools(settings: SettingsDep) -> list[ToolStatusRead]:
     """Which local binaries Stint can use, with install commands for the missing ones."""
-    return [ToolStatusRead(**asdict(s)) for s in toolchain.all_statuses(settings)]
+    return toolchain.all_statuses(settings)

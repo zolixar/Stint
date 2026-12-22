@@ -4,7 +4,6 @@ type S = components["schemas"];
 
 export type Application = S["ApplicationRead"];
 export type ApplicationStatus = S["ApplicationStatus"];
-export type MasterSummary = S["MasterResumeSummary"];
 export type Master = S["MasterResumeRead"];
 export type Resume = S["ResumeDocument"];
 export type Version = S["VersionRead"];
@@ -18,24 +17,16 @@ export type ATSReport = S["ATSReport"];
 export type EngineResult = S["EngineResult"];
 export type Flag = S["Flag"];
 export type ToolStatus = S["ToolStatusRead"];
-export type Ghost = S["GhostRead"];
 export type Snapshot = S["SnapshotRead"];
 export type TailorProposal = S["TailorProposal"];
 export type TailoringStatus = S["TailoringStatus"];
-export type ProposedEdit = S["ProposedEdit"];
-export type RejectedChange = S["RejectedChange"];
 export type Brief = S["BriefRead"];
 export type Requirement = S["RequirementRead"];
 export type EmailAccount = S["AccountRead"];
-export type EmailEvent = S["EmailEventRead"];
-export type SyncReport = S["SyncReportRead"];
 export type GitHubMatches = S["GitHubMatchesRead"];
 export type Analytics = S["AnalyticsRead"];
 export type Funnel = S["FunnelRead"];
 export type SentApplication = S["SentRead"];
-export type LibraryFile = S["LibraryFileRead"];
-export type LibraryStatus = S["LibraryStatus"];
-export type PhoneAccess = S["MobileStatus"];
 export type Pairing = S["PairingRead"];
 
 export const STATUSES: ApplicationStatus[] = [
@@ -59,3 +50,9 @@ export const STATUS_LABEL: Record<ApplicationStatus, string> = {
   Rejected: "Rejected",
   Ghosted: "No reply",
 };
+
+export function groupByStatus(applications: Application[]): Map<ApplicationStatus, Application[]> {
+  const groups = new Map<ApplicationStatus, Application[]>(STATUSES.map((s) => [s, []]));
+  for (const a of applications) groups.get(a.status)?.push(a);
+  return groups;
+}

@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { linkLibraryFile } from "@/app/actions";
-import { LibraryLinkForm } from "@/components/forms";
+import { ActionForm, ApplicationSelect, SubmitButton } from "@/components/forms";
 import { ScanForm } from "@/components/inbox-controls";
 import { api, unwrap } from "@/lib/api/client";
 import { formatDate, shortSha } from "@/lib/format";
@@ -103,13 +103,18 @@ async function FilesView() {
                             {company ? ` for ${company}` : ""}
                           </Link>
                         ) : (
-                          <LibraryLinkForm
-                            fileId={f.id}
-                            fileName={f.name}
-                            applicationId={f.job_application_id}
-                            applications={appOptions}
-                            action={linkLibraryFile}
-                          />
+                          <ActionForm action={linkLibraryFile} className="flex flex-wrap items-center gap-2">
+                            <input type="hidden" name="file_id" value={f.id} />
+                            <ApplicationSelect
+                              id={`link-${f.id}`}
+                              label={`Application for ${f.name}`}
+                              value={f.job_application_id}
+                              applications={appOptions}
+                            />
+                            <SubmitButton quiet pending="Saving…">
+                              Save
+                            </SubmitButton>
+                          </ActionForm>
                         )}
                         {f.match_reason && (
                           <span className="mt-1 block text-xs text-graphite">{f.match_reason}</span>

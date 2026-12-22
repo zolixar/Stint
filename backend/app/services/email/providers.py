@@ -38,10 +38,6 @@ class NotConfigured(MailError):
     pass
 
 
-class NotConnected(MailError):
-    pass
-
-
 @dataclass(frozen=True)
 class ProviderSpec:
     name: ProviderName
@@ -261,29 +257,28 @@ class Mailbox:
     def _get(
         self, url: str, params: dict[str, Any] | None = None, headers: dict[str, str] | None = None
     ) -> dict[str, Any]:
-        client = self._http()
-        for attempt in range(2):
-            token = self._access_token(force_refresh=attempt == 1)
+        def send(token: str) -> httpx.Response:
             try:
-                res = client.get(
+                return self._http().get(
                     url,
                     params=params,
                     headers={"Authorization": f"Bearer {token}", **(headers or {})},
                 )
             except httpx.HTTPError as exc:
                 raise MailError(f"Couldn't reach {self.provider}: {exc}") from exc
-            if res.status_code == 401 and attempt == 0 and self.record.get("refresh_token"):
-                continue
-            if res.status_code == 401:
-                raise NotConnected(f"{self.provider} access was revoked; connect it again.")
-            if res.is_error:
-                raise MailError(f"{self.provider} returned {res.status_code}: {res.text[:200]}")
-            try:
-                data: dict[str, Any] = res.json()
-            except json.JSONDecodeError as exc:
-                raise MailError(f"{self.provider} returned non-JSON data.") from exc
-            return data
-        raise NotConnected(f"{self.provider} access was revoked; connect it again.")
+
+        res = send(self._access_token())
+        if res.status_code == 401 and self.record.get("refresh_token"):
+            res = send(self._access_token(force_refresh=True))
+        if res.status_code == 401:
+            raise MailError(f"{self.provider} access was revoked; connect it again.")
+        if res.is_error:
+            raise MailError(f"{self.provider} returned {res.status_code}: {res.text[:200]}")
+        try:
+            data: dict[str, Any] = res.json()
+        except json.JSONDecodeError as exc:
+            raise MailError(f"{self.provider} returned non-JSON data.") from exc
+        return data
 
     def account(self) -> str:
         try:
@@ -407,9 +402,7 @@ class Mailbox:
                     reply_to=reply_addr,
                     subject=m.get("subject") or "",
                     body=raw_body,
-                    received_at=datetime.fromisoformat(
-                        m["receivedDateTime"].replace("Z", "+00:00")
-                    ),
+                    received_at=datetime.fromisoformat(m["receivedDateTime"]),
                 )
             url, params = data.get("@odata.nextLink"), None
 
@@ -424,7 +417,7 @@ def mailbox(
 ) -> Mailbox:
     record = record or store.load(provider)
     if record is None:
-        raise NotConnected(f"{provider} isn't connected.")
+        raise MailError(f"{provider} isn't connected.")
     return Mailbox(provider, settings, store, transport, record)
 
 

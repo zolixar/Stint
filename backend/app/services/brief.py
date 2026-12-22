@@ -10,92 +10,41 @@ verified backs it (prepare an honest answer rather than a bluff).
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import dataclass, field
-from datetime import datetime
-from typing import Literal
 
 from app.models import EmailEvent, JobApplication, ResumeVersion
+from app.schemas.brief import BriefRead, Coverage, EvidenceRead, RequirementRead, TimelineRead
 from app.schemas.resume import ResumeDocument
 from app.services.ats import jd_keywords, normalize, term_pattern
 from app.services.lexicon import normalize_tag
 
-Coverage = Literal["shown", "cut", "missing"]
 
-
-@dataclass
-class Evidence:
-    where: str  # "bullet", "skills" or "project tech"
-    ref: str  # bullet id, skill group id or project id
-    text: str
-
-
-@dataclass
-class Requirement:
-    keyword: str
-    coverage: Coverage
-    evidence: list[Evidence] = field(default_factory=list)
-    """Lines that back it: from the sent version if shown, from the master if cut."""
-
-
-@dataclass
-class TimelineItem:
-    received_at: datetime
-    subject: str
-    detected_status: str | None
-
-
-@dataclass
-class Brief:
-    application_id: int
-    company: str
-    role: str
-    status: str
-    applied_at: datetime | None
-    version_id: int | None
-    version_pdf_sha256: str | None
-    jd_markdown: str | None
-    requirements: list[Requirement]
-    timeline: list[TimelineItem]
-    notes: list[str]
-
-
-def _evidence(doc: ResumeDocument, keyword: str) -> list[Evidence]:
+def _evidence(doc: ResumeDocument, keyword: str) -> list[EvidenceRead]:
     pattern = term_pattern(keyword)
-    found: list[Evidence] = []
-    if doc.basics.summary and pattern.search(normalize(doc.basics.summary, lower=False)):
-        found.append(Evidence("summary", "basics.summary", doc.basics.summary))
-    for _parent, bullet in doc.iter_bullets():
-        tag_text = " ".join(f"{t} {normalize_tag(t)}" for t in bullet.tags)
-        if (
-            pattern.search(normalize(bullet.text, lower=False))
-            or pattern.search(normalize(tag_text, lower=False))
-            or keyword.lower() in (t.lower() for t in bullet.tags)
-        ):
-            found.append(Evidence("bullet", bullet.id, bullet.text))
-    for group in doc.skills:
-        if any(
-            k.lower() == keyword.lower() or pattern.search(normalize(k, lower=False))
-            for k in group.keywords
-        ):
-            found.append(Evidence("skills", group.id, f"{group.name}: {', '.join(group.keywords)}"))
-    for project in doc.projects:
-        if any(
-            k.lower() == keyword.lower() or pattern.search(normalize(k, lower=False))
-            for k in project.keywords
-        ):
-            found.append(
-                Evidence(
-                    "project tech", project.id, f"{project.name}: {', '.join(project.keywords)}"
-                )
-            )
-    for edu in doc.education:
-        if any(
-            c.lower() == keyword.lower() or pattern.search(normalize(c, lower=False))
-            for c in edu.courses
-        ):
-            found.append(
-                Evidence("courses", edu.id, f"{edu.institution}: {', '.join(edu.courses)}")
-            )
+
+    def says(text: str) -> bool:
+        return pattern.search(normalize(text, lower=False)) is not None
+
+    def lists(words: Iterable[str]) -> bool:
+        return any(w.lower() == keyword.lower() or says(w) for w in words)
+
+    found: list[EvidenceRead] = []
+    if doc.basics.summary and says(doc.basics.summary):
+        found.append(EvidenceRead(where="summary", ref="basics.summary", text=doc.basics.summary))
+    found += [
+        EvidenceRead(where="bullet", ref=b.id, text=b.text)
+        for _parent, b in doc.iter_bullets()
+        if says(b.text) or lists([*b.tags, *map(normalize_tag, b.tags)])
+    ]
+    word_lists = [
+        *(("skills", g.id, g.name, g.keywords) for g in doc.skills),
+        *(("project tech", p.id, p.name, p.keywords) for p in doc.projects),
+        *(("courses", e.id, e.institution, e.courses) for e in doc.education),
+    ]
+    found += [
+        EvidenceRead(where=where, ref=ref, text=f"{name}: {', '.join(words)}")
+        for where, ref, name, words in word_lists
+        if lists(words)
+    ]
     return found
 
 
@@ -104,7 +53,7 @@ def build_brief(
     master: ResumeDocument | None,
     version: ResumeVersion | None,
     events: Iterable[EmailEvent],
-) -> Brief:
+) -> BriefRead:
     assert application.id is not None
     notes: list[str] = []
     sent = ResumeDocument.model_validate(version.tailored_json) if version else None
@@ -120,29 +69,31 @@ def build_brief(
     if not (application.archived_jd_markdown or "").strip():
         notes.append("No job description is saved, so there are no requirements to check.")
 
-    requirements: list[Requirement] = []
+    requirements: list[RequirementRead] = []
     reference = sent or master
     if application.archived_jd_markdown and reference is not None:
-        vocabulary_source = master or reference
-        for keyword in jd_keywords(application.archived_jd_markdown, vocabulary_source):
-            shown = _evidence(reference, keyword)
-            if shown:
-                requirements.append(Requirement(keyword, "shown", shown))
-                continue
-            in_master = _evidence(master, keyword) if master and sent else []
+        for keyword in jd_keywords(application.archived_jd_markdown, master or reference):
+            coverage: Coverage = "shown"
+            evidence = _evidence(reference, keyword)
+            if not evidence:
+                evidence = _evidence(master, keyword) if master and sent else []
+                coverage = "cut" if evidence else "missing"
             requirements.append(
-                Requirement(keyword, "cut", in_master)
-                if in_master
-                else Requirement(keyword, "missing")
+                RequirementRead(keyword=keyword, coverage=coverage, evidence=evidence)
             )
         order = {"missing": 0, "cut": 1, "shown": 2}
         requirements.sort(key=lambda r: (order[r.coverage], r.keyword.lower()))
 
     timeline = sorted(
-        (TimelineItem(e.received_at, e.subject, e.detected_status) for e in events),
+        (
+            TimelineRead(
+                received_at=e.received_at, subject=e.subject, detected_status=e.detected_status
+            )
+            for e in events
+        ),
         key=lambda t: t.received_at,
     )
-    return Brief(
+    return BriefRead(
         application_id=application.id,
         company=application.company,
         role=application.role,
@@ -154,4 +105,5 @@ def build_brief(
         requirements=requirements,
         timeline=timeline,
         notes=notes,
+        pdf_url=f"/api/applications/{application.id}/brief.pdf",
     )

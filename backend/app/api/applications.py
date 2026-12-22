@@ -3,17 +3,18 @@
 from __future__ import annotations
 
 import shutil
+from collections import Counter
+from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated
 
-import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, HTTPException, Query, Response, status
 from fastapi.responses import PlainTextResponse
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, delete, func, select, update
 
-from app.api.deps import SessionDep, SettingsDep
+from app.api.deps import SessionDep, SettingsDep, TransportDep, first_master, get_or_404
 from app.models import (
     ApplicationStatus,
     EmailEvent,
@@ -30,7 +31,6 @@ from app.schemas.api import (
     ApplicationCreate,
     ApplicationRead,
     ApplicationUpdate,
-    GhostRead,
     GitHubMatchesRead,
     RepoMatchRead,
     SnapshotRead,
@@ -53,23 +53,11 @@ from app.services.snapshot import (
     take_snapshot,
 )
 
-
-def get_transport(request: Request) -> httpx.BaseTransport | None:
-    """Tests swap in a mock transport; in normal use this is None (real network)."""
-    transport: httpx.BaseTransport | None = getattr(request.app.state, "http_transport", None)
-    return transport
-
-
-TransportDep = Annotated[httpx.BaseTransport | None, Depends(get_transport)]
-
 router = APIRouter(prefix="/api/applications", tags=["applications"])
 
 
-def _get(session: SessionDep, application_id: int) -> JobApplication:
-    application = session.get(JobApplication, application_id)
-    if application is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, f"application {application_id} not found")
-    return application
+def _get(session: Session, application_id: int) -> JobApplication:
+    return get_or_404(session, JobApplication, application_id, "application")
 
 
 def _snapshots(session: Session, application_id: int) -> list[JobSnapshot]:
@@ -82,31 +70,35 @@ def _snapshots(session: Session, application_id: int) -> list[JobSnapshot]:
     )
 
 
-def _read(
-    session: SessionDep,
-    a: JobApplication,
-    *,
-    version_count: int | None = None,
-    latest_snapshot: JobSnapshot | None = None,
-    snapshot_loaded: bool = False,
-) -> ApplicationRead:
-    assert a.id is not None
-    if version_count is None:
-        version_count = session.exec(
-            select(func.count())
-            .select_from(ResumeVersion)
-            .where(ResumeVersion.job_application_id == a.id)
-        ).one()
-    if not snapshot_loaded:
-        snapshots = _snapshots(session, a.id)
-        latest_snapshot = snapshots[-1] if snapshots else None
-    ghost = assess_ghost(a, latest_snapshot)
-    return ApplicationRead(
-        **a.model_dump(),
-        version_count=version_count,
-        listing_state=latest_snapshot.listing_state.value if latest_snapshot else None,
-        ghost=GhostRead(level=ghost.level, days_listed=ghost.days_listed, reasons=ghost.reasons),
+def _read_all(session: Session, applications: Sequence[JobApplication]) -> list[ApplicationRead]:
+    """With version counts and latest snapshots, in two queries however many there are."""
+    ids = [a.id for a in applications]
+    versions = Counter(
+        session.exec(
+            select(ResumeVersion.job_application_id).where(
+                col(ResumeVersion.job_application_id).in_(ids)
+            )
+        ).all()
     )
+    snapshots = session.exec(
+        select(JobSnapshot)
+        .where(col(JobSnapshot.job_application_id).in_(ids))
+        .order_by(col(JobSnapshot.fetched_at), col(JobSnapshot.id))
+    ).all()
+    latest = {s.job_application_id: s for s in snapshots}
+    return [
+        ApplicationRead(
+            **a.model_dump(),
+            version_count=versions[a.id],
+            listing_state=latest[a.id].listing_state.value if a.id in latest else None,
+            ghost=assess_ghost(a, latest.get(a.id or 0)),
+        )
+        for a in applications
+    ]
+
+
+def _read(session: Session, application: JobApplication) -> ApplicationRead:
+    return _read_all(session, [application])[0]
 
 
 def _refresh_one(
@@ -147,34 +139,7 @@ def list_applications(
     query = select(JobApplication).order_by(col(JobApplication.updated_at).desc())
     if status_filter is not None:
         query = query.where(JobApplication.status == status_filter)
-    apps = list(session.exec(query).all())
-    if not apps:
-        return []
-    ids = [a.id for a in apps if a.id is not None]
-    counts: dict[int, int] = dict(
-        session.exec(
-            select(ResumeVersion.job_application_id, func.count())
-            .where(col(ResumeVersion.job_application_id).in_(ids))
-            .group_by(col(ResumeVersion.job_application_id))
-        ).all()  # type: ignore[arg-type]
-    )
-    latest_by_app: dict[int, JobSnapshot] = {}
-    for snap in session.exec(
-        select(JobSnapshot)
-        .where(col(JobSnapshot.job_application_id).in_(ids))
-        .order_by(col(JobSnapshot.fetched_at), col(JobSnapshot.id))
-    ).all():
-        latest_by_app[snap.job_application_id] = snap
-    return [
-        _read(
-            session,
-            a,
-            version_count=counts.get(a.id or 0, 0),
-            latest_snapshot=latest_by_app.get(a.id or 0),
-            snapshot_loaded=True,
-        )
-        for a in apps
-    ]
+    return _read_all(session, session.exec(query).all())
 
 
 @router.post("", response_model=ApplicationRead, status_code=status.HTTP_201_CREATED)
@@ -289,24 +254,6 @@ def delete_application(application_id: int, session: SessionDep, settings: Setti
 # --------------------------------------------------------------------------- snapshots
 
 
-def _snapshot_read(s: JobSnapshot) -> SnapshotRead:
-    assert s.id is not None
-    return SnapshotRead(
-        id=s.id,
-        url=s.url,
-        final_url=s.final_url,
-        http_status=s.http_status,
-        fetched_at=s.fetched_at,
-        title=s.title,
-        content_sha256=s.content_sha256,
-        listing_state=s.listing_state.value,
-        closed_reason=s.closed_reason,
-        date_posted=s.date_posted,
-        valid_through=s.valid_through,
-        has_text=bool(s.markdown_path),
-    )
-
-
 @router.post("/{application_id}/snapshot", response_model=SnapshotRead, status_code=201)
 def snapshot_listing(
     application_id: int,
@@ -314,7 +261,7 @@ def snapshot_listing(
     session: SessionDep,
     settings: SettingsDep,
     transport: TransportDep,
-) -> SnapshotRead:
+) -> JobSnapshot:
     """Fetch the listing now and keep its HTML and text on disk."""
     application = _get(session, application_id)
     url = body.url or application.job_url
@@ -344,13 +291,13 @@ def snapshot_listing(
     session.add(application)
     session.commit()
     session.refresh(snapshot)
-    return _snapshot_read(snapshot)
+    return snapshot
 
 
 @router.get("/{application_id}/snapshots", response_model=list[SnapshotRead])
-def list_snapshots(application_id: int, session: SessionDep) -> list[SnapshotRead]:
+def list_snapshots(application_id: int, session: SessionDep) -> list[JobSnapshot]:
     _get(session, application_id)
-    return [_snapshot_read(s) for s in reversed(_snapshots(session, application_id))]
+    return _snapshots(session, application_id)[::-1]
 
 
 def _snapshot_file(session: Session, application_id: int, snapshot_id: int, kind: str) -> Path:
@@ -407,7 +354,7 @@ def github_matches(
     master_row = (
         session.get(MasterResume, master_id)
         if master_id is not None
-        else session.exec(select(MasterResume).order_by(col(MasterResume.id))).first()
+        else first_master(session)
     )
     if master_row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Add a master resume first.")
@@ -436,7 +383,7 @@ def github_matches(
                 url=m.repo.url,
                 description=m.repo.description,
                 stars=m.repo.stars,
-                pushed_at=datetime.fromisoformat(m.repo.pushed_at.replace("Z", "+00:00")),
+                pushed_at=datetime.fromisoformat(m.repo.pushed_at),
                 languages=sorted(m.repo.languages, key=m.repo.languages.__getitem__, reverse=True),
                 score=m.score,
                 matched=m.matched,

@@ -3,61 +3,25 @@
 from __future__ import annotations
 
 import re
-from dataclasses import asdict
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
 from sqlmodel import Session, col, select
 
-from app.api.deps import SessionDep, SettingsDep
+from app.api.deps import SessionDep, SettingsDep, first_master, get_or_404
 from app.models import EmailEvent, JobApplication, MasterResume, ResumeVersion, utcnow
+from app.schemas.brief import BriefRead
 from app.schemas.resume import ResumeDocument
-from app.services.brief import Brief, build_brief
+from app.services.brief import build_brief
 from app.services.compiler import BRIEF_TEMPLATE, compile_typst
 
 router = APIRouter(prefix="/api/applications", tags=["interview-brief"])
 
 
-class EvidenceRead(BaseModel):
-    where: str
-    ref: str
-    text: str
-
-
-class RequirementRead(BaseModel):
-    keyword: str
-    coverage: Literal["shown", "cut", "missing"]
-    evidence: list[EvidenceRead]
-
-
-class TimelineRead(BaseModel):
-    received_at: datetime
-    subject: str
-    detected_status: str | None
-
-
-class BriefRead(BaseModel):
-    application_id: int
-    company: str
-    role: str
-    status: str
-    applied_at: datetime | None
-    version_id: int | None
-    version_pdf_sha256: str | None
-    jd_markdown: str | None
-    requirements: list[RequirementRead]
-    timeline: list[TimelineRead]
-    notes: list[str]
-    pdf_url: str
-
-
-def _brief(session: Session, application_id: int) -> Brief:
-    application = session.get(JobApplication, application_id)
-    if application is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, f"application {application_id} not found")
+def _brief(session: Session, application_id: int) -> BriefRead:
+    application = get_or_404(session, JobApplication, application_id, "application")
     # "Sent" means the newest version that was compiled to a PDF; drafts come last.
     version = session.exec(
         select(ResumeVersion)
@@ -70,7 +34,7 @@ def _brief(session: Session, application_id: int) -> Brief:
     master_row = (
         session.get(MasterResume, version.master_id)
         if version
-        else session.exec(select(MasterResume).order_by(col(MasterResume.id))).first()
+        else first_master(session)
     )
     master = ResumeDocument.model_validate(master_row.structured_json) if master_row else None
     events = session.exec(
@@ -81,8 +45,7 @@ def _brief(session: Session, application_id: int) -> Brief:
 
 @router.get("/{application_id}/brief", response_model=BriefRead)
 def get_brief(application_id: int, session: SessionDep) -> BriefRead:
-    brief = _brief(session, application_id)
-    return BriefRead(**asdict(brief), pdf_url=f"/api/applications/{application_id}/brief.pdf")
+    return _brief(session, application_id)
 
 
 def _day(dt: datetime | None) -> str | None:
@@ -106,7 +69,7 @@ def brief_pdf(application_id: int, session: SessionDep, settings: SettingsDep) -
         "pdf_sha": brief.version_pdf_sha256[:10] if brief.version_pdf_sha256 else None,
         "generated": _day(utcnow()),
         "notes": brief.notes,
-        "requirements": [asdict(r) for r in brief.requirements],
+        "requirements": [r.model_dump() for r in brief.requirements],
         "timeline": [
             {"date": _day(t.received_at), "subject": t.subject, "status": t.detected_status}
             for t in brief.timeline

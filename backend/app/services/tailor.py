@@ -9,7 +9,6 @@ reported instead of silently kept.
 from __future__ import annotations
 
 import hashlib
-import json
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -254,7 +253,3 @@ def apply_plan(master: ResumeDocument, plan: TailorPlan) -> AppliedPlan:
     if violations := check_tailoring(master, out.tailored):
         raise RuntimeError(f"apply_plan produced an invalid version: {violations}")
     return out
-
-
-def plan_to_json(plan: TailorPlan) -> str:
-    return json.dumps(plan.model_dump(mode="json"), indent=2)

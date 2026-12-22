@@ -19,6 +19,16 @@ class ApplicationStatus(StrEnum):
     GHOSTED = "Ghosted"
 
 
+STAGE_RANK = {
+    ApplicationStatus.SAVED: 0,
+    ApplicationStatus.APPLIED: 1,
+    ApplicationStatus.OA: 2,
+    ApplicationStatus.INTERVIEW: 3,
+    ApplicationStatus.OFFER: 4,
+}
+"""How far along each open stage is. Rejected and Ghosted aren't stages: they end one."""
+
+
 class JobApplication(SQLModel, table=True):
     __tablename__ = "job_application"
 

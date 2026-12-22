@@ -1,31 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { createVersion, deleteMaster, updateMaster } from "@/app/actions";
 import { ActionForm, ConfirmDeleteForm, SubmitButton } from "@/components/forms";
 import { MasterJsonEditor } from "@/components/master-json-editor";
 import { ResumeSheet } from "@/components/resume-sheet";
-import { ApiError, api, unwrap } from "@/lib/api/client";
-import type { Application, Master } from "@/lib/api/types";
+import { api, getMaster, unwrap } from "@/lib/api/client";
 import { describeDiff } from "@/lib/diff-text";
-import { formatDate, parsePositiveInt } from "@/lib/format";
+import { formatDate } from "@/lib/format";
+import { orNotFound, routeId, titleFrom } from "@/lib/page";
 
-export async function generateMetadata({
-  params,
-}: PageProps<"/resumes/[id]">): Promise<Metadata> {
-  const id = parsePositiveInt((await params).id);
-  if (id === null) return { title: "Master resume" };
-  try {
-    const master = await unwrap(
-      api.GET("/api/master-resumes/{master_id}", { params: { path: { master_id: id } } }),
-    );
-    return { title: master.name };
-  } catch {
-    return { title: "Master resume" };
-  }
+export function generateMetadata({ params }: PageProps<"/resumes/[id]">): Promise<Metadata> {
+  return titleFrom(params, getMaster, (m) => m.name, "Master resume");
 }
 
 export default function MasterPage({ params }: PageProps<"/resumes/[id]">) {
@@ -44,23 +31,13 @@ export default function MasterPage({ params }: PageProps<"/resumes/[id]">) {
 }
 
 async function MasterView({ params }: { params: Promise<{ id: string }> }) {
-  await connection();
-  const id = parsePositiveInt((await params).id);
-  if (id === null) notFound();
-  let master: Master;
-  try {
-    master = await unwrap(
-      api.GET("/api/master-resumes/{master_id}", { params: { path: { master_id: id } } }),
-    );
-  } catch (err) {
-    if (err instanceof ApiError && err.status === 404) notFound();
-    throw err;
-  }
+  const id = await routeId(params);
+  const master = await orNotFound(getMaster(id));
   const [versions, applications] = await Promise.all([
     unwrap(api.GET("/api/resumes/versions", { params: { query: { master_id: id } } })),
     unwrap(api.GET("/api/applications")),
   ]);
-  const appById = new Map<number, Application>(applications.map((a) => [a.id, a]));
+  const companyOf = new Map(applications.map((a) => [a.id, a.company]));
   const now = new Date();
 
   return (
@@ -106,14 +83,14 @@ async function MasterView({ params }: { params: Promise<{ id: string }> }) {
           {versions.length ? (
             <ul className="mt-3 divide-y divide-rule border-y border-rule">
               {versions.map((v) => {
-                const app = v.job_application_id ? appById.get(v.job_application_id) : undefined;
+                const company = v.job_application_id && companyOf.get(v.job_application_id);
                 return (
                   <li key={v.id} className="py-3">
                     <Link href={`/versions/${v.id}`} className="font-medium text-ink">
                       Version {v.id}
                     </Link>
                     <span className="text-sm text-graphite">
-                      {app ? ` for ${app.company}` : ", not linked"}
+                      {company ? ` for ${company}` : ", not linked"}
                     </span>
                     <p className="mt-0.5 text-sm text-graphite">{describeDiff(v.diff_stats)}</p>
                   </li>
@@ -125,7 +102,7 @@ async function MasterView({ params }: { params: Promise<{ id: string }> }) {
           )}
           <ActionForm action={createVersion} className="mt-5" aria-label="Snapshot">
             <input type="hidden" name="master_id" value={master.id} />
-            <SubmitButton quiet pending="Creating…">
+            <SubmitButton quiet pending="Building the PDF…">
               Snapshot as a version
             </SubmitButton>
             <p className="mt-2 text-sm text-graphite">

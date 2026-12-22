@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, status
 from fastapi.responses import FileResponse
-from sqlmodel import col, select
+from sqlmodel import Session, col, select
 
-from app.api.deps import SessionDep, SettingsDep
+from app.api.deps import SessionDep, SettingsDep, get_or_404
+from app.errors import StintError
 from app.models import JobApplication, MasterResume, ResumeVersion
 from app.schemas.api import (
     ATSTestRequest,
@@ -20,48 +20,38 @@ from app.schemas.api import (
     VersionRead,
 )
 from app.schemas.ats import ATSReport
-from app.schemas.diff import DiffStats, ResumeDiff, TailoringPreview
+from app.schemas.diff import ResumeDiff, TailoringPreview, Violation
 from app.schemas.resume import ResumeDocument
 from app.services.ats import run_ats_test
-from app.services.compiler import compile_resume, sha256_file
+from app.services.compiler import compile_and_record, sha256_file
 from app.services.tailoring import check_tailoring, diff_resumes
 
 
-class TailoringRejected(Exception):
-    def __init__(self, preview: TailoringPreview) -> None:
-        self.preview = preview
-        super().__init__(f"{len(preview.violations)} tailoring violation(s)")
+class TailoringRejected(StintError):
+    code = "tailoring_rejected"
+    status_code = 422
+
+    def __init__(self, violations: list[Violation]) -> None:
+        super().__init__(
+            "The tailored resume adds or rewrites content the master does not contain.",
+            {"violations": [v.model_dump() for v in violations]},
+        )
 
 
 router = APIRouter(prefix="/api/resumes", tags=["resume-versions"])
 
 
 def _read(v: ResumeVersion) -> VersionRead:
-    assert v.id is not None
-    raw_stats = v.diff_summary.get("stats") if isinstance(v.diff_summary, dict) else None
     return VersionRead(
-        id=v.id,
-        master_id=v.master_id,
-        job_application_id=v.job_application_id,
-        tailored_json=v.tailored_json,
-        diff_stats=DiffStats.model_validate(raw_stats) if raw_stats is not None else None,
-        compiled_pdf_path=v.compiled_pdf_path,
-        pdf_sha256=v.pdf_sha256,
+        **v.model_dump(),
+        diff_stats=(v.diff_summary or {}).get("stats"),
         has_ats_report=v.ats_score_json is not None,
         ats_passed=v.ats_score_json.get("passed") if v.ats_score_json else None,
-        created_at=v.created_at,
     )
 
 
-def _get(session: SessionDep, version_id: int) -> ResumeVersion:
-    version = session.get(ResumeVersion, version_id)
-    if version is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, f"resume version {version_id} not found")
-    return version
-
-
-def _epoch(dt: datetime) -> int:
-    return int((dt if dt.tzinfo else dt.replace(tzinfo=UTC)).timestamp())
+def _get(session: Session, version_id: int) -> ResumeVersion:
+    return get_or_404(session, ResumeVersion, version_id, "resume version")
 
 
 def _compiled_pdf(version: ResumeVersion) -> Path:
@@ -86,11 +76,8 @@ def _compiled_pdf(version: ResumeVersion) -> Path:
     return path
 
 
-def _master(session: SessionDep, master_id: int) -> MasterResume:
-    master = session.get(MasterResume, master_id)
-    if master is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, f"master resume {master_id} not found")
-    return master
+def _master(session: Session, master_id: int) -> MasterResume:
+    return get_or_404(session, MasterResume, master_id, "master resume")
 
 
 def _preview(master: MasterResume, tailored: ResumeDocument | None) -> TailoringPreview:
@@ -113,16 +100,11 @@ def create_version(body: VersionCreate, session: SessionDep) -> VersionRead:
     """Snapshot a version. Without ``tailored_json`` it is the master as-is; with it, the
     content must pass the tailoring guardrails or the request fails with every violation."""
     master = _master(session, body.master_id)
-    if (
-        body.job_application_id is not None
-        and session.get(JobApplication, body.job_application_id) is None
-    ):
-        raise HTTPException(
-            status.HTTP_404_NOT_FOUND, f"job application {body.job_application_id} not found"
-        )
+    if body.job_application_id is not None:
+        get_or_404(session, JobApplication, body.job_application_id, "job application")
     preview = _preview(master, body.tailored_json)
     if preview.diff is None:
-        raise TailoringRejected(preview)
+        raise TailoringRejected(preview.violations)
     version = ResumeVersion(
         master_id=body.master_id,
         job_application_id=body.job_application_id,
@@ -165,19 +147,7 @@ def get_diff(version_id: int, session: SessionDep) -> ResumeDiff:
 def compile_version(version_id: int, session: SessionDep, settings: SettingsDep) -> CompileResponse:
     """Compile with Typst. Deterministic: the same snapshot always yields the same sha256."""
     version = _get(session, version_id)
-    resume = ResumeDocument.model_validate(version.tailored_json)
-    result = compile_resume(
-        resume,
-        settings.pdf_dir / f"version-{version_id}.pdf",
-        settings,
-        creation_timestamp=_epoch(version.created_at),
-    )
-    previous_sha = version.pdf_sha256
-    version.compiled_pdf_path = str(result.pdf_path)
-    version.pdf_sha256 = result.sha256
-    # Deterministic recompile with identical bytes keeps the existing ATS report valid.
-    if result.sha256 != previous_sha:
-        version.ats_score_json = None
+    result = compile_and_record(version, settings)
     session.add(version)
     session.commit()
     return CompileResponse(

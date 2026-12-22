@@ -17,7 +17,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 from urllib.parse import urljoin, urlparse
 
 import httpx
@@ -26,6 +26,7 @@ from lxml import html as lxml_html
 
 from app.config import Settings
 from app.models import JobApplication, JobSnapshot, ListingState, utcnow
+from app.schemas.api import GhostRead
 from app.services.ats import normalize
 from app.services.io import atomic_write_text
 
@@ -60,7 +61,6 @@ class Extracted:
     markdown: str
     date_posted: datetime | None
     valid_through: datetime | None
-    hiring_org: str | None
 
 
 def _validate_public_url(url: str, *, check_dns: bool) -> None:
@@ -133,7 +133,7 @@ def fetch(url: str, *, transport: httpx.BaseTransport | None = None) -> Fetched:
 def _parse_dt(value: Any, *, end_of_day: bool = False) -> datetime | None:
     if not isinstance(value, str) or not value.strip():
         return None
-    text = value.strip().replace("Z", "+00:00")
+    text = value.strip()
     date_only = bool(re.fullmatch(r"\d{4}-\d{2}-\d{2}", text))
     for candidate in (text, text[:10]):
         try:
@@ -195,13 +195,11 @@ def extract(html: str, url: str) -> Extracted:
         # Some boards render the body client-side and HTML-escape JSON-LD descriptions.
         desc = html_lib.unescape(ld["description"])
         markdown = trafilatura.extract(f"<html><body>{desc}</body></html>") or ""
-    org = (ld or {}).get("hiringOrganization")
     return Extracted(
         title=title if isinstance(title, str) else None,
         markdown=(markdown or "").strip(),
         date_posted=_parse_dt((ld or {}).get("datePosted")),
         valid_through=_parse_dt((ld or {}).get("validThrough"), end_of_day=True),
-        hiring_org=org.get("name") if isinstance(org, dict) else None,
     )
 
 
@@ -241,18 +239,16 @@ def store(
     folder = settings.snapshot_dir / f"application-{application_id}"
     folder.mkdir(parents=True, exist_ok=True)
     ts = now.astimezone(UTC).strftime("%Y%m%dT%H%M%SZ")
-    if extracted.markdown:
-        digest_str = hashlib.sha256(normalize(extracted.markdown).encode()).hexdigest()
-        stem = f"{ts}-{digest_str[:10]}"
-        md_file = folder / f"{stem}.md"
-        atomic_write_text(md_file, extracted.markdown)
-        digest: str | None = digest_str
-        md_path: Path | None = md_file
-    else:
-        digest = None
-        html_hash = hashlib.sha256(fetched.html.encode("utf-8", "replace")).hexdigest()[:10]
-        stem = f"{ts}-{html_hash}"
-        md_path = None
+    digest = (
+        hashlib.sha256(normalize(extracted.markdown).encode()).hexdigest()
+        if extracted.markdown
+        else None
+    )
+    stem = digest or hashlib.sha256(fetched.html.encode("utf-8", "replace")).hexdigest()
+    stem = f"{ts}-{stem[:10]}"
+    md_path = folder / f"{stem}.md" if extracted.markdown else None
+    if md_path:
+        atomic_write_text(md_path, extracted.markdown)
     html_path = folder / f"{stem}.html"
     atomic_write_text(html_path, fetched.html)
     return digest, html_path, md_path
@@ -272,7 +268,7 @@ def take_snapshot(
     extracted = (
         extract(fetched.html, fetched.final_url)
         if fetched.status < 400
-        else Extracted(None, "", None, None, None)
+        else Extracted(None, "", None, None)
     )
     state, reason = listing_state(fetched, extracted, now)
     digest: str | None = None
@@ -365,21 +361,13 @@ def reposts_across_snapshots(snapshots: list[JobSnapshot]) -> int:
 
 # --------------------------------------------------------------------------- assessment
 
-GhostLevel = Literal["none", "watch", "likely"]
 WATCH_DAYS = 30
 LIKELY_DAYS = 60
 
 
-@dataclass(frozen=True)
-class GhostAssessment:
-    level: GhostLevel
-    days_listed: int | None
-    reasons: list[str]
-
-
 def assess_ghost(
     application: JobApplication, latest: JobSnapshot | None, now: datetime | None = None
-) -> GhostAssessment:
+) -> GhostRead:
     now = now or utcnow()
     reasons: list[str] = []
     score = 0
@@ -405,5 +393,8 @@ def assess_ghost(
             or now - application.last_email_at > timedelta(days=21)
         ):
             score += 1
-    level: GhostLevel = "likely" if score >= 2 else "watch" if score >= 1 else "none"
-    return GhostAssessment(level=level, days_listed=days, reasons=reasons)
+    return GhostRead(
+        level="likely" if score >= 2 else "watch" if score == 1 else "none",
+        days_listed=days,
+        reasons=reasons,
+    )

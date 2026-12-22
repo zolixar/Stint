@@ -5,6 +5,7 @@ from __future__ import annotations
 import html
 import threading
 import time
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Annotated
 
@@ -14,10 +15,10 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 from sqlmodel import Session, col, select
 
-from app.api.applications import TransportDep
-from app.api.deps import SessionDep, SettingsDep
+from app.api.deps import SessionDep, SettingsDep, TransportDep, get_or_404
 from app.config import Settings
 from app.models import ApplicationStatus, EmailEvent, EmailProvider, JobApplication
+from app.schemas.email import EmailEventRead, SyncReportRead, new_report
 from app.services.email.providers import (
     OAUTH_TTL_S,
     SPECS,
@@ -31,7 +32,7 @@ from app.services.email.providers import (
     exchange_code,
     mailbox,
 )
-from app.services.email.sync import SyncReport, apply_event, apply_messages
+from app.services.email.sync import apply_event, apply_messages
 from app.services.email.tokens import TokenStore, TokenStoreError
 
 router = APIRouter(tags=["email"])
@@ -70,54 +71,8 @@ class SyncRequest(BaseModel):
     provider: ProviderName | None = None
 
 
-class ChangeRead(BaseModel):
-    application_id: int
-    company: str
-    from_status: str
-    to_status: str
-    subject: str
-    received_at: datetime
-
-
-class SyncReportRead(BaseModel):
-    provider: str
-    scanned: int
-    relevant: int
-    already_seen: int
-    changes: list[ChangeRead]
-    unmatched: int
-    error: str | None = None
-
-
-class EmailEventRead(BaseModel):
-    id: int
-    job_application_id: int | None
-    provider: str
-    sender: str
-    subject: str
-    detected_status: str | None
-    received_at: datetime
-    classification_reason: str | None
-    match_reason: str | None
-
-
 class AssignRequest(BaseModel):
     job_application_id: int
-
-
-def _event_read(e: EmailEvent) -> EmailEventRead:
-    assert e.id is not None
-    return EmailEventRead(
-        id=e.id,
-        job_application_id=e.job_application_id,
-        provider=e.provider.value,
-        sender=e.sender,
-        subject=e.subject,
-        detected_status=e.detected_status,
-        received_at=e.received_at,
-        classification_reason=e.classification_reason,
-        match_reason=e.match_reason,
-    )
 
 
 @router.get("/api/email/accounts", response_model=list[AccountRead])
@@ -208,8 +163,8 @@ def run_sync(
     days: int,
     only: ProviderName | None = None,
     transport: httpx.BaseTransport | None = None,
-) -> list[SyncReport | tuple[str, str]]:
-    results: list[SyncReport | tuple[str, str]] = []
+) -> list[SyncReportRead]:
+    results: list[SyncReportRead] = []
     for name in SPECS:
         if only and name != only:
             continue
@@ -237,7 +192,7 @@ def run_sync(
                     store.save(name, record)
                 results.append(report)
             except (MailError, NotConfigured, TokenStoreError) as exc:
-                results.append((name, str(exc)))
+                results.append(new_report(name, error=str(exc)))
     return results
 
 
@@ -250,32 +205,7 @@ def sync(
     transport: TransportDep,
 ) -> list[SyncReportRead]:
     """Read recent mail from every connected account and update matching applications."""
-    out: list[SyncReportRead] = []
-    for result in run_sync(session, settings, store, body.days, body.provider, transport):
-        if isinstance(result, tuple):
-            out.append(
-                SyncReportRead(
-                    provider=result[0],
-                    scanned=0,
-                    relevant=0,
-                    already_seen=0,
-                    changes=[],
-                    unmatched=0,
-                    error=result[1],
-                )
-            )
-        else:
-            out.append(
-                SyncReportRead(
-                    provider=result.provider,
-                    scanned=result.scanned,
-                    relevant=result.relevant,
-                    already_seen=result.already_seen,
-                    changes=[ChangeRead(**vars(c)) for c in result.changes],
-                    unmatched=len(result.unmatched),
-                )
-            )
-    return out
+    return run_sync(session, settings, store, body.days, body.provider, transport)
 
 
 @router.get("/api/email/events", response_model=list[EmailEventRead])
@@ -283,24 +213,20 @@ def events(
     session: SessionDep,
     unmatched: bool = False,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
-) -> list[EmailEventRead]:
+) -> Sequence[EmailEvent]:
     query = select(EmailEvent).order_by(col(EmailEvent.received_at).desc()).limit(limit)
     if unmatched:
         query = query.where(col(EmailEvent.job_application_id).is_(None))
-    return [_event_read(e) for e in session.exec(query).all()]
+    return session.exec(query).all()
 
 
 @router.patch("/api/email/events/{event_id}", response_model=EmailEventRead)
-def assign(event_id: int, body: AssignRequest, session: SessionDep) -> EmailEventRead:
+def assign(event_id: int, body: AssignRequest, session: SessionDep) -> EmailEvent:
     """Link an email the matcher couldn't place, and apply what it says."""
-    event = session.get(EmailEvent, event_id)
-    if event is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, f"email {event_id} not found")
-    application = session.get(JobApplication, body.job_application_id)
-    if application is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "application not found")
+    event = get_or_404(session, EmailEvent, event_id, "email")
+    application = get_or_404(session, JobApplication, body.job_application_id, "application")
     if event.job_application_id == application.id:
-        return _event_read(event)
+        return event
     event.job_application_id = application.id
     event.match_reason = "assigned by you"
     if event.detected_status:
@@ -314,18 +240,14 @@ def assign(event_id: int, body: AssignRequest, session: SessionDep) -> EmailEven
     session.add_all([event, application])
     session.commit()
     session.refresh(event)
-    return _event_read(event)
+    return event
 
 
 @router.get("/api/applications/{application_id}/emails", response_model=list[EmailEventRead])
-def application_emails(application_id: int, session: SessionDep) -> list[EmailEventRead]:
+def application_emails(application_id: int, session: SessionDep) -> Sequence[EmailEvent]:
     rows = session.exec(
         select(EmailEvent)
         .where(EmailEvent.job_application_id == application_id)
         .order_by(col(EmailEvent.received_at).desc())
     ).all()
-    return [_event_read(e) for e in rows]
-
-
-def connected_providers(store: TokenStore) -> list[str]:
-    return [name for name in SPECS if store.load(name) is not None]
+    return rows

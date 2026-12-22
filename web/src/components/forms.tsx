@@ -57,7 +57,7 @@ export function ActionForm({
         aria-label={ariaLabel}
       >
         {children}
-        {state?.ok && !state.error && (
+        {state?.ok && (
           <p role="status" className="mt-2 text-sm text-graphite">
             {state.ok}
           </p>
@@ -198,39 +198,28 @@ export function ConfirmDeleteForm({
   );
 }
 
-/** Controlled file-to-application linker so React 19 form reset never snaps the select back. */
-export function LibraryLinkForm({
-  fileId,
-  fileName,
-  applicationId,
+/** Pick which application something belongs to. Remounts when the saved value changes. */
+export function ApplicationSelect({
+  id,
+  label,
+  value,
   applications,
-  action,
 }: {
-  fileId: number;
-  fileName: string;
-  applicationId: number | null;
+  id: string;
+  label: string;
+  value: number | null;
   applications: { id: number; company: string }[];
-  action: Action;
 }) {
-  const serverValue = applicationId ? String(applicationId) : "";
-  const [prevServer, setPrevServer] = useState(serverValue);
-  const [selected, setSelected] = useState(serverValue);
-  if (prevServer !== serverValue) {
-    setPrevServer(serverValue);
-    setSelected(serverValue);
-  }
-
   return (
-    <ActionForm action={action} className="flex flex-wrap items-center gap-2">
-      <input type="hidden" name="file_id" value={fileId} />
-      <label className="sr-only" htmlFor={`link-${fileId}`}>
-        Application for {fileName}
+    <>
+      <label className="sr-only" htmlFor={id}>
+        {label}
       </label>
       <select
-        id={`link-${fileId}`}
+        key={value}
+        id={id}
         name="job_application_id"
-        value={selected}
-        onChange={(e) => setSelected(e.target.value)}
+        defaultValue={value ?? ""}
         className="field w-auto max-w-56"
       >
         <option value="">Not linked</option>
@@ -240,10 +229,7 @@ export function LibraryLinkForm({
           </option>
         ))}
       </select>
-      <SubmitButton quiet pending="Saving…">
-        Save
-      </SubmitButton>
-    </ActionForm>
+    </>
   );
 }
 

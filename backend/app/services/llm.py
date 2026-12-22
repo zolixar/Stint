@@ -14,19 +14,24 @@ from typing import Any, Protocol
 import httpx
 
 from app.config import Settings
+from app.errors import StintError
 
 
-class ProviderUnavailable(RuntimeError):
+class ProviderUnavailable(StintError):
     """The provider can't be reached or isn't set up. Carries an actionable hint."""
 
+    code = "provider_unavailable"
+    status_code = 424
+
     def __init__(self, provider: str, message: str, hint: str) -> None:
-        self.provider = provider
-        self.hint = hint
-        super().__init__(f"{message} {hint}")
+        super().__init__(f"{message} {hint}", {"provider": provider, "hint": hint})
 
 
-class ProviderError(RuntimeError):
+class ProviderError(StintError):
     """The provider answered, but not with something usable."""
+
+    code = "provider_error"
+    status_code = 502
 
 
 class LLMProvider(Protocol):

@@ -1,27 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { ApiTailoring, TailorDesk } from "@/components/tailor-desk";
-import { ApiError, api, unwrap } from "@/lib/api/client";
-import type { Application, TailorProposal } from "@/lib/api/types";
+import { api, getApplication, unwrap } from "@/lib/api/client";
+import type { TailorProposal } from "@/lib/api/types";
 import { parsePositiveInt } from "@/lib/format";
+import { orNotFound, routeId, titleFrom } from "@/lib/page";
 
-export async function generateMetadata({
+export function generateMetadata({
   params,
 }: PageProps<"/applications/[id]/tailor">): Promise<Metadata> {
-  const id = parsePositiveInt((await params).id);
-  if (id === null) return { title: "Tailor a version" };
-  try {
-    const app = await unwrap(
-      api.GET("/api/applications/{application_id}", { params: { path: { application_id: id } } }),
-    );
-    return { title: `Tailor for ${app.company}` };
-  } catch {
-    return { title: "Tailor a version" };
-  }
+  return titleFrom(params, getApplication, (a) => `Tailor for ${a.company}`, "Tailor a version");
 }
 
 type Method = "auto" | "llm" | "keywords";
@@ -51,20 +41,9 @@ async function TailorView({
   params: Promise<{ id: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await connection();
-  const id = parsePositiveInt((await params).id);
-  if (id === null) notFound();
+  const id = await routeId(params);
   const sp = await searchParams;
-
-  let application: Application;
-  try {
-    application = await unwrap(
-      api.GET("/api/applications/{application_id}", { params: { path: { application_id: id } } }),
-    );
-  } catch (err) {
-    if (err instanceof ApiError && err.status === 404) notFound();
-    throw err;
-  }
+  const application = await orNotFound(getApplication(id));
   const [masters, config] = await Promise.all([
     unwrap(api.GET("/api/master-resumes")),
     unwrap(api.GET("/api/system/tailoring")),

@@ -28,9 +28,6 @@ _LANGUAGE_ALIASES = {
     "golang": "go",
     "postgres": "plpgsql",
     "bash": "shell",
-    "objective-c": "objective-c",
-    "c#": "c#",
-    "c++": "c++",
 }
 
 
@@ -229,7 +226,7 @@ def match_repos(
         if repo.stars:
             score += min(2.0, math.log10(repo.stars + 1))
             reasons.append(f"{repo.stars} stars")
-        age = now - datetime.fromisoformat(repo.pushed_at.replace("Z", "+00:00"))
+        age = now - datetime.fromisoformat(repo.pushed_at)
         if age <= timedelta(days=180):
             score += 1
             reasons.append("pushed in the last 6 months")

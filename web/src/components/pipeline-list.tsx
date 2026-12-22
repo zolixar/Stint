@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 
 import { setApplicationStatus } from "@/app/actions";
 import { StatusSelect } from "@/components/forms";
@@ -9,6 +9,7 @@ import {
   CLOSED_STATUSES,
   STATUS_LABEL,
   STATUSES,
+  groupByStatus,
   type Application,
   type ApplicationStatus,
 } from "@/lib/api/types";
@@ -24,33 +25,17 @@ export function PipelineList({
 }) {
   const [query, setQuery] = useState("");
   const [hideClosed, setHideClosed] = useState(false);
-  const now = useMemo(() => new Date(nowIso), [nowIso]);
+  const now = new Date(nowIso);
   const needle = query.trim().toLowerCase();
+  const matches = (text: string) => text.toLowerCase().includes(needle);
 
-  const filtered = useMemo(
-    () =>
-      applications.filter((a) => {
-        if (hideClosed && CLOSED_STATUSES.has(a.status)) return false;
-        if (!needle) return true;
-        return (
-          a.company.toLowerCase().includes(needle) ||
-          a.role.toLowerCase().includes(needle) ||
-          STATUS_LABEL[a.status].toLowerCase().includes(needle)
-        );
-      }),
-    [applications, hideClosed, needle],
+  const closedCount = applications.filter((a) => CLOSED_STATUSES.has(a.status)).length;
+  const filtered = applications.filter(
+    (a) =>
+      !(hideClosed && CLOSED_STATUSES.has(a.status)) &&
+      (matches(a.company) || matches(a.role) || matches(STATUS_LABEL[a.status])),
   );
-
-  const byStatus = useMemo(() => {
-    const map = new Map<ApplicationStatus, Application[]>(STATUSES.map((s) => [s, []]));
-    for (const a of filtered) map.get(a.status)?.push(a);
-    return map;
-  }, [filtered]);
-
-  const closedCount = useMemo(
-    () => applications.filter((a) => CLOSED_STATUSES.has(a.status)).length,
-    [applications],
-  );
+  const byStatus = groupByStatus(filtered);
 
   return (
     <div className="mt-10">

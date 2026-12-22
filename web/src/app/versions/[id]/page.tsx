@@ -1,17 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { compileVersion, runAtsTest } from "@/app/actions";
 import { AtsInspector } from "@/components/ats-inspector";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { ProofDiff } from "@/components/proof-diff";
-import { ApiError, api, unwrap } from "@/lib/api/client";
-import type { ATSReport, Application, Master, ResumeDiff, Version } from "@/lib/api/types";
-import { describeDiff } from "@/lib/diff-text";
+import { api, getApplication, getMaster } from "@/lib/api/client";
+import { SAME_AS_MASTER, describeDiff } from "@/lib/diff-text";
 import { formatDate, parsePositiveInt, shortSha } from "@/lib/format";
+import { orNotFound, orNull, routeId } from "@/lib/page";
 
 export async function generateMetadata({
   params,
@@ -38,15 +36,6 @@ export default function VersionPage({ params, searchParams }: PageProps<"/versio
   );
 }
 
-async function load<T>(call: Promise<T>): Promise<T | null> {
-  try {
-    return await call;
-  } catch (err) {
-    if (err instanceof ApiError && err.status === 404) return null;
-    throw err;
-  }
-}
-
 async function VersionView({
   params,
   searchParams,
@@ -54,45 +43,21 @@ async function VersionView({
   params: Promise<{ id: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await connection();
-  const id = parsePositiveInt((await params).id);
+  const id = await routeId(params);
   const rawTab = (await searchParams).tab;
-  const tab: Tab = TABS.some((t) => t.key === rawTab) ? (rawTab as Tab) : "changes";
-  if (id === null) notFound();
+  const tab: Tab = TABS.find((t) => t.key === rawTab)?.key ?? "changes";
+  const path = { version_id: id };
+  const version = await orNotFound(api.GET("/api/resumes/versions/{version_id}", { params: { path } }));
 
-  const version: Version | null = await load(
-    unwrap(api.GET("/api/resumes/versions/{version_id}", { params: { path: { version_id: id } } })),
-  );
-  if (!version) notFound();
-
-  const [application, master, diff, report]: [
-    Application | null,
-    Master | null,
-    ResumeDiff | null,
-    ATSReport | null,
-  ] = await Promise.all([
-    version.job_application_id
-      ? load(
-          unwrap(
-            api.GET("/api/applications/{application_id}", {
-              params: { path: { application_id: version.job_application_id } },
-            }),
-          ),
-        )
-      : Promise.resolve(null),
-    load(
-      unwrap(
-        api.GET("/api/master-resumes/{master_id}", {
-          params: { path: { master_id: version.master_id } },
-        }),
-      ),
-    ),
+  const [application, master, diff, report] = await Promise.all([
+    version.job_application_id ? orNull(getApplication(version.job_application_id)) : null,
+    orNull(getMaster(version.master_id)),
     tab === "changes"
-      ? load(unwrap(api.GET("/api/resumes/versions/{version_id}/diff", { params: { path: { version_id: id } } })))
-      : Promise.resolve(null),
+      ? orNull(api.GET("/api/resumes/versions/{version_id}/diff", { params: { path } }))
+      : null,
     tab === "ats" && version.has_ats_report
-      ? load(unwrap(api.GET("/api/resumes/{version_id}/ats-report", { params: { path: { version_id: id } } })))
-      : Promise.resolve(null),
+      ? orNull(api.GET("/api/resumes/{version_id}/ats-report", { params: { path } }))
+      : null,
   ]);
   const now = new Date();
   const compiled = Boolean(version.pdf_sha256);
@@ -164,7 +129,7 @@ async function VersionView({
       <div className="mt-6">
         {tab === "changes" &&
           (diff ? (
-            isIdentical(diff) ? (
+            describeDiff(diff.stats, diff) === SAME_AS_MASTER ? (
               <p className="text-graphite">
                 This version is identical to the master. Tailored versions show each cut, edit and
                 move here, line by line.
@@ -251,19 +216,5 @@ async function VersionView({
         )}
       </div>
     </>
-  );
-}
-
-function isIdentical(diff: ResumeDiff): boolean {
-  const s = diff.stats;
-  return !(
-    s.bullets_edited ||
-    s.bullets_moved ||
-    s.bullets_removed ||
-    s.entries_moved ||
-    s.entries_removed ||
-    diff.basics.some((f) => f.status !== "unchanged") ||
-    diff.profiles.some((p) => p.status === "removed" || p.moved) ||
-    diff.entries.some((e) => e.items.some((i) => i.status === "removed" || i.moved))
   );
 }

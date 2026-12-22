@@ -1,12 +1,13 @@
 "use client";
 
-import { useActionState, useMemo, useState } from "react";
+import { useActionState, useState } from "react";
 
-import { saveTailoredVersion } from "@/app/actions";
+import { createVersion } from "@/app/actions";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { InlineDiff, ProofDiff } from "@/components/proof-diff";
-import type { ResumeDiff, TailoringStatus, TailorProposal } from "@/lib/api/types";
+import type { TailoringStatus, TailorProposal } from "@/lib/api/types";
 import { describeDiff } from "@/lib/diff-text";
+import { applyAccepted } from "@/lib/tailoring";
 
 type DeskProps = { masterId: number; applicationId: number; company: string };
 
@@ -65,50 +66,19 @@ export function TailorDesk({
     });
   };
 
-  const liveDiff = useMemo<ResumeDiff>(() => {
-    if (accepted.size === proposal.edits.length) return proposal.diff;
-    const revertedSummary =
-      proposal.edits.some((e) => e.path === "basics.summary" && !accepted.has(e.path));
-    const revertedBullets = new Set(
-      proposal.edits
-        .filter((e) => e.bullet_id && !accepted.has(e.path))
-        .map((e) => e.bullet_id!),
-    );
-
-    const basics = proposal.diff.basics.map((f) =>
-      f.field === "summary" && revertedSummary
-        ? { ...f, status: "unchanged" as const, after: f.before }
-        : f,
-    );
-    const entries = proposal.diff.entries.map((entry) => ({
-      ...entry,
-      bullets: entry.bullets.map((b) =>
-        b.status === "edited" && revertedBullets.has(b.id)
-          ? { ...b, status: "unchanged" as const, after: b.before }
-          : b,
-      ),
-    }));
-    const keptBullets = entries.filter((e) => e.status === "kept").flatMap((e) => e.bullets);
-    const stats = {
-      ...proposal.diff.stats,
-      bullets_unchanged: keptBullets.filter((b) => b.status === "unchanged").length,
-      bullets_edited: keptBullets.filter((b) => b.status === "edited").length,
-    };
-    return { ...proposal.diff, basics, entries, stats };
-  }, [accepted, proposal]);
+  const { resume, diff } = applyAccepted(proposal, accepted);
 
   return (
-    <ActionForm action={saveTailoredVersion} className="mt-8" aria-label="Review proposal">
+    <ActionForm action={createVersion} className="mt-8" aria-label="Review proposal">
       <input type="hidden" name="master_id" value={masterId} />
       <input type="hidden" name="job_application_id" value={applicationId} />
-      <input type="hidden" name="tailored_json" value={JSON.stringify(proposal.tailored_json)} />
-      <input type="hidden" name="edits" value={JSON.stringify(proposal.edits)} />
+      <input type="hidden" name="tailored_json" value={JSON.stringify(resume)} />
 
       <p className="text-sm">
         {proposal.method === "llm"
           ? `Suggested by ${proposal.provider} (${proposal.model}), prompt ${proposal.prompt_version}.`
           : "Ranked by the job's keywords: bullets and skills reordered, nothing reworded or removed."}{" "}
-        <span className="text-graphite">{describeDiff(liveDiff.stats, liveDiff)}.</span>
+        <span className="text-graphite">{describeDiff(diff.stats, diff)}.</span>
       </p>
       {proposal.fallback_reason && (
         <p className="mt-2 max-w-3xl text-sm text-amber">{proposal.fallback_reason}</p>
@@ -132,8 +102,6 @@ export function TailorDesk({
               <li key={e.path} className="flex gap-3">
                 <input
                   type="checkbox"
-                  name="accept"
-                  value={e.path}
                   checked={accepted.has(e.path)}
                   onChange={() => toggle(e.path)}
                   id={`accept-${e.path}`}
@@ -195,7 +163,7 @@ export function TailorDesk({
       )}
 
       <div className="mt-8 flex flex-wrap items-center gap-4 border-y border-rule py-4">
-        <SubmitButton pending="Saving…">Save as a version for {company}</SubmitButton>
+        <SubmitButton pending="Saving and building the PDF…">Save as a version for {company}</SubmitButton>
         <span className="text-sm text-graphite">
           {proposal.edits.length > 0
             ? `Preview below reflects your ${accepted.size} accepted wording ${accepted.size === 1 ? "edit" : "edits"}.`
@@ -204,7 +172,7 @@ export function TailorDesk({
       </div>
 
       <div className="mt-6">
-        <ProofDiff diff={liveDiff} baseLabel="Your master resume" targetLabel="Proposed version" />
+        <ProofDiff diff={diff} baseLabel="Your master resume" targetLabel="Proposed version" />
       </div>
     </ActionForm>
   );

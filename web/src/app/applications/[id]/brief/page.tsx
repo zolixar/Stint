@@ -1,27 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { GitHubMatches } from "@/components/github-matches";
-import { ApiError, api, unwrap } from "@/lib/api/client";
-import type { Brief, Requirement } from "@/lib/api/types";
-import { formatDate, parsePositiveInt, plural, shortSha } from "@/lib/format";
+import { getBrief } from "@/lib/api/client";
+import type { Requirement } from "@/lib/api/types";
+import { formatDate, plural, shortSha } from "@/lib/format";
+import { orNotFound, routeId, titleFrom } from "@/lib/page";
 
-export async function generateMetadata({
+export function generateMetadata({
   params,
 }: PageProps<"/applications/[id]/brief">): Promise<Metadata> {
-  const id = parsePositiveInt((await params).id);
-  if (id === null) return { title: "Interview brief" };
-  try {
-    const brief = await unwrap(
-      api.GET("/api/applications/{application_id}/brief", { params: { path: { application_id: id } } }),
-    );
-    return { title: `Brief: ${brief.company}` };
-  } catch {
-    return { title: "Interview brief" };
-  }
+  return titleFrom(params, getBrief, (b) => `Brief: ${b.company}`, "Interview brief");
 }
 
 export default function BriefPage({ params }: PageProps<"/applications/[id]/brief">) {
@@ -35,18 +25,8 @@ export default function BriefPage({ params }: PageProps<"/applications/[id]/brie
 }
 
 async function BriefView({ params }: { params: Promise<{ id: string }> }) {
-  await connection();
-  const id = parsePositiveInt((await params).id);
-  if (id === null) notFound();
-  let brief: Brief;
-  try {
-    brief = await unwrap(
-      api.GET("/api/applications/{application_id}/brief", { params: { path: { application_id: id } } }),
-    );
-  } catch (err) {
-    if (err instanceof ApiError && err.status === 404) notFound();
-    throw err;
-  }
+  const id = await routeId(params);
+  const brief = await orNotFound(getBrief(id));
   const by = (c: Requirement["coverage"]) => brief.requirements.filter((r) => r.coverage === c);
   const missing = by("missing");
   const cut = by("cut");

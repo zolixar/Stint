@@ -20,6 +20,8 @@ from typing import Any
 from pypdf import PdfReader
 
 from app.config import Settings
+from app.errors import StintError
+from app.models import ResumeVersion
 from app.schemas.resume import ResumeDocument
 from app.services.io import atomic_move_file
 from app.services.toolchain import resolve
@@ -29,10 +31,14 @@ DEFAULT_TEMPLATE = TEMPLATES / "resume.typ"
 BRIEF_TEMPLATE = TEMPLATES / "brief.typ"
 
 
-class CompileError(RuntimeError):
+class CompileError(StintError):
+    code = "compile_failed"
+    status_code = 422
+
     def __init__(self, diagnostics: str) -> None:
         self.diagnostics = diagnostics
-        super().__init__(f"Typst compilation failed:\n{diagnostics}")
+        super().__init__("Typst could not compile this resume.", {"diagnostics": diagnostics})
+        self.add_note(diagnostics)  # so a traceback shows them too
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,6 +72,22 @@ def compile_resume(
         template=template,
         creation_timestamp=creation_timestamp,
     )
+
+
+def compile_and_record(version: ResumeVersion, settings: Settings) -> CompileResult:
+    """Compile a stored version and record the PDF on it. The same version always gives the
+    same bytes; if they did change, the earlier test report was about another file."""
+    result = compile_resume(
+        ResumeDocument.model_validate(version.tailored_json),
+        settings.pdf_dir / f"version-{version.id}.pdf",
+        settings,
+        creation_timestamp=int(version.created_at.timestamp()),
+    )
+    if result.sha256 != version.pdf_sha256:
+        version.ats_score_json = None
+    version.compiled_pdf_path = str(result.pdf_path)
+    version.pdf_sha256 = result.sha256
+    return result
 
 
 def compile_typst(

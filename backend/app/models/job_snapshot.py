@@ -36,3 +36,7 @@ class JobSnapshot(SQLModel, table=True):
     closed_reason: str | None = None
     date_posted: datetime | None = Field(default=None, sa_column=utc_column(nullable=True))
     valid_through: datetime | None = Field(default=None, sa_column=utc_column(nullable=True))
+
+    @property
+    def has_text(self) -> bool:
+        return bool(self.markdown_path)
