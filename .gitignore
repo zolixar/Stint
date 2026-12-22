@@ -1,3 +1,72 @@
+# Local instructions, assistant sessions and editor settings
+AGENTS.md
+AGENTS.override.md
+CLAUDE.md
+.agents/
+.claude/
+.codex/
+.cursor/
+.mcp.json
+.idea/
+.vscode/
+.DS_Store
+
+# Local configuration, OAuth downloads and signing keys
+.env*
+!.env.example
+*.env
+.npmrc
+.netrc
+secrets/
+secrets.json
+credentials.json
+client_secret*.json
+client_secrets*.json
+token.json
+tokens.json
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.keystore
+*.mobileprovision
+*.keychain-db
+
+# Stint data, SQLite sidecars and logs
+.stint/
+.stint-demo/
+stint-data/
+/data/
+/backend/data/
+/backend/snapshots/
+/backend/cache/github/
+/backend/mobile/settings.json
+/snapshots/
+/cache/github/
+/mobile/settings.json
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.log
+logs/
+
+# Personal resumes and exports. Keep the fictional seed available to tests.
+private/
+exports/
+/Resumes/
+/Job Applications/
+*.pdf
+*.doc
+*.docx
+master.json
+*resume*.json
+/backend/seed/*.json
+!/backend/seed/seed_resume.json
+
 # Python
 __pycache__/
 *.py[cod]
@@ -6,22 +75,13 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.coverage
+htmlcov/
 
-# Local data and secrets (Stint stores data in ~/.stint by default)
-.env
-*.db
-*.db-wal
-*.db-shm
-
-# Node (Phase 2+)
+# Node
 node_modules/
 .next/
-
-# OS
-.DS_Store
-
-# Local preview config (points at a scratch demo database)
-.claude/launch.json
+.pnpm-store/
 
 # Rust / Tauri
 desktop/src-tauri/target/
@@ -29,4 +89,8 @@ desktop/src-tauri/gen/
 
 # Xcode
 xcuserdata/
+*.xcuserstate
+*.xcresult/
+*.xcarchive/
+DerivedData/
 mobile/build/

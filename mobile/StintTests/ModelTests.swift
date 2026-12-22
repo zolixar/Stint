@@ -67,10 +67,10 @@ struct JSONTests {
 struct PairingLinkTests {
     let fingerprint = String(repeating: "ab", count: 32)
 
-    func link(_ query: String) -> PairingLink? { PairingLink(URL(string: "stint://pair?\(query)")!) }
+    func parseLink(_ query: String) -> PairingLink? { PairingLink(URL(string: "stint://pair?\(query)")!) }
 
     @Test func readsEveryPart() throws {
-        let link = try #require(link(
+        let link = try #require(parseLink(
             "v=1&name=Sam%27s%20Mac%2B&host=sams-mac.local&host=192.168.1.20&port=8010&fp=\(fingerprint)&code=x-_9"))
         #expect(link.name == "Sam's Mac+")
         #expect(link.hosts == ["sams-mac.local", "192.168.1.20"])
@@ -87,11 +87,11 @@ struct PairingLinkTests {
         "v=1&host=evil.com%2Fx&port=8010&fp=FP&code=x",
     ])
     func refusesIncompleteLinks(query: String) {
-        #expect(link(query.replacingOccurrences(of: "FP", with: fingerprint)) == nil)
+        #expect(parseLink(query.replacingOccurrences(of: "FP", with: fingerprint)) == nil)
     }
 
     @Test func acceptsIPv6Hosts() throws {
-        let link = try #require(link(
+        let link = try #require(parseLink(
             "v=1&name=Mac&host=fe80::1&host=2001:db8::1&port=8010&fp=\(fingerprint)&code=x"))
         #expect(link.hosts == ["fe80::1", "2001:db8::1"])
     }

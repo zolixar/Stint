@@ -1,10 +1,20 @@
 # Stint web
 
-The capture and review surface: pipeline, master resume viewer, proofreading diff of each
-tailored version, and the ATS raw-text inspector. See the repository README for setup.
+The Next.js app displays the application pipeline, resume editor, version diffs, and PDF extraction reports. Follow the [quick start](../README.md#quick-start) to install the backend and load the demo.
+
+From `web/`, use Node.js 24 and pnpm 11.
 
 ```bash
-pnpm dev          # http://localhost:3000, expects the backend on 127.0.0.1:8000 (STINT_API_URL)
-pnpm gen:api      # regenerate src/lib/api/schema.d.ts from the backend's OpenAPI schema
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+Open [the web app](http://127.0.0.1:3000). It expects FastAPI at `http://127.0.0.1:8000`. If you change the backend port, set `STINT_API_URL` in `web/.env.local` before starting or building Next.js. Keep API keys in `backend/.env`.
+
+## Development
+
+```bash
 pnpm typecheck && pnpm lint && pnpm test && pnpm build
 ```
+
+After changing the backend schema, run `pnpm gen:api`. It uses `../backend/.venv/bin/python` to regenerate [openapi.json](openapi.json) and [the TypeScript definitions](src/lib/api/schema.d.ts). The API server can be stopped during generation.

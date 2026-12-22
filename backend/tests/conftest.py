@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 from collections.abc import Iterator
 from pathlib import Path
@@ -24,6 +25,15 @@ requires_typst = pytest.mark.skipif(
 requires_pdftotext = pytest.mark.skipif(
     shutil.which("pdftotext") is None, reason="pdftotext not installed (brew install poppler)"
 )
+
+
+@pytest.fixture(autouse=True)
+def isolate_local_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A developer's STINT_DATABASE_URL would override even a temporary data_dir.
+    monkeypatch.setitem(Settings.model_config, "env_file", None)
+    for key in tuple(os.environ):
+        if key.upper().startswith("STINT_"):
+            monkeypatch.delenv(key)
 
 
 @pytest.fixture

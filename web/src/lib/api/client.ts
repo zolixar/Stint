@@ -13,7 +13,7 @@ export class BackendUnreachableError extends Error {
   constructor(cause: unknown) {
     super(
       `Can't reach the Stint backend at ${API_URL}. Start it with: ` +
-        "cd backend && .venv/bin/uvicorn app.main:app --reload",
+        "cd backend && .venv/bin/uvicorn app.main:app --reload --no-access-log",
       { cause },
     );
     this.name = "BackendUnreachableError";

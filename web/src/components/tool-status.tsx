@@ -21,7 +21,7 @@ export async function ToolStatusList() {
         <p className="font-medium text-red-pencil">Backend offline</p>
         <p className="mt-1 text-graphite">
           Start it from <code className="font-mono">backend/</code> with{" "}
-          <code className="font-mono">.venv/bin/uvicorn app.main:app</code>
+          <code className="font-mono">.venv/bin/uvicorn app.main:app --no-access-log</code>
         </p>
       </div>
     );

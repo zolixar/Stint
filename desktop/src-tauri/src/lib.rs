@@ -181,11 +181,8 @@ fn search_path() -> String {
         versions.sort_by_key(|p| parse_semver_dir(p));
         dirs.extend(versions.into_iter().rev().map(|p| p.join("bin").to_string_lossy().into_owned()));
     }
-    for extra in [
-        home_dir().join(".volta/bin"),
-        home_dir().join(".local/bin"),
-        home_dir().join(".cargo/bin"),
-    ] {
+    for extra in [home_dir().join(".volta/bin"), home_dir().join(".local/bin"), home_dir().join(".cargo/bin")]
+    {
         if extra.is_dir() {
             dirs.push(extra.to_string_lossy().into_owned());
         }
@@ -325,8 +322,9 @@ fn start_backend(root: &Path, path: &str, children: &Children) -> Result<Option<
         ));
     }
     let mut command = Command::new(uvicorn);
+    // OAuth redirects carry a one-time code in the query string. Keep it out of backend.log.
     command
-        .args(["app.main:app", "--host", "127.0.0.1", "--port", &API_PORT.to_string()])
+        .args(["app.main:app", "--host", "127.0.0.1", "--port", &API_PORT.to_string(), "--no-access-log"])
         .current_dir(&backend);
     // The folder watcher is the desktop app's job; the web-only setup leaves it off.
     if env::var_os("STINT_WATCH_ENABLED").is_none() {
@@ -350,7 +348,7 @@ fn start_web(root: &Path, path: &str, children: &Children) -> Result<Option<Path
     if find_in_path("node", path).is_none() {
         return Err(StartupError::new(
             "Node.js was not found.",
-            "Install Node 20 or newer (nvm, Homebrew or nodejs.org), then reopen Stint.",
+            "Install Node 24 (nvm, Homebrew or nodejs.org), then reopen Stint.",
         ));
     }
     // A production build starts fast; without one (or with STINT_WEB_DEV=1) use the dev server.
@@ -433,11 +431,8 @@ fn push_status(window: &WebviewWindow, snapshot: &StatusSnapshot) {
 }
 
 fn show_status(app: &AppHandle, window: &WebviewWindow, state: &str, message: &str, hint: &str) {
-    let snapshot = StatusSnapshot {
-        state: state.to_owned(),
-        message: message.to_owned(),
-        hint: hint.to_owned(),
-    };
+    let snapshot =
+        StatusSnapshot { state: state.to_owned(), message: message.to_owned(), hint: hint.to_owned() };
     {
         let status = app.state::<SplashStatus>();
         let mut guard = status.0.lock().unwrap_or_else(|e| e.into_inner());
@@ -649,9 +644,7 @@ pub fn run() {
                             *destination = unique_download_path(destination);
                         }
                         DownloadEvent::Finished { path: Some(saved), success: true, .. } => {
-                            let _ = download_handle
-                                .opener()
-                                .open_path(saved.to_string_lossy(), None::<&str>);
+                            let _ = download_handle.opener().open_path(saved.to_string_lossy(), None::<&str>);
                         }
                         _ => {}
                     }

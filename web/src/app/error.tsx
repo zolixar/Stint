@@ -37,13 +37,13 @@ export default function ErrorPage({
         {offline ? (
           <>
             Start it from the <code className="font-mono text-sm">backend/</code> folder with{" "}
-            <code className="font-mono text-sm">.venv/bin/uvicorn app.main:app --reload</code>, then
+            <code className="font-mono text-sm">.venv/bin/uvicorn app.main:app --reload --no-access-log</code>, then
             try again.
           </>
         ) : (
           <>
             {error.message || "The local backend may be stopped or returned an unexpected error."}{" "}
-            Check that <code className="font-mono text-sm">uvicorn app.main:app</code> is running
+            Check that <code className="font-mono text-sm">uvicorn app.main:app --no-access-log</code> is running
             and try again.
           </>
         )}

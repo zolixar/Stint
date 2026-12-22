@@ -1,4 +1,4 @@
-"""FastAPI entry point: ``uvicorn app.main:app --reload``."""
+"""FastAPI entry point: ``uvicorn app.main:app --reload --no-access-log``."""
 
 from __future__ import annotations
 

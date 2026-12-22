@@ -45,7 +45,11 @@ def seed(path: Path, name: str, *, demo: bool = False) -> int:
     try:
         doc = ResumeDocument.model_validate_json(path.read_text(encoding="utf-8"))
     except ValidationError as exc:
-        print(f"{path} is not a valid resume:\n{exc}", file=sys.stderr)
+        # Pydantic's default error string can include personal contact details.
+        print(f"{path.name} is not a valid resume.", file=sys.stderr)
+        for error in exc.errors(include_input=False):
+            field = ".".join(map(str, error["loc"])) or "document"
+            print(f"  {field}: {error['msg']}", file=sys.stderr)
         return 1
     settings = get_settings()
     settings.ensure_dirs()
@@ -60,7 +64,7 @@ def seed(path: Path, name: str, *, demo: bool = False) -> int:
         session.add(master)
         session.commit()
         session.refresh(master)
-        print(f"created master resume {master.id} ({name}) in {settings.resolved_database_url}")
+        print(f"created master resume {master.id} ({name})")
         if demo:
             _seed_demo(session, master, doc, settings, is_default=path.resolve() == DEFAULT_SEED)
     return 0
