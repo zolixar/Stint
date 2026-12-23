@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import re
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from urllib.parse import urlparse
@@ -36,6 +37,9 @@ from app.services.tailoring_choice import TailoringChoice
 from app.services.watcher import watch_forever
 
 log = logging.getLogger("stint")
+
+# What a browser on this computer sends as Host, with any port.
+_LOCAL_HOST = re.compile(r"(localhost|127\.0\.0\.1|\[::1\])(:\d+)?", re.IGNORECASE)
 
 
 async def _sync_mail_periodically(app: FastAPI, settings: Settings) -> None:
@@ -100,13 +104,23 @@ def create_app(settings: Settings | None = None, token_store: TokenStore | None 
     )
 
     @app.middleware("http")
-    async def _local_origin_guard(
+    async def _local_only(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
+        # There is no sign-in: only this computer can connect. But a website can point its own
+        # name at 127.0.0.1 (DNS rebinding), and the browser would then let it read the answers.
+        # Host still carries that name.
+        if not _LOCAL_HOST.fullmatch(request.headers.get("host", "")):
+            return error_response(
+                status.HTTP_403_FORBIDDEN,
+                "forbidden_host",
+                "The local Stint API only answers at localhost, 127.0.0.1 or [::1].",
+            )
         # Block cross-site state-changing requests from arbitrary web pages in the user's browser.
+        # A sandboxed frame on any of them sends "null". The web app's server sends no Origin.
         if request.method not in ("GET", "HEAD", "OPTIONS"):
             origin = request.headers.get("origin")
-            if origin and origin != "null":
+            if origin:
                 parsed = urlparse(origin)
                 allowed_hosts = {"localhost", "127.0.0.1", "::1", "tauri.localhost"}
                 if parsed.hostname not in allowed_hosts and parsed.scheme != "tauri":

@@ -13,7 +13,7 @@ from app.config import Settings
 from app.main import create_app
 from app.services.email.tokens import MemoryTokenStore
 from app.services.watcher import ingest
-from tests.conftest import requires_typst
+from tests.conftest import local_client, requires_typst
 
 
 def make_pdf(path: Path, pages: int = 1) -> Path:
@@ -87,7 +87,7 @@ def test_live_watcher_versions_new_pdfs(tmp_path: Path) -> None:
         watch_enabled=True,
         watch_dirs=[watched, tmp_path / "does-not-exist"],
     )
-    with TestClient(create_app(settings, MemoryTokenStore())) as client:
+    with local_client(create_app(settings, MemoryTokenStore())) as client:
         status = client.get("/api/library/status").json()
         assert status["watching"] is True
         assert [f["exists"] for f in status["folders"]] == [True, False]

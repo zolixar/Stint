@@ -12,7 +12,7 @@ from sqlmodel import Session, select
 from app import cli
 from app.config import Settings, get_settings
 from app.models import EmailEvent, EmailProvider, LibraryFile, StatusEvent, utcnow
-from tests.conftest import requires_typst
+from tests.conftest import local_client, requires_typst
 
 EMPTY = {"resumes": 0, "applications": 0, "versions": 0, "sample": False}
 
@@ -141,7 +141,7 @@ def test_seed_demo_command_marks_only_the_sample(
         assert "Quayside Payments: compiled, ATS passed=True" in capsys.readouterr().out
         assert cli.main(["seed", "--demo"]) == 0
         assert "already seeded" in capsys.readouterr().out
-        with TestClient(create_app(Settings())) as client:
+        with local_client(create_app(Settings())) as client:
             assert _workspace(client)["sample"] is True
             assert _counts(client.delete("/api/system/sample").json()) == EMPTY
     finally:

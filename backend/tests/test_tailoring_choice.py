@@ -15,6 +15,7 @@ from app.main import create_app
 from app.services.email.tokens import MemoryTokenStore, TokenStoreError
 from app.services.llm import OpenAICompatibleProvider
 from app.services.tailoring_choice import KEY_NAME
+from tests.conftest import local_client
 from tests.test_tailor import _plan, _setup
 
 URL = "/api/system/tailoring"
@@ -68,7 +69,7 @@ def test_a_saved_key_works_at_once_and_after_a_restart(
         return json.dumps(_plan())
 
     monkeypatch.setattr(OpenAICompatibleProvider, "complete_json", answer)
-    with TestClient(create_app(fresh, token_store)) as later:
+    with local_client(create_app(fresh, token_store)) as later:
         assert later.get(URL).json()["openai_key"] == "app"
         assert fresh.openai_api_key is None  # the keychain stays closed until it is needed
         mid, aid = _setup(later, seed_json)
@@ -118,7 +119,7 @@ def test_removing_the_key_goes_back_to_the_settings_file(
         email_sync_interval_min=0,
         openai_api_key=SecretStr("sk-from-file"),
     )
-    with TestClient(create_app(settings, token_store)) as client:
+    with local_client(create_app(settings, token_store)) as client:
         assert client.get(URL).json()["openai_key"] == "settings"
         _answer(client, httpx.Response(200))
         client.put(URL, json={"provider": "openai", "api_key": "sk-from-app"})
@@ -136,7 +137,7 @@ def test_an_unreadable_keychain_is_explained_and_the_choice_kept(
     _answer(client, httpx.Response(200))
     client.put(URL, json={"provider": "openai", "api_key": "sk-test"})
     fresh = Settings(data_dir=settings.data_dir, email_sync_interval_min=0)
-    with TestClient(create_app(fresh, MemoryTokenStore())) as later:
+    with local_client(create_app(fresh, MemoryTokenStore())) as later:
         mid, aid = _setup(later, seed_json)
         body = {"master_id": mid, "job_application_id": aid}
         refused = later.post("/api/resumes/tailor", json={**body, "method": "llm"})
@@ -169,10 +170,10 @@ def test_keyword_ranking_is_always_ready_and_remembered(
     chosen = client.put(URL, json={"provider": "keywords"}).json()
     assert (chosen["chosen"], chosen["ready"]) == (True, True)
     fresh = Settings(data_dir=settings.data_dir, email_sync_interval_min=0)
-    with TestClient(create_app(fresh, token_store)) as later:
+    with local_client(create_app(fresh, token_store)) as later:
         body = later.get(URL).json()
         assert (body["provider"], body["chosen"]) == ("keywords", True)
     (settings.data_dir / "tailoring.json").write_text("{broken")
     fresh = Settings(data_dir=settings.data_dir, email_sync_interval_min=0)
-    with TestClient(create_app(fresh, token_store)) as later:
+    with local_client(create_app(fresh, token_store)) as later:
         assert later.get(URL).json()["provider"] == "ollama"

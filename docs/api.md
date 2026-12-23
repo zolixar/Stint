@@ -4,7 +4,7 @@
 
 ## Main API
 
-The main API listens on `http://127.0.0.1:8000` in the documented setup. It has no authentication. Keep it on loopback.
+The main API listens on `http://127.0.0.1:8000` in the documented setup. It has no authentication. Keep it on loopback. A `Host` other than `localhost`, `127.0.0.1`, or `[::1]` gets a `403`.
 
 | Method | Path | What it does |
 |---|---|---|

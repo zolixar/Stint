@@ -25,6 +25,7 @@ from app.models import LibraryFile, MasterResume, MobileDevice, ResumeVersion, S
 from app.services import mobile as mobile_service
 from app.services.email.tokens import MemoryTokenStore
 from app.services.mobile import ensure_identity, reachable_hosts
+from tests.conftest import local_client
 
 PDF = b"%PDF-1.7 exactly what was sent"
 SHA = hashlib.sha256(PDF).hexdigest()
@@ -311,7 +312,7 @@ def test_bad_changes_are_refused(client: TestClient, phone: TestClient) -> None:
 
 def test_access_is_off_by_default_and_remembered(settings: Settings) -> None:
     def started() -> TestClient:
-        return TestClient(create_app(settings, MemoryTokenStore()))
+        return local_client(create_app(settings, MemoryTokenStore()))
 
     with started() as c:
         body = c.get("/api/mobile").json()
@@ -363,7 +364,7 @@ def test_busy_port_is_reported_and_stint_keeps_running(settings: Settings) -> No
         taken.bind(("127.0.0.1", 0))
         taken.listen()
         busy = settings.model_copy(update={"mobile_port": taken.getsockname()[1]})
-        with TestClient(create_app(busy, MemoryTokenStore())) as c:
+        with local_client(create_app(busy, MemoryTokenStore())) as c:
             body = c.put("/api/mobile", json={"enabled": True}).json()
             assert body["running"] is False
             assert "STINT_MOBILE_PORT" in body["error"]

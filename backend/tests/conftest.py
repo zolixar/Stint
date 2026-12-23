@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.config import Settings
@@ -86,7 +87,12 @@ def token_store() -> MemoryTokenStore:
     return MemoryTokenStore()
 
 
+def local_client(app: FastAPI) -> TestClient:
+    """Sends a local Host like a browser does. The engine refuses TestClient's "testserver"."""
+    return TestClient(app, base_url="http://127.0.0.1:8000")
+
+
 @pytest.fixture
 def client(settings: Settings, token_store: MemoryTokenStore) -> Iterator[TestClient]:
-    with TestClient(create_app(settings, token_store)) as c:
+    with local_client(create_app(settings, token_store)) as c:
         yield c

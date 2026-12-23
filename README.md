@@ -80,7 +80,7 @@ The ATS check shows what general-purpose programs read from your PDF. It isn't a
 
 The FastAPI backend stores SQLite data, PDFs, archived listings, interview briefs, and other local files under `~/.stint/` by default. Migrations run at startup. Set `STINT_DATA_DIR` to change the location. An explicit `STINT_DATABASE_URL` takes precedence for the database.
 
-**Keep the web app and main API on loopback.** They have no sign-in. The web app can read and change your data through the API. Use the separate phone server for iPhone access.
+**Keep the web app and main API on loopback.** They have no sign-in. The web app can read and change your data through the API. Both refuse requests that aren't addressed to `localhost`, `127.0.0.1`, or `[::1]`, so a website can't read your data by pointing its own domain at your computer. Use the separate phone server for iPhone access.
 
 To change backend settings, copy [`backend/.env.example`](backend/.env.example) to `backend/.env` and restart the backend. Keep personal files outside the checkout. Git ignores local configuration, common resume exports, and the `private/` directory, but edits to tracked examples still appear in diffs.
 

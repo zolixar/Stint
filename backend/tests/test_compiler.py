@@ -5,7 +5,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fastapi.testclient import TestClient
 from pypdf import PdfReader
 
 from app.config import Settings
@@ -15,7 +14,7 @@ from app.services.ats import normalize
 from app.services.compiler import CompileError, compile_resume
 from app.services.email.tokens import MemoryTokenStore
 from app.services.toolchain import ToolMissingError
-from tests.conftest import requires_typst
+from tests.conftest import local_client, requires_typst
 
 
 @requires_typst
@@ -84,7 +83,7 @@ def test_missing_typst_returns_424_from_api(seed_json: dict[str, Any], tmp_path:
     settings = Settings(
         data_dir=tmp_path, typst_bin="typst-definitely-not-installed", email_sync_interval_min=0
     )
-    with TestClient(create_app(settings, MemoryTokenStore())) as client:
+    with local_client(create_app(settings, MemoryTokenStore())) as client:
         mid = client.post(
             "/api/master-resumes", json={"name": "M", "structured_json": seed_json}
         ).json()["id"]

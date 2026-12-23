@@ -287,13 +287,15 @@ def test_api_validation_csrf_oauth_ttl_and_pairing_thread_safety(client: TestCli
     )
     assert res.status_code == 422
 
-    # Cross-origin mutating request rejected with 403
-    res = client.post(
-        "/api/applications",
-        json={"company": "Evil", "role": "SWE"},
-        headers={"Origin": "https://evil.example.com"},
-    )
-    assert res.status_code == 403
+    # Cross-origin mutating request rejected with 403, also from a sandboxed frame ("null")
+    for origin in ("https://evil.example.com", "null"):
+        res = client.post(
+            "/api/applications",
+            json={"company": "Evil", "role": "SWE"},
+            headers={"Origin": origin},
+        )
+        assert res.status_code == 403, origin
+        assert client.post("/api/system/sample", headers={"Origin": origin}).status_code == 403
 
     # Negative limit rejected
     assert client.get("/api/email/events", params={"limit": -1}).status_code == 422
