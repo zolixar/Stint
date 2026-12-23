@@ -1,12 +1,23 @@
-"""Moving an application through the pipeline by hand, from the web app or the phone."""
+"""Moving an application through the pipeline by hand, and taking it out again."""
 
 from __future__ import annotations
 
+import shutil
+from collections.abc import Sequence
 from datetime import datetime
 
-from sqlmodel import Session
+from sqlmodel import Session, col, delete, update
 
-from app.models import ApplicationStatus, JobApplication, StatusEvent, StatusSource
+from app.config import Settings
+from app.models import (
+    ApplicationStatus,
+    EmailEvent,
+    JobApplication,
+    JobSnapshot,
+    LibraryFile,
+    StatusEvent,
+    StatusSource,
+)
 
 
 def change_status(
@@ -28,3 +39,26 @@ def change_status(
         application.status = to
     if to != ApplicationStatus.SAVED and application.applied_at is None:
         application.applied_at = at
+
+
+def erase_applications(session: Session, ids: Sequence[int]) -> None:
+    """Delete applications with their history. Emails and PDFs that were linked to them stay,
+    unlinked. The caller commits, then calls :func:`erase_application_files`."""
+    for linked in (EmailEvent, LibraryFile):
+        session.exec(
+            update(linked)
+            .where(col(linked.job_application_id).in_(ids))
+            .values(job_application_id=None, match_reason=None)
+        )
+    for owned in (StatusEvent, JobSnapshot):
+        session.exec(delete(owned).where(col(owned.job_application_id).in_(ids)))
+    session.exec(delete(JobApplication).where(col(JobApplication.id).in_(ids)))
+
+
+def erase_application_files(settings: Settings, ids: Sequence[int]) -> None:
+    """The saved listing pages and interview briefs of deleted applications."""
+    for application_id in ids:
+        folder = settings.snapshot_dir / f"application-{application_id}"
+        shutil.rmtree(folder, ignore_errors=True)
+        brief = settings.data_dir / "briefs" / f"application-{application_id}.pdf"
+        brief.unlink(missing_ok=True)

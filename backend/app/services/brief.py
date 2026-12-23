@@ -60,12 +60,13 @@ def build_brief(
     if version is None:
         if master is not None:
             notes.append(
-                "No resume version is linked, so this compares against your master resume."
+                "You haven't made a version for this job, so this compares it with your full "
+                "resume."
             )
         else:
-            notes.append("Add a master resume to compare job requirements against your experience.")
+            notes.append("Add your resume to compare it with what the job asks for.")
     elif not version.pdf_sha256:
-        notes.append(f"Version {version.id} was never compiled; the PDF you sent isn't on record.")
+        notes.append("The version for this job has no PDF, so what you sent isn't on record.")
     if not (application.archived_jd_markdown or "").strip():
         notes.append("No job description is saved, so there are no requirements to check.")
 

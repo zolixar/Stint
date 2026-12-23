@@ -23,7 +23,7 @@ from app.schemas.ats import ATSReport
 from app.schemas.diff import ResumeDiff, TailoringPreview, Violation
 from app.schemas.resume import ResumeDocument
 from app.services.ats import run_ats_test
-from app.services.compiler import compile_and_record, sha256_file
+from app.services.compiler import compile_and_record, pdf_name, sha256_file
 from app.services.tailoring import check_tailoring, diff_resumes
 
 
@@ -33,7 +33,7 @@ class TailoringRejected(StintError):
 
     def __init__(self, violations: list[Violation]) -> None:
         super().__init__(
-            "The tailored resume adds or rewrites content the master does not contain.",
+            "This version says something your resume doesn't.",
             {"violations": [v.model_dump() for v in violations]},
         )
 
@@ -58,20 +58,19 @@ def _compiled_pdf(version: ResumeVersion) -> Path:
     if not version.compiled_pdf_path or not version.pdf_sha256:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            f"version {version.id} has not been compiled; POST /api/resumes/{version.id}/compile",
+            "This version has no PDF yet. Build it first.",
         )
     path = Path(version.compiled_pdf_path)
     try:
         actual = sha256_file(path)
     except OSError as exc:
         raise HTTPException(
-            status.HTTP_409_CONFLICT, f"compiled PDF is missing on disk ({path}); recompile it"
+            status.HTTP_409_CONFLICT, f"The PDF is missing from {path.parent}. Build it again."
         ) from exc
     if actual != version.pdf_sha256:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            "the PDF on disk no longer matches the compiled snapshot (sha256 mismatch); "
-            "recompile it",
+            "The PDF file was changed after Stint built it. Build it again.",
         )
     return path
 
@@ -161,12 +160,18 @@ def compile_version(version_id: int, session: SessionDep, settings: SettingsDep)
 
 @router.get("/{version_id}/pdf", response_class=FileResponse)
 def get_pdf(version_id: int, session: SessionDep) -> FileResponse:
-    path = _compiled_pdf(_get(session, version_id))
+    version = _get(session, version_id)
+    path = _compiled_pdf(version)
+    application = (
+        session.get(JobApplication, version.job_application_id)
+        if version.job_application_id is not None
+        else None
+    )
     # inline so the web app can show it in a frame; the Download link adds its own attribute
     return FileResponse(
         path,
         media_type="application/pdf",
-        filename=f"resume-v{version_id}.pdf",
+        filename=pdf_name(version, application.company if application else None),
         content_disposition_type="inline",
     )
 

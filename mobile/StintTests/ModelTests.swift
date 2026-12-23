@@ -57,6 +57,14 @@ struct JSONTests {
         #expect(body?.keys.contains("next_follow_up_at") == false)
     }
 
+    @Test func aResumeFromStintSaysWhatItIs() {
+        func document(_ kind: Document.Kind) -> Document {
+            Document(sha256: "ab", name: "Jo-Resume.pdf", kind: kind, sizeBytes: 1, createdAt: .now)
+        }
+        #expect(document(.compiled).title == "Your resume for this job")
+        #expect(document(.folder).title == "Jo-Resume.pdf")
+    }
+
     @Test func onlyWebAddressesBecomeLinks() {
         #expect(application(jobUrl: "https://jobs.example.com/1").listingURL != nil)
         #expect(application(jobUrl: "javascript:alert(1)").listingURL == nil)

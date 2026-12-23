@@ -100,6 +100,20 @@ def _cache_path(settings: Settings, username: str) -> Any:
     return settings.data_dir / "cache" / "github" / f"{safe}.json"
 
 
+def save_sample_repos(settings: Settings, username: str, repos: list[Repo]) -> None:
+    """Projects for the made-up person in the sample data, whom GitHub doesn't know."""
+    data = {
+        "fetched_at": datetime.now(UTC).isoformat(),
+        "repos": [asdict(r) for r in repos],
+        "sample": True,
+    }
+    atomic_write_text(_cache_path(settings, username), json.dumps(data))
+
+
+def forget_repos(settings: Settings, username: str) -> None:
+    _cache_path(settings, username).unlink(missing_ok=True)
+
+
 def fetch_repos(
     username: str,
     settings: Settings,
@@ -114,11 +128,11 @@ def fetch_repos(
         raise GitHubError(f"{username!r} isn't a valid GitHub username.", status_code=422)
     now = now or datetime.now(UTC)
     cache = _cache_path(settings, username)
-    if cache.is_file() and not refresh:
+    if cache.is_file():
         try:
             data = json.loads(cache.read_text(encoding="utf-8"))
             fetched_at = datetime.fromisoformat(data["fetched_at"])
-            if now - fetched_at < CACHE_TTL:
+            if data.get("sample") or (not refresh and now - fetched_at < CACHE_TTL):
                 return [Repo(**r) for r in data["repos"]], fetched_at, True
         except (OSError, ValueError, KeyError, TypeError):
             pass

@@ -1,119 +1,120 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import Link from "next/link";
+import { useState, useTransition, type ReactNode } from "react";
 
 import { createVersion } from "@/app/actions";
-import { ActionForm, SubmitButton } from "@/components/forms";
+import { ActionForm, FormError, SaveBar, SubmitButton } from "@/components/forms";
 import { InlineDiff, ProofDiff } from "@/components/proof-diff";
 import type { TailoringStatus, TailorProposal } from "@/lib/api/types";
-import { describeDiff } from "@/lib/diff-text";
-import { applyAccepted } from "@/lib/tailoring";
-
-type DeskProps = { masterId: number; applicationId: number; company: string };
-
-export function ApiTailoring({
-  config,
-  generateAction,
-  ...desk
-}: DeskProps & {
-  config: TailoringStatus;
-  generateAction: () => Promise<{ proposal?: TailorProposal; failure?: string }>;
-}) {
-  const [result, submit] = useActionState(generateAction, null);
-  if (result?.proposal) return <TailorDesk {...desk} proposal={result.proposal} />;
-
-  return (
-    <form action={submit} className="mt-8 max-w-prose space-y-3">
-      <h2 className="font-serif text-xl font-semibold">{config.model}</h2>
-      <p className="text-graphite">
-        Generating a proposal sends the job description and a resume outline to{" "}
-        <strong className="text-ink">{config.api_host}</strong>. The outline includes your summary,
-        employers, dates, bullets, projects and skills. API usage may incur charges.
-      </p>
-      {config.api_key_set ? (
-        <SubmitButton pending="Generating proposal…">Generate with API</SubmitButton>
-      ) : (
-        <p className="border-l-2 border-amber px-3 py-1 text-sm text-amber">
-          Add your key to <code>STINT_OPENAI_API_KEY</code> in <code>backend/.env</code> and
-          restart Stint. You can use keyword ranking now without a key.
-        </p>
-      )}
-      {result?.failure && <p role="alert" className="text-sm text-red-pencil">{result.failure}</p>}
-    </form>
-  );
-}
+import { SAME_AS_MASTER, describeDiff } from "@/lib/diff-text";
+import { applyAccepted, suggester } from "@/lib/tailoring";
 
 /**
- * Interactive tailoring proof sheet: ticking or unticking suggested wording edits live-updates
- * the ProofDiff preview and change counts before saving a version.
+ * Where a version gets made: what the job asks for, wording suggestions if you want them, and
+ * the marked-up proof, which follows every suggestion you tick or untick.
  */
 export function TailorDesk({
-  proposal,
+  ranked,
+  status,
+  suggest,
   masterId,
   applicationId,
-  company,
-}: DeskProps & { proposal: TailorProposal }) {
-  const [accepted, setAccepted] = useState<Set<string>>(
-    () => new Set(proposal.edits.map((e) => e.path)),
-  );
+  asked,
+}: {
+  ranked: TailorProposal;
+  status: TailoringStatus;
+  suggest: () => Promise<{ proposal?: TailorProposal; failure?: string }>;
+  masterId: number;
+  applicationId: number;
+  asked: ReactNode;
+}) {
+  const [suggested, setSuggested] = useState<TailorProposal | null>(null);
+  const [accepted, setAccepted] = useState<ReadonlySet<string>>(new Set());
+  const [failure, setFailure] = useState<string | null>(null);
+  const [asking, start] = useTransition();
 
-  const toggle = (path: string) => {
-    setAccepted((prev) => {
-      const next = new Set(prev);
-      if (next.has(path)) next.delete(path);
-      else next.add(path);
-      return next;
+  const use = (next: TailorProposal | null) => {
+    setSuggested(next);
+    setAccepted(new Set(next?.edits.map((e) => e.path)));
+    setFailure(null);
+  };
+  const ask = () =>
+    start(async () => {
+      const res = await suggest();
+      if (res.proposal) use(res.proposal);
+      else setFailure(res.failure ?? "The suggestions didn't arrive.");
     });
+  const toggle = (path: string) => {
+    const next = new Set(accepted);
+    if (!next.delete(path)) next.add(path);
+    setAccepted(next);
   };
 
+  const proposal = suggested ?? ranked;
   const { resume, diff } = applyAccepted(proposal, accepted);
+  const summary = describeDiff(diff.stats);
 
   return (
-    <ActionForm action={createVersion} className="mt-8" aria-label="Review proposal">
+    <ActionForm
+      action={createVersion}
+      onReset={() => use(null)}
+      className="mt-8"
+      aria-label="New version"
+    >
       <input type="hidden" name="master_id" value={masterId} />
       <input type="hidden" name="job_application_id" value={applicationId} />
       <input type="hidden" name="tailored_json" value={JSON.stringify(resume)} />
 
-      <p className="text-sm">
-        {proposal.method === "llm"
-          ? `Suggested by ${proposal.provider} (${proposal.model}), prompt ${proposal.prompt_version}.`
-          : "Ranked by the job's keywords: bullets and skills reordered, nothing reworded or removed."}{" "}
-        <span className="text-graphite">{describeDiff(diff.stats, diff)}.</span>
-      </p>
-      {proposal.fallback_reason && (
-        <p className="mt-2 max-w-3xl text-sm text-amber">{proposal.fallback_reason}</p>
-      )}
+      <div className="grid max-w-7xl gap-x-14 gap-y-8 border-y border-rule py-6 lg:grid-cols-2">
+        {asked}
+        <section aria-labelledby="wording">
+          <h2 id="wording" className="font-serif text-xl font-semibold">
+            Help with the wording
+          </h2>
+          {suggested ? (
+            <>
+              <p className="mt-2 text-graphite">
+                {suggested.model} made {suggested.edits.length || "no"}{" "}
+                {suggested.edits.length === 1 ? "suggestion" : "suggestions"} that kept to your facts
+                {suggested.rejected.length > 0 &&
+                  `, and Stint blocked ${suggested.rejected.length} that didn't`}
+                .
+              </p>
+              <button type="button" className="btn-quiet mt-3" onClick={() => use(null)}>
+                Go back to my wording
+              </button>
+            </>
+          ) : (
+            <Offer status={status} asking={asking} onAsk={ask} />
+          )}
+          {failure && <FormError>{failure}</FormError>}
+        </section>
+      </div>
 
-      {proposal.edits.length > 0 && (
-        <section aria-labelledby="edits" className="mt-8 max-w-4xl">
-          <div className="flex flex-wrap items-baseline justify-between gap-3">
-            <h2 id="edits" className="font-serif text-xl font-semibold">
-              Wording changes to approve
-            </h2>
-            <span className="text-sm text-graphite">
-              {accepted.size} of {proposal.edits.length} accepted
-            </span>
-          </div>
-          <p className="mt-1 text-sm text-graphite">
-            Each passed the guardrails. Untick any you don&apos;t want; the proof below updates live.
+      {suggested && suggested.edits.length > 0 && (
+        <section aria-labelledby="edits" className="mt-10 max-w-4xl">
+          <h2 id="edits" className="font-serif text-xl font-semibold">
+            Suggested wording
+          </h2>
+          <p className="mt-1 text-graphite">
+            Untick what you don&apos;t want. {accepted.size} of {suggested.edits.length} will be used.
           </p>
           <ul className="mt-4 space-y-4">
-            {proposal.edits.map((e) => (
-              <li key={e.path} className="flex gap-3">
-                <input
-                  type="checkbox"
-                  checked={accepted.has(e.path)}
-                  onChange={() => toggle(e.path)}
-                  id={`accept-${e.path}`}
-                  className="mt-1.5 size-4 accent-ink"
-                />
-                <label htmlFor={`accept-${e.path}`} className="cursor-pointer">
-                  <span className="font-serif leading-relaxed">
-                    <InlineDiff before={e.before} after={e.after} />
-                  </span>
-                  <span className="mt-1 block text-sm text-graphite">
-                    <span className="font-mono text-xs">{e.bullet_id ?? "summary"}</span>
-                    {e.reason && <>: {e.reason}</>}
+            {suggested.edits.map((e) => (
+              <li key={e.path}>
+                <label className="flex cursor-pointer gap-3">
+                  <input
+                    type="checkbox"
+                    checked={accepted.has(e.path)}
+                    onChange={() => toggle(e.path)}
+                    className="mt-1.5 size-4 shrink-0 accent-ink"
+                  />
+                  <span>
+                    <span className="font-serif leading-relaxed">
+                      <InlineDiff before={e.before} after={e.after} />
+                    </span>
+                    {e.reason && <span className="mt-0.5 block text-sm text-graphite">{e.reason}</span>}
                   </span>
                 </label>
               </li>
@@ -122,58 +123,105 @@ export function TailorDesk({
         </section>
       )}
 
-      {proposal.rejected.length > 0 && (
-        <section aria-labelledby="rejected" className="mt-8 max-w-4xl">
-          <h2 id="rejected" className="font-serif text-xl font-semibold text-red-pencil">
-            Blocked by the guardrails
+      {suggested && suggested.rejected.length > 0 && (
+        <section aria-labelledby="rejected" className="mt-10 max-w-4xl">
+          <h2 id="rejected" className="font-serif text-xl font-semibold">
+            Blocked by Stint
           </h2>
-          <p className="mt-1 text-sm text-graphite">
-            These suggestions claimed something your master resume doesn&apos;t. They were not
-            applied; the original wording stays.
+          <p className="mt-1 text-graphite">
+            These said something your resume doesn&apos;t, so your own wording stays.
           </p>
           <ul className="mt-4 space-y-3">
-            {proposal.rejected.map((r) => (
+            {suggested.rejected.map((r) => (
               <li key={r.path}>
                 <del className="mark-del font-serif">{r.proposed}</del>
-                <ul className="mt-1 text-sm">
-                  {r.violations.map((v, i) => (
-                    <li key={i} className="text-red-pencil">
-                      {v.message}
-                    </li>
-                  ))}
-                </ul>
+                <span className="mt-0.5 block text-sm text-graphite">
+                  {r.violations.map((v) => v.message).join(" ")}
+                </span>
               </li>
             ))}
           </ul>
         </section>
       )}
 
-      {(proposal.notes.length > 0 || proposal.ignored_ids.length > 0) && (
-        <ul className="mt-6 max-w-3xl space-y-1 text-sm text-graphite">
-          {proposal.notes.map((n) => (
-            <li key={n}>{n}</li>
-          ))}
-          {proposal.ignored_ids.length > 0 && (
-            <li>
-              Ignored ids the master doesn&apos;t have:{" "}
-              <span className="font-mono text-xs">{proposal.ignored_ids.join(", ")}</span>
-            </li>
-          )}
-        </ul>
-      )}
+      <section aria-labelledby="proof" className="mt-10 max-w-7xl">
+        <h2 id="proof" className="font-serif text-xl font-semibold">
+          What changes
+        </h2>
+        <p className="mt-1 text-graphite">
+          {suggested
+            ? "What moves, what's left out, and the wording you accepted."
+            : summary === SAME_AS_MASTER
+              ? "Nothing: your resume already has what this job asks for first."
+              : "What fits the job best moved to the top. Nothing is reworded or left out."}
+        </p>
+        <div className="mt-5">
+          <ProofDiff diff={diff} baseLabel="Your full resume" targetLabel="The version for this job" />
+        </div>
+      </section>
 
-      <div className="mt-8 flex flex-wrap items-center gap-4 border-y border-rule py-4">
-        <SubmitButton pending="Saving and building the PDF…">Save as a version for {company}</SubmitButton>
-        <span className="text-sm text-graphite">
-          {proposal.edits.length > 0
-            ? `Preview below reflects your ${accepted.size} accepted wording ${accepted.size === 1 ? "edit" : "edits"}.`
-            : "Review the proof below before saving."}
-        </span>
-      </div>
-
-      <div className="mt-6">
-        <ProofDiff diff={diff} baseLabel="Your master resume" targetLabel="Proposed version" />
-      </div>
+      <SaveBar width="max-w-7xl">
+        <p className="text-sm text-graphite">{summary}.</p>
+        <SubmitButton pending="Building the PDF…">Save this version</SubmitButton>
+      </SaveBar>
     </ActionForm>
+  );
+}
+
+/** Asking for suggestions, with what that sends and where. */
+function Offer({
+  status,
+  asking,
+  onAsk,
+}: {
+  status: TailoringStatus;
+  asking: boolean;
+  onAsk: () => void;
+}) {
+  const settings = (label: string) => (
+    <Link href="/settings" className="text-blue-pencil">
+      {label}
+    </Link>
+  );
+  if (suggester(status) === "keywords") {
+    return (
+      <p className="mt-2 text-graphite">
+        An AI model can also suggest small changes to your sentences, and you approve each one.{" "}
+        {settings("Turn this on in Settings")}.
+      </p>
+    );
+  }
+  if (!status.ready) {
+    return (
+      <p className="mt-2 text-graphite">
+        An AI model can also suggest small changes to your sentences, and you approve each one.{" "}
+        {status.provider === "openai"
+          ? settings("Add your OpenAI key in Settings")
+          : settings("Set up a model in Settings")}
+        .
+      </p>
+    );
+  }
+  const online = status.provider === "openai";
+  return (
+    <>
+      <p className="mt-2 text-graphite">
+        {online ? (
+          <>
+            This sends the job description and your summary, jobs, projects and skills to{" "}
+            <strong className="font-semibold text-ink">{status.openai_host}</strong>. Your name and
+            contact details stay here. It may cost you a little.
+          </>
+        ) : (
+          <>
+            {status.ollama_model} runs on this Mac, so nothing is sent anywhere. It can take a minute
+            or two.
+          </>
+        )}
+      </p>
+      <button type="button" className="btn-quiet mt-3" onClick={onAsk} disabled={asking} aria-busy={asking}>
+        {asking ? "Reading the job…" : "Suggest better wording"}
+      </button>
+    </>
   );
 }

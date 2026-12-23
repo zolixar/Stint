@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 Id = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9._-]{0,63}$")]
 YearMonth = Annotated[str, StringConstraints(pattern=r"^\d{4}(-(0[1-9]|1[0-2]))?$")]
 NonEmpty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+Summary = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 Url = Annotated[
     str,
     StringConstraints(strip_whitespace=True, max_length=2000, pattern=r"^(?i:https?)://\S+$"),
@@ -48,7 +49,7 @@ class Basics(StrictModel):
     phone: NonEmpty | None = None
     location: NonEmpty | None = None
     url: Url | None = None
-    summary: NonEmpty | None = None
+    summary: Summary | None = None
     profiles: list[Profile] = Field(default_factory=list)
 
 

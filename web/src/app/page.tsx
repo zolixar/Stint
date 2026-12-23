@@ -3,8 +3,10 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
+import { FirstRun } from "@/components/first-run";
+import { PageHeader } from "@/components/page-header";
 import { PipelineList } from "@/components/pipeline-list";
-import { api, unwrap } from "@/lib/api/client";
+import { api, getWorkspace, unwrap } from "@/lib/api/client";
 import {
   CLOSED_STATUSES,
   STATUS_LABEL,
@@ -13,66 +15,66 @@ import {
   type Application,
   type ApplicationStatus,
 } from "@/lib/api/types";
-import { dayDelta, plural, relativeDays } from "@/lib/format";
+import { dayDelta, relativeDays } from "@/lib/format";
 
-export const metadata: Metadata = { title: "Pipeline" };
+export const metadata: Metadata = { title: "Applications" };
 
-export default function PipelinePage() {
+export default function HomePage() {
   return (
-    <div className="mx-auto max-w-6xl">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <h1 className="font-serif text-3xl font-semibold tracking-tight">Pipeline</h1>
-        <Link href="/applications/new" className="btn no-underline">
-          Add application
-        </Link>
-      </header>
-      <Suspense fallback={<p className="mt-10 text-graphite">Loading applications…</p>}>
-        <Pipeline />
+    <div className="max-w-6xl">
+      <Suspense fallback={<p className="text-graphite">Loading…</p>}>
+        <Home />
       </Suspense>
     </div>
   );
 }
 
-async function Pipeline() {
+async function Home() {
   await connection();
   const now = new Date();
-  const applications = await unwrap(api.GET("/api/applications"));
-
-  if (applications.length === 0) {
-    return (
-      <div className="mt-12 max-w-prose">
-        <p className="text-lg">Nothing tracked yet.</p>
-        <p className="mt-2 text-graphite">
-          Add a job you&apos;re considering and paste its description, so the posting is saved even
-          if it comes down. To explore with sample data, run{" "}
-          <code className="font-mono text-sm">python -m app.cli seed --demo</code> in{" "}
-          <code className="font-mono text-sm">backend/</code>.
-        </p>
-      </div>
-    );
-  }
+  const [applications, resumes, workspace] = await Promise.all([
+    unwrap(api.GET("/api/applications")),
+    unwrap(api.GET("/api/master-resumes")),
+    unwrap(getWorkspace()),
+  ]);
+  const starting = workspace.versions === 0;
+  if (starting && applications.length === 0) return <FirstRun resume={resumes[0]} job={undefined} />;
 
   return (
     <>
-      <StageStrip byStatus={groupByStatus(applications)} total={applications.length} />
-      <Attention applications={applications} now={now} />
-      <PipelineList applications={applications} nowIso={now.toISOString()} />
+      <PageHeader
+        title="Applications"
+        actions={
+          <Link href="/applications/new" className="btn no-underline">
+            Add a job
+          </Link>
+        }
+      />
+      {starting && <FirstRun resume={resumes[0]} job={applications[0]} />}
+      {applications.length === 0 ? (
+        <p className="mt-10 text-graphite">
+          No applications yet. Add a job you&apos;d like to apply to.
+        </p>
+      ) : (
+        <>
+          <StageStrip byStatus={groupByStatus(applications)} />
+          <Attention applications={applications} now={now} />
+          <PipelineList
+            applications={applications}
+            hasResume={resumes.length > 0}
+            nowIso={now.toISOString()}
+          />
+        </>
+      )}
     </>
   );
 }
 
 /** Where everything sits: one segment per stage, width proportional to its count. */
-function StageStrip({
-  byStatus,
-  total,
-}: {
-  byStatus: Map<ApplicationStatus, Application[]>;
-  total: number;
-}) {
+function StageStrip({ byStatus }: { byStatus: Map<ApplicationStatus, Application[]> }) {
   return (
     <section aria-label="Applications by stage" className="mt-8">
-      <p className="text-sm text-graphite">{plural(total, "application")} tracked</p>
-      <div className="mt-3 overflow-x-auto pb-1">
+      <div className="overflow-x-auto pb-1">
         <ol className="flex min-w-[34rem] gap-1">
           {STATUSES.map((s) => {
             const count = byStatus.get(s)!.length;
@@ -158,8 +160,10 @@ function Attention({ applications, now }: { applications: Application[]; now: Da
               {a.company}
             </Link>{" "}
             <span className={a.ghost.level === "likely" ? "text-red-pencil" : "text-amber"}>
-              {a.ghost.level === "likely" ? "may be a ghost listing" : "listing worth watching"}:{" "}
-              {a.ghost.reasons.join("; ")}
+              {a.ghost.level === "likely"
+                ? "may not really be hiring for this"
+                : "has had this open for a while"}
+              : {a.ghost.reasons.join(", ")}
             </span>
           </li>
         ))}

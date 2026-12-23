@@ -15,16 +15,15 @@ export const getApplication = (id: number) =>
 export const getMaster = (id: number) =>
   api.GET("/api/master-resumes/{master_id}", { params: { path: { master_id: id } } });
 
+/** What there is so far: enough to know whether someone is just starting. */
+export const getWorkspace = () => api.GET("/api/system/workspace");
+
 export const getBrief = (id: number) =>
   api.GET("/api/applications/{application_id}/brief", { params: { path: { application_id: id } } });
 
 export class BackendUnreachableError extends Error {
   constructor(cause: unknown) {
-    super(
-      `Can't reach the Stint backend at ${API_URL}. Start it with: ` +
-        "cd backend && .venv/bin/uvicorn app.main:app --reload --no-access-log",
-      { cause },
-    );
+    super("Stint's engine isn't answering. Quit Stint and open it again.", { cause });
     this.name = "BackendUnreachableError";
   }
 }

@@ -66,7 +66,6 @@ def brief_pdf(application_id: int, session: SessionDep, settings: SettingsDep) -
         "status": brief.status,
         "applied_at": _day(brief.applied_at),
         "version_id": brief.version_id,
-        "pdf_sha": brief.version_pdf_sha256[:10] if brief.version_pdf_sha256 else None,
         "generated": _day(utcnow()),
         "notes": brief.notes,
         "requirements": [r.model_dump() for r in brief.requirements],

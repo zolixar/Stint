@@ -5,6 +5,10 @@ const API_URL = process.env.STINT_API_URL ?? "http://127.0.0.1:8000";
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  // Room for a resume PDF of up to 10 MB, the most the backend reads.
+  experimental: { serverActions: { bodySizeLimit: "11mb" } },
+  // The dev server would print every action's arguments, and one of them is an API key.
+  logging: { serverFunctions: false },
   turbopack: {
     rules: {
       "*.css": {

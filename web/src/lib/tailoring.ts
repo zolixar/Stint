@@ -1,4 +1,12 @@
-import type { Resume, ResumeDiff, TailorProposal } from "@/lib/api/types";
+import type { Resume, ResumeDiff, TailoringStatus, TailorProposal } from "@/lib/api/types";
+
+/**
+ * Who suggests wording. Out of the box that is a model on this Mac, but only if one is running:
+ * nobody asked for it, so until then suggestions are simply off.
+ */
+export function suggester(status: TailoringStatus): TailoringStatus["provider"] {
+  return status.provider === "ollama" && !status.chosen && !status.ready ? "keywords" : status.provider;
+}
 
 type Bulleted = { highlights?: { id: string; text: string }[] };
 
@@ -28,6 +36,9 @@ export function applyAccepted(
       original.has(b.id) ? { ...b, status: "unchanged" as const, after: b.before } : b,
     ),
   }));
+  const basics = proposal.diff.basics.map((f) =>
+    f.field === "summary" && summary ? { ...f, status: "unchanged" as const, after: f.before } : f,
+  );
   const kept = entries.filter((e) => e.status === "kept").flatMap((e) => e.bullets);
   const count = (status: string) => kept.filter((b) => b.status === status).length;
   return {
@@ -39,14 +50,14 @@ export function applyAccepted(
     },
     diff: {
       ...proposal.diff,
-      basics: proposal.diff.basics.map((f) =>
-        f.field === "summary" && summary ? { ...f, status: "unchanged" as const, after: f.before } : f,
-      ),
+      basics,
       entries,
       stats: {
         ...proposal.diff.stats,
         bullets_unchanged: count("unchanged"),
         bullets_edited: count("edited"),
+        // A model only ever touches the summary up here.
+        header_changed: basics.some((f) => f.status !== "unchanged"),
       },
     },
   };

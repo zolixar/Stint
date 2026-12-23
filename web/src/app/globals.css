@@ -63,6 +63,7 @@
     *::after {
       transition-duration: 0.01ms !important;
       animation-duration: 0.01ms !important;
+      animation-delay: 0s !important;
     }
   }
 }
@@ -93,5 +94,48 @@
   }
   .margin-note {
     @apply font-serif text-sm italic text-blue-pencil;
+  }
+
+  /* The same marks, drawn one line after another on the first-run page. A background grows
+     along the text, across line breaks, which text-decoration can't do. */
+  .proof-del,
+  .proof-ins {
+    text-decoration: none;
+    background-repeat: no-repeat;
+    animation: proof-mark 0.7s ease-out calc(var(--at) * 0.5s + 0.2s) both;
+  }
+  .proof-del {
+    --mark: var(--color-red-pencil);
+    background-image: linear-gradient(var(--mark), var(--mark));
+    background-position: 0 56%;
+    --size: 1.5px;
+  }
+  .proof-ins {
+    --mark: var(--color-blue-pencil);
+    background-image: linear-gradient(
+      var(--color-blue-wash) calc(100% - 1.5px),
+      var(--mark) calc(100% - 1.5px)
+    );
+    --size: 100%;
+  }
+  .proof-note {
+    animation: proof-note 0.4s ease-out calc(var(--at) * 0.5s + 0.6s) both;
+  }
+}
+
+@keyframes proof-mark {
+  from {
+    color: var(--color-ink);
+    background-size: 0% var(--size);
+  }
+  to {
+    color: var(--mark);
+    background-size: 100% var(--size);
+  }
+}
+
+@keyframes proof-note {
+  from {
+    opacity: 0;
   }
 }

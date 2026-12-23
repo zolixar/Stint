@@ -25,8 +25,9 @@ import trafilatura
 from lxml import html as lxml_html
 
 from app.config import Settings
+from app.errors import StintError
 from app.models import JobApplication, JobSnapshot, ListingState, utcnow
-from app.schemas.api import GhostRead
+from app.schemas.api import GhostRead, ListingRead
 from app.services.ats import normalize
 from app.services.io import atomic_write_text
 
@@ -34,6 +35,7 @@ USER_AGENT = "Mozilla/5.0 (compatible; Stint/0.1; local job-listing snapshot)"
 MAX_BYTES = 5_000_000
 MAX_REDIRECTS = 5
 FETCH_TIMEOUT_S = 20.0
+_PRIVATE = "Stint only opens public web pages, and this address is local or on a private network."
 
 _CLOSED_PHRASES = re.compile(
     r"no longer accepting applications|no longer available|position has been filled|"
@@ -45,6 +47,11 @@ _CLOSED_PHRASES = re.compile(
 
 class SnapshotError(RuntimeError):
     pass
+
+
+class ListingUnreadable(StintError):
+    code = "listing_unreadable"
+    status_code = 502
 
 
 @dataclass(frozen=True)
@@ -61,6 +68,7 @@ class Extracted:
     markdown: str
     date_posted: datetime | None
     valid_through: datetime | None
+    company: str | None = None
 
 
 def _validate_public_url(url: str, *, check_dns: bool) -> None:
@@ -68,30 +76,32 @@ def _validate_public_url(url: str, *, check_dns: bool) -> None:
         parsed = urlparse(url)
         port = parsed.port or (443 if parsed.scheme.lower() == "https" else 80)
     except ValueError as exc:
-        raise SnapshotError("Invalid listing URL.") from exc
+        raise SnapshotError("This isn't a valid link.") from exc
     if parsed.scheme.lower() not in ("http", "https") or not parsed.hostname:
-        raise SnapshotError("Only http(s) listing URLs can be snapshotted.")
+        raise SnapshotError("The link must start with http:// or https://.")
     host = parsed.hostname.rstrip(".").lower()
     if host in ("localhost", "localhost.localdomain") or host.endswith(".local"):
-        raise SnapshotError("Refusing to snapshot a local address.")
+        raise SnapshotError(_PRIVATE)
     try:
         ip = ipaddress.ip_address(host)
     except ValueError:
         ip = None
     if ip is not None:
         if not ip.is_global:
-            raise SnapshotError("Refusing to snapshot a private or local network address.")
+            raise SnapshotError(_PRIVATE)
         return
     if not check_dns:
         return
     try:
         infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
     except OSError as exc:
-        raise SnapshotError(f"Couldn't resolve {host}: {exc}") from exc
+        raise SnapshotError(
+            f"Couldn't find {host}. Check the link and your internet connection."
+        ) from exc
     for _family, _type, _proto, _canon, sockaddr in infos:
         resolved = ipaddress.ip_address(sockaddr[0])
         if not resolved.is_global:
-            raise SnapshotError("Refusing to snapshot a host that resolves to a private address.")
+            raise SnapshotError(_PRIVATE)
 
 
 def fetch(url: str, *, transport: httpx.BaseTransport | None = None) -> Fetched:
@@ -116,18 +126,21 @@ def fetch(url: str, *, transport: httpx.BaseTransport | None = None) -> Fetched:
                     for chunk in res.iter_bytes():
                         size += len(chunk)
                         if size > MAX_BYTES:
-                            raise SnapshotError("The listing page is larger than 5 MB; not saved.")
+                            raise SnapshotError("This page is larger than 5 MB, too big to read.")
                         chunks.append(chunk)
                     body = b"".join(chunks)
                     encoding = res.encoding or "utf-8"
                     return Fetched(
                         url, str(res.url), res.status_code, body.decode(encoding, "replace")
                     )
-            raise SnapshotError("Too many redirects while fetching the listing.")
+            raise SnapshotError("This link redirects too many times.")
     except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:
         if isinstance(exc, SnapshotError):
             raise
-        raise SnapshotError(f"Couldn't fetch {url}: {exc}") from exc
+        host = urlparse(current).hostname
+        raise SnapshotError(
+            f"Couldn't open {host}. Check the link and your internet connection."
+        ) from exc
 
 
 def _parse_dt(value: Any, *, end_of_day: bool = False) -> datetime | None:
@@ -178,9 +191,8 @@ def job_posting_ld(html: str) -> dict[str, Any] | None:
     return None
 
 
-def extract(html: str, url: str) -> Extracted:
-    ld = job_posting_ld(html)
-    markdown = trafilatura.extract(
+def _markdown(html: str, url: str | None = None) -> str:
+    text = trafilatura.extract(
         html,
         url=url,
         output_format="markdown",
@@ -189,17 +201,82 @@ def extract(html: str, url: str) -> Extracted:
         include_comments=False,
         favor_recall=True,
     )
+    return (text or "").strip()
+
+
+def _organization(ld: dict[str, Any]) -> str | None:
+    org = ld.get("hiringOrganization")
+    if isinstance(org, list):
+        org = org[0] if org else None
+    name = org.get("name") if isinstance(org, dict) else org
+    return html_lib.unescape(name).strip() or None if isinstance(name, str) else None
+
+
+def extract(html: str, url: str) -> Extracted:
+    ld = job_posting_ld(html) or {}
+    markdown = _markdown(html, url)
     meta = trafilatura.extract_metadata(html, default_url=url)
-    title = (ld or {}).get("title") or (meta.title if meta else None)
-    if not markdown and ld and isinstance(ld.get("description"), str):
-        # Some boards render the body client-side and HTML-escape JSON-LD descriptions.
-        desc = html_lib.unescape(ld["description"])
-        markdown = trafilatura.extract(f"<html><body>{desc}</body></html>") or ""
+    title = ld.get("title") or (meta.title if meta else None)
+    if isinstance(ld.get("description"), str):
+        # Some boards draw the text with JavaScript, so the page itself holds little or none
+        # of it, and some HTML-escape the description they embed.
+        embedded = _markdown(f"<html><body>{html_lib.unescape(ld['description'])}</body></html>")
+        markdown = max(markdown, embedded, key=len)
     return Extracted(
         title=title if isinstance(title, str) else None,
-        markdown=(markdown or "").strip(),
-        date_posted=_parse_dt((ld or {}).get("datePosted")),
-        valid_through=_parse_dt((ld or {}).get("validThrough"), end_of_day=True),
+        markdown=markdown,
+        date_posted=_parse_dt(ld.get("datePosted")),
+        valid_through=_parse_dt(ld.get("validThrough"), end_of_day=True),
+        company=_organization(ld),
+    )
+
+
+# "Job Application for Backend Engineer at Acme", "Backend Engineer @ Acme | Careers"
+_ROLE_AT_COMPANY = re.compile(
+    r"^(?:job application for )?(?P<role>.+?) (?:at|@) (?P<company>.+?)"
+    r"(?:\s+[|\u2013\u2014-]\s.*)?$",
+    re.IGNORECASE,
+)
+
+
+def _role_and_company(html: str) -> tuple[str | None, str | None]:
+    """From a page title that names both. Anything less clear is left empty, not guessed."""
+    try:
+        tree = lxml_html.fromstring(html)
+    except (ValueError, lxml_html.etree.ParserError):
+        return None, None
+    for title in tree.xpath("//title/text() | //meta[@property='og:title']/@content"):
+        if named := _ROLE_AT_COMPANY.match(" ".join(title.split())):
+            return named["role"], named["company"]
+    return None, None
+
+
+def read_listing(url: str, *, transport: httpx.BaseTransport | None = None) -> ListingRead:
+    """Open a job page once to fill in a new application. Nothing is saved."""
+    try:
+        fetched = fetch(url, transport=transport)
+    except SnapshotError as exc:
+        raise ListingUnreadable(str(exc)) from exc
+    if fetched.status in (404, 410):
+        raise ListingUnreadable("This listing is gone: the site has no page at this link.")
+    if fetched.status >= 400:
+        raise ListingUnreadable(
+            f"{urlparse(fetched.final_url).hostname} doesn't let Stint read this page. "
+            "Copy the job description from your browser and paste it instead."
+        )
+    found = extract(fetched.html, fetched.final_url)
+    role, company = _role_and_company(fetched.html)
+    if job_posting_ld(fetched.html):
+        role, company = found.title or role, found.company or company
+    if not found.markdown and not role:
+        raise ListingUnreadable(
+            "Stint found no job description on this page. Copy it from your browser and paste "
+            "it instead."
+        )
+    return ListingRead(
+        company=company[:200] if company else None,
+        role=html_lib.unescape(role).strip()[:200] if role else None,
+        description=found.markdown[:200_000] or None,
     )
 
 

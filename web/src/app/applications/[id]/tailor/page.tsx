@@ -2,36 +2,25 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 
-import { ApiTailoring, TailorDesk } from "@/components/tailor-desk";
-import { api, getApplication, unwrap } from "@/lib/api/client";
-import type { TailorProposal } from "@/lib/api/types";
+import { PageHeader } from "@/components/page-header";
+import { TailorDesk } from "@/components/tailor-desk";
+import { api, getApplication, getBrief, unwrap } from "@/lib/api/client";
+import type { Requirement, TailorProposal } from "@/lib/api/types";
 import { parsePositiveInt } from "@/lib/format";
 import { orNotFound, routeId, titleFrom } from "@/lib/page";
 
 export function generateMetadata({
   params,
 }: PageProps<"/applications/[id]/tailor">): Promise<Metadata> {
-  return titleFrom(params, getApplication, (a) => `Tailor for ${a.company}`, "Tailor a version");
+  return titleFrom(params, getApplication, (a) => `Tailor for ${a.company}`, "Tailor your resume");
 }
-
-type Method = "auto" | "llm" | "keywords";
 
 export default function TailorPage({ params, searchParams }: PageProps<"/applications/[id]/tailor">) {
   return (
-    <div className="mx-auto max-w-7xl">
-      <Suspense fallback={<p className="text-graphite">Preparing a proposal…</p>}>
-        <TailorView params={params} searchParams={searchParams} />
-      </Suspense>
-    </div>
+    <Suspense fallback={<p className="text-graphite">Matching your resume to the job…</p>}>
+      <TailorView params={params} searchParams={searchParams} />
+    </Suspense>
   );
-}
-
-function tailorHref(appId: number, method: Method, masterId: number, defaultMasterId: number): string {
-  const q = new URLSearchParams();
-  if (method !== "auto") q.set("method", method);
-  if (masterId !== defaultMasterId) q.set("master", String(masterId));
-  const query = q.toString();
-  return query ? `/applications/${appId}/tailor?${query}` : `/applications/${appId}/tailor`;
 }
 
 async function TailorView({
@@ -44,138 +33,130 @@ async function TailorView({
   const id = await routeId(params);
   const sp = await searchParams;
   const application = await orNotFound(getApplication(id));
-  const [masters, config] = await Promise.all([
+  const [masters, status, brief] = await Promise.all([
     unwrap(api.GET("/api/master-resumes")),
     unwrap(api.GET("/api/system/tailoring")),
+    unwrap(getBrief(id)),
   ]);
+  const back = { href: `/applications/${id}`, label: application.company };
 
-  const back = (
-    <p className="text-sm">
-      <Link href={`/applications/${id}`} className="text-graphite">
-        {application.company}
-      </Link>
-    </p>
-  );
   if (masters.length === 0 || !application.archived_jd_markdown) {
+    const noResume = masters.length === 0;
     return (
       <>
-        {back}
-        <h1 className="mt-2 font-serif text-3xl font-semibold tracking-tight">Tailor a version</h1>
-        <p className="mt-4 max-w-prose text-graphite">
-          {masters.length === 0
-            ? "Add a master resume first; versions are cut from it."
-            : "Save the job description on the application first; tailoring works from it."}
-        </p>
+        <PageHeader back={back} title="Tailor your resume">
+          {noResume
+            ? "Add your resume first. Stint makes the version for this job from it."
+            : "Add the job description first. Stint matches your resume against it."}
+        </PageHeader>
+        <Link href={noResume ? "/resumes/new" : `${back.href}#description`} className="btn mt-6 no-underline">
+          {noResume ? "Add your resume" : "Add the description"}
+        </Link>
       </>
     );
   }
 
-  const rawMaster = typeof sp.master === "string" ? parsePositiveInt(sp.master) : null;
-  const selectedMaster = masters.find((m) => m.id === rawMaster) ?? masters[0];
-  const masterId = selectedMaster.id;
+  const wanted = typeof sp.master === "string" ? parsePositiveInt(sp.master) : null;
+  const master = masters.find((m) => m.id === wanted) ?? masters[0];
 
-  const methods: { key: Method; label: string }[] = [];
-  if (config.provider === "ollama") {
-    methods.push({ key: "auto", label: "Best available" }, { key: "llm", label: "Local model" });
-  } else if (config.provider === "openai") {
-    methods.push({ key: "llm", label: "API model" });
+  async function propose(method: "llm" | "keywords") {
+    "use server";
+    return unwrap(
+      api.POST("/api/resumes/tailor", {
+        body: { master_id: master.id, job_application_id: id, jd_text: null, method },
+      }),
+    );
   }
-  methods.push({ key: "keywords", label: "Keyword ranking" });
-  const method = (methods.find((m) => m.key === sp.method) ?? methods[0]).key;
-  const useApi = config.provider === "openai" && method === "llm";
 
-  async function generate(): Promise<{ proposal?: TailorProposal; failure?: string }> {
+  // Asking a model can cost money and sends text away, so that only ever happens on a click.
+  async function suggest(): Promise<{ proposal?: TailorProposal; failure?: string }> {
     "use server";
     try {
-      const proposal = await unwrap(
-        api.POST("/api/resumes/tailor", {
-          body: { master_id: masterId, job_application_id: id, jd_text: null, method },
-        }),
-      );
-      return { proposal };
+      return { proposal: await propose("llm") };
     } catch (err) {
-      return { failure: err instanceof Error ? err.message : "Tailoring failed." };
+      return { failure: err instanceof Error ? err.message : "The suggestions didn't arrive." };
     }
   }
 
-  // Rendering, prefetching or reloading the page must never trigger a paid API call.
-  const { proposal, failure } = useApi ? {} : await generate();
-
   return (
     <>
-      {back}
-      <header className="mt-2">
-        <h1 className="font-serif text-3xl font-semibold tracking-tight">
-          Tailor for {application.company}
-        </h1>
-        <p className="mt-1 max-w-prose text-graphite">
-          Review the proposed changes before saving a version. Your master resume stays unchanged.
-        </p>
-      </header>
+      <PageHeader back={back} title={`Tailor your resume for ${application.company}`}>
+        Check what changes, then save it as a version for this job. Your full resume stays as it is.
+      </PageHeader>
 
-      <div className="mt-6 flex flex-wrap items-center gap-6">
-        <nav aria-label="Tailoring method" className="flex flex-wrap gap-2 text-sm">
-          {methods.map((m) => (
+      {masters.length > 1 && (
+        <nav aria-label="Resume to use" className="mt-5 flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-graphite">Made from</span>
+          {masters.map((m) => (
             <Link
-              key={m.key}
+              key={m.id}
               prefetch={false}
-              href={tailorHref(id, m.key, masterId, masters[0].id)}
-              aria-current={method === m.key ? "page" : undefined}
+              href={`/applications/${id}/tailor?master=${m.id}`}
+              aria-current={master.id === m.id ? "page" : undefined}
               className={`rounded-[3px] border px-2.5 py-1 no-underline ${
-                method === m.key ? "border-ink bg-ink text-paper" : "border-rule text-ink hover:border-graphite"
+                master.id === m.id
+                  ? "border-ink bg-wash font-medium text-ink"
+                  : "border-rule text-graphite hover:text-ink"
               }`}
             >
-              {m.label}
+              {m.name}
             </Link>
           ))}
         </nav>
-
-        {masters.length > 1 && (
-          <nav aria-label="Master resume" className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="text-graphite">Master:</span>
-            {masters.map((m) => (
-              <Link
-                key={m.id}
-                prefetch={false}
-                href={tailorHref(id, method, m.id, masters[0].id)}
-                aria-current={masterId === m.id ? "page" : undefined}
-                className={`rounded-[3px] border px-2.5 py-1 no-underline ${
-                  masterId === m.id ? "border-ink bg-wash font-medium text-ink" : "border-rule text-graphite hover:text-ink"
-                }`}
-              >
-                {m.name}
-              </Link>
-            ))}
-          </nav>
-        )}
-      </div>
-
-      {useApi && (
-        <ApiTailoring
-          key={`${id}-${masterId}-${config.model}-${config.api_host}`}
-          masterId={masterId}
-          applicationId={id}
-          company={application.company}
-          config={config}
-          generateAction={generate}
-        />
       )}
 
-      {failure && (
-        <p role="alert" className="mt-6 max-w-3xl border-l-2 border-red-pencil bg-red-wash px-3 py-2 text-sm text-red-pencil">
-          {failure}
+      <TailorDesk
+        key={`${master.id}-${master.updated_at}`}
+        ranked={await propose("keywords")}
+        status={status}
+        suggest={suggest}
+        masterId={master.id}
+        applicationId={id}
+        asked={<Asked requirements={brief.requirements} masterId={master.id} />}
+      />
+    </>
+  );
+}
+
+/** What the job asks for, against the full resume. */
+function Asked({ requirements, masterId }: { requirements: Requirement[]; masterId: number }) {
+  const have = requirements.filter((r) => r.coverage !== "missing").map((r) => r.keyword);
+  const missing = requirements.filter((r) => r.coverage === "missing").map((r) => r.keyword);
+  return (
+    <section aria-labelledby="asked">
+      <h2 id="asked" className="font-serif text-xl font-semibold">
+        What the job asks for
+      </h2>
+      {requirements.length === 0 ? (
+        <p className="mt-2 text-graphite">
+          Stint looks for technical terms and for the skills in your resume, and found none in this
+          description. It can&apos;t tell what to put first.
+        </p>
+      ) : (
+        <dl className="mt-3 space-y-3">
+          {have.length > 0 && (
+            <div>
+              <dt className="text-sm text-graphite">In your resume</dt>
+              <dd>{have.join(", ")}</dd>
+            </div>
+          )}
+          {missing.length > 0 && (
+            <div>
+              <dt className="text-sm text-graphite">Not in your resume</dt>
+              <dd className="text-red-pencil">{missing.join(", ")}</dd>
+            </div>
+          )}
+        </dl>
+      )}
+      {missing.length > 0 && (
+        <p className="mt-3 text-sm text-graphite">
+          Done one of these for real?{" "}
+          <Link href={`/resumes/${masterId}/edit`} className="text-blue-pencil">
+            Add it to your resume
+          </Link>{" "}
+          first.
         </p>
       )}
-
-      {proposal && (
-        <TailorDesk
-          key={`${masterId}-${method}-${proposal.method}-${proposal.edits.length}`}
-          proposal={proposal}
-          masterId={masterId}
-          applicationId={id}
-          company={application.company}
-        />
-      )}
-    </>
+    </section>
   );
 }

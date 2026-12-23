@@ -76,9 +76,9 @@ export function PhonePairing({ devices }: { devices: Device[] }) {
         </svg>
         <div className="max-w-sm">
           <ol className="list-decimal space-y-2 pl-5">
-            <li>Install the Stint app on your iPhone and join the same Wi-Fi as this Mac.</li>
-            <li>Point the iPhone&apos;s Camera app at this code and tap the Stint link.</li>
-            <li>Check that the app names this Mac, then tap Pair.</li>
+            <li>Put your iPhone on the same Wi-Fi as this Mac and open Stint there.</li>
+            <li>Tap Scan the code and point it here. The Camera app works too.</li>
+            <li>Check that it names this Mac, then tap Pair.</li>
           </ol>
           <p className="mt-4 text-sm text-graphite">
             The code works once and expires in 10 minutes. Treat it like a password.
@@ -96,7 +96,7 @@ export function PhonePairing({ devices }: { devices: Device[] }) {
                 }
               }}
             >
-              {copied ? "Link copied" : "Copy link instead"}
+              {copied ? "Link copied" : "Copy link"}
             </button>
             <button type="button" className="btn-quiet" onClick={() => setPairing(null)}>
               Hide code

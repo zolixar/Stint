@@ -13,14 +13,17 @@ import {
   type Application,
   type ApplicationStatus,
 } from "@/lib/api/types";
-import { dayDelta, formatDate, plural, relativeDays } from "@/lib/format";
+import { formatDate, relativeDays } from "@/lib/format";
+import { nextStep } from "@/lib/next-step";
 
-/** Quiet proof-room filter bar + stage-grouped tables so larger pipelines stay easy to scan. */
+/** Every application by stage, each with the one thing it needs next. */
 export function PipelineList({
   applications,
+  hasResume,
   nowIso,
 }: {
   applications: Application[];
+  hasResume: boolean;
   nowIso: string;
 }) {
   const [query, setQuery] = useState("");
@@ -72,11 +75,11 @@ export function PipelineList({
       </div>
 
       {filtered.length === 0 ? (
-        <p className="mt-8 text-graphite">No applications match that filter.</p>
+        <p className="mt-8 text-graphite">No applications match.</p>
       ) : (
         <div className="mt-10 space-y-12">
           {STATUSES.filter((s) => byStatus.get(s)!.length > 0).map((s) => (
-            <StageGroup key={s} status={s} rows={byStatus.get(s)!} now={now} />
+            <StageGroup key={s} status={s} rows={byStatus.get(s)!} hasResume={hasResume} now={now} />
           ))}
         </div>
       )}
@@ -87,10 +90,12 @@ export function PipelineList({
 function StageGroup({
   status,
   rows,
+  hasResume,
   now,
 }: {
   status: ApplicationStatus;
   rows: Application[];
+  hasResume: boolean;
   now: Date;
 }) {
   const closed = CLOSED_STATUSES.has(status);
@@ -104,25 +109,29 @@ function StageGroup({
       <table className="mt-3 w-full table-fixed border-collapse text-left">
         <colgroup>
           <col />
-          <col className="hidden w-32 md:table-column" />
-          <col className="hidden w-28 md:table-column" />
           <col className="hidden w-32 lg:table-column" />
+          <col className="hidden w-52 md:table-column" />
           <col className="w-48" />
         </colgroup>
         <thead className="sr-only md:not-sr-only">
           <tr className="border-b border-rule text-sm text-graphite">
             <th scope="col" className="py-2 pr-4 font-normal">Company and role</th>
-            <th scope="col" className="hidden py-2 pr-4 font-normal md:table-cell">Applied</th>
-            <th scope="col" className="hidden py-2 pr-4 font-normal md:table-cell">Follow-up</th>
-            <th scope="col" className="hidden py-2 pr-4 font-normal lg:table-cell">Resume sent</th>
-            <th scope="col" className="py-2 font-normal">
-              <span className="sr-only">Stage</span>
-            </th>
+            <th scope="col" className="hidden py-2 pr-4 font-normal lg:table-cell">Applied</th>
+            <th scope="col" className="hidden py-2 pr-4 font-normal md:table-cell">Next step</th>
+            <th scope="col" className="py-2 font-normal">Stage</th>
           </tr>
         </thead>
         <tbody>
           {rows.map((a) => {
-            const due = a.next_follow_up_at ? dayDelta(a.next_follow_up_at, now) : null;
+            const next = nextStep(a, hasResume, now);
+            const step = next.step !== "closed" && (
+              <Link
+                href={next.href}
+                className={next.late ? "text-red-pencil" : next.step === "wait" ? "text-graphite" : "text-blue-pencil"}
+              >
+                {next.label}
+              </Link>
+            );
             return (
               <tr key={a.id} className="border-b border-rule align-top last:border-b-0">
                 <td className="py-3 pr-4">
@@ -133,30 +142,16 @@ function StageGroup({
                     {a.company}
                   </Link>
                   <div className="text-sm text-graphite">{a.role}</div>
+                  {step && <div className="mt-1 text-sm md:hidden">{step}</div>}
                 </td>
-                <td className="hidden py-3 pr-4 text-sm md:table-cell">
+                <td className="hidden py-3 pr-4 text-sm lg:table-cell">
                   {a.applied_at ? (
                     <span title={formatDate(a.applied_at, now)}>{relativeDays(a.applied_at, now)}</span>
                   ) : (
                     <span className="text-graphite">Not yet</span>
                   )}
                 </td>
-                <td className="hidden py-3 pr-4 text-sm md:table-cell">
-                  {a.next_follow_up_at && !closed ? (
-                    <span className={due !== null && due < 0 ? "text-red-pencil" : undefined}>
-                      {formatDate(a.next_follow_up_at, now)}
-                    </span>
-                  ) : (
-                    <span className="text-graphite">None</span>
-                  )}
-                </td>
-                <td className="hidden py-3 pr-4 text-sm lg:table-cell">
-                  {a.version_count ? (
-                    plural(a.version_count, "version")
-                  ) : (
-                    <span className="text-graphite">None linked</span>
-                  )}
-                </td>
+                <td className="hidden py-3 pr-4 text-sm md:table-cell">{step}</td>
                 <td className="py-3">
                   <StatusSelect
                     applicationId={a.id}

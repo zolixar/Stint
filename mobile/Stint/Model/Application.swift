@@ -38,6 +38,9 @@ struct Document: Codable, Hashable, Identifiable, Sendable {
     let createdAt: Date
 
     var id: String { sha256 }
+
+    /// The file name matters once the PDF leaves the app; in it, what it is says more.
+    var title: String { kind == .compiled ? "Your resume for this job" : name }
 }
 
 struct HistoryItem: Codable, Hashable, Sendable {

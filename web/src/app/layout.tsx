@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { IBM_Plex_Mono, Public_Sans, Source_Serif_4 } from "next/font/google";
 import { Suspense } from "react";
 
+import { SampleBanner, Trouble } from "@/components/notices";
 import { Rail } from "@/components/rail";
-import { ToolStatusList } from "@/components/tool-status";
 
 import "./globals.css";
 
@@ -17,7 +17,7 @@ const plexMono = IBM_Plex_Mono({
 
 export const metadata: Metadata = {
   title: { default: "Stint", template: "%s | Stint" },
-  description: "Local resume compiler and application tracker.",
+  description: "A resume for each job you apply to, made on your own Mac.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -34,11 +34,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           Skip to content
         </a>
         <Rail>
-          <Suspense fallback={<p className="text-xs text-graphite">Checking tools…</p>}>
-            <ToolStatusList />
+          <Suspense>
+            <Trouble />
           </Suspense>
         </Rail>
         <main id="main-content" className="min-w-0 px-5 py-8 md:px-10 md:py-10">
+          <Suspense>
+            <SampleBanner />
+          </Suspense>
           {children}
         </main>
       </body>

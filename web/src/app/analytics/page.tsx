@@ -3,6 +3,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
+import { PageHeader } from "@/components/page-header";
 import { FUNNEL_STEPS, percent, resultOf, resumeLabel } from "@/lib/analytics";
 import { api, unwrap } from "@/lib/api/client";
 import type { Analytics } from "@/lib/api/types";
@@ -18,8 +19,8 @@ const RANGES = [
 
 export default function AnalyticsPage({ searchParams }: PageProps<"/analytics">) {
   return (
-    <div className="mx-auto max-w-5xl">
-      <h1 className="font-serif text-3xl font-semibold tracking-tight">Analytics</h1>
+    <div className="max-w-5xl">
+      <PageHeader title="Analytics">How many applications got an answer, and which resume they had.</PageHeader>
       <Suspense fallback={<p className="mt-8 text-graphite">Counting applications…</p>}>
         <AnalyticsView searchParams={searchParams} />
       </Suspense>
@@ -61,7 +62,7 @@ async function AnalyticsView({
         <p className="mt-10 max-w-prose text-graphite">
           {days
             ? `You sent no applications in the last ${days} days.`
-            : "Nothing sent yet. Once an application moves past Saved, its replies are counted here."}
+            : "Nothing to count yet. It starts when you mark your first application as applied."}
         </p>
       ) : (
         <>
@@ -326,10 +327,10 @@ function Behind({ data }: { data: Analytics }) {
                 <td className="py-2.5">
                   {a.version_id !== null ? (
                     <Link href={`/versions/${a.version_id}`} className="text-blue-pencil">
-                      Version {a.version_id}
+                      Open it
                     </Link>
                   ) : (
-                    <span className="text-graphite">None linked</span>
+                    <span className="text-graphite">None in Stint</span>
                   )}
                 </td>
               </tr>

@@ -10,6 +10,7 @@ import json
 from copy import deepcopy
 from dataclasses import dataclass, field
 from typing import Any, Protocol
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -161,12 +162,12 @@ class OpenAICompatibleProvider:
         except (httpx.HTTPError, ValueError) as exc:
             raise ProviderUnavailable(
                 self.name,
-                "Can't reach the model API.",
-                "Check the network and STINT_OPENAI_BASE_URL.",
+                f"Can't reach {urlsplit(self.base_url).hostname}.",
+                "Check your internet connection.",
             ) from exc
         if res.status_code in (401, 403):
             raise ProviderUnavailable(
-                self.name, "The API key was refused.", "Check STINT_OPENAI_API_KEY."
+                self.name, "The API refused your key.", "Check it in Settings."
             )
         if res.is_error:
             # Upstream errors may echo request data, including credentials.
@@ -194,7 +195,7 @@ def provider_from_settings(settings: Settings) -> LLMProvider | None:
             raise ProviderUnavailable(
                 "openai",
                 "API tailoring needs a key.",
-                "Set STINT_OPENAI_API_KEY in backend/.env and restart Stint.",
+                "Add yours in Settings.",
             )
         return OpenAICompatibleProvider(
             settings.openai_base_url,

@@ -217,7 +217,9 @@ def test_same_pdf_as_version_and_file_is_listed_once(
         )
         session.commit()
     (row,) = phone.get("/mobile/v1/sync", headers=pair(client, phone)).json()["applications"]
-    assert [d["kind"] for d in row["documents"]] == ["compiled"]
+    assert [(d["kind"], d["name"]) for d in row["documents"]] == [
+        ("compiled", "Jordan-Rivera-Resume-Quayside.pdf")
+    ]
 
 
 def test_pdf_is_the_exact_bytes_and_only_if_linked(

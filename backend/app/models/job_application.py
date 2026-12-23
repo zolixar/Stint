@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import Column
+from sqlalchemy import Column, false
 from sqlmodel import Field, SQLModel
 
 from app.models.base import StrEnumType, utc_column, utcnow
@@ -49,5 +49,7 @@ class JobApplication(SQLModel, table=True):
     next_follow_up_at: datetime | None = Field(
         default=None, sa_column=utc_column(nullable=True, index=True)
     )
+    sample: bool = Field(default=False, sa_column_kwargs={"server_default": false()})
+    """Part of the sample data, which can be removed without touching anything else."""
     created_at: datetime = Field(default_factory=utcnow, sa_column=utc_column())
     updated_at: datetime = Field(default_factory=utcnow, sa_column=utc_column())

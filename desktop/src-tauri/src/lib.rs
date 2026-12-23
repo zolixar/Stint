@@ -336,27 +336,20 @@ fn tailoring_provider(raw: &str) -> Option<String> {
     Some(config.get("provider")?.as_str()?.to_owned())
 }
 
-/// Ask the running engine so .env settings and previously started backends are respected.
-fn start_tailoring(path: &str, children: &Children) -> Result<&'static str, StartupError> {
+/// Start Ollama if suggestions come from a model on this Mac and it isn't running yet. Asks the
+/// running engine, which knows both the choice made in Settings and the one in `.env`. Without
+/// Ollama suggestions are simply off, and Settings says how to get it.
+fn start_ollama(path: &str, children: &Children) -> Result<(), StartupError> {
     let provider = http_probe(API_PORT, "/api/system/tailoring").and_then(|r| tailoring_provider(&r));
-    match provider.as_deref() {
-        Some("openai") => return Ok("API tailoring selected. No local model needed."),
-        Some("keywords") => return Ok("Tailoring uses keyword ranking."),
-        Some("ollama") => {}
-        _ => return Ok("Could not confirm the tailoring provider. Skipping local model startup."),
+    if provider.as_deref() != Some("ollama") || ollama_open(OLLAMA_PORT) {
+        return Ok(());
     }
-    if ollama_open(OLLAMA_PORT) {
-        return Ok("Ollama is already running.");
-    }
-    let Some(ollama) = find_in_path("ollama", path) else {
-        return Ok("Ollama is not installed, so tailoring uses keyword ranking.");
-    };
+    let Some(ollama) = find_in_path("ollama", path) else { return Ok(()) };
     let mut command = Command::new(ollama);
     command.arg("serve");
     match spawn_logged("ollama", command, path, children) {
-        Ok(_) => Ok("Started Ollama for offline tailoring."),
         Err(err) if err.quitting => Err(err),
-        Err(_) => Ok("Ollama could not start, so tailoring uses keyword ranking."),
+        _ => Ok(()),
     }
 }
 
@@ -413,14 +406,12 @@ fn boot(app: &AppHandle, window: &WebviewWindow) -> Result<(), StartupError> {
     let root = repo_root();
     let path = search_path();
 
-    show_status(app, window, "working", "Starting the local engine", "");
+    show_status(app, window, "working", "Starting", "");
     let backend_log = start_backend(&root, &path, &children)?;
     let web_log = start_web(&root, &path, &children)?;
 
-    show_status(app, window, "working", "Waiting for the engine", "");
     wait_for(|| backend_healthy(API_PORT), API_PORT, "backend", backend_log.as_deref(), &children)?;
-    let tailoring_note = start_tailoring(&path, &children)?;
-    show_status(app, window, "working", "Waiting for the interface", tailoring_note);
+    start_ollama(&path, &children)?;
     wait_for(|| web_healthy(WEB_PORT), WEB_PORT, "web", web_log.as_deref(), &children)?;
 
     let url: Url = format!("http://127.0.0.1:{WEB_PORT}/").parse().expect("static url");
@@ -535,6 +526,8 @@ pub fn run() {
                 .title("Stint")
                 .inner_size(1280.0, 860.0)
                 .min_inner_size(900.0, 600.0)
+                // Tauri would swallow a resume dropped on the import page.
+                .disable_drag_drop_handler()
                 .on_page_load(move |win, payload| {
                     if matches!(payload.event(), PageLoadEvent::Finished)
                         && matches!(payload.url().scheme(), "tauri" | "asset")
@@ -562,7 +555,13 @@ pub fn run() {
                             *destination = unique_download_path(destination);
                         }
                         DownloadEvent::Finished { path: Some(saved), success: true, .. } => {
-                            let _ = download_handle.opener().open_path(saved.to_string_lossy(), None::<&str>);
+                            let opener = download_handle.opener();
+                            // A PDF is for reading; a backup only has to be found again.
+                            let _ = if saved.extension().is_some_and(|ext| ext == "pdf") {
+                                opener.open_path(saved.to_string_lossy(), None::<&str>)
+                            } else {
+                                opener.reveal_item_in_dir(saved)
+                            };
                         }
                         _ => {}
                     }

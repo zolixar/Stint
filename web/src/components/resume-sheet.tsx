@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
 
 import type { Resume } from "@/lib/api/types";
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+import { MONTHS } from "@/lib/format";
 
 export function formatYearMonth(value: string | null | undefined): string {
   if (!value) return "Present";
@@ -17,10 +16,7 @@ export function dateRange(start?: string | null, end?: string | null): string {
 
 const bare = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
 
-/**
- * The master resume as a page proof. It mirrors the Typst template's structure so what you
- * read here is what gets compiled, and shows each bullet's stable id in the margin.
- */
+/** The full resume as a page. It has the same structure as the PDF, so this is what you get. */
 export function ResumeSheet({ resume }: { resume: Resume }) {
   const b = resume.basics;
   const contact = [b.email, b.phone, b.location, b.url && bare(b.url), ...(b.profiles ?? []).map((p) => bare(p.url))]
@@ -28,7 +24,7 @@ export function ResumeSheet({ resume }: { resume: Resume }) {
     .join("  |  ");
 
   return (
-    <article className="bg-sheet px-6 py-10 font-serif shadow-[0_0_0_1px_var(--color-rule)] sm:px-12 md:pl-40">
+    <article className="bg-sheet px-6 py-10 font-serif shadow-[0_0_0_1px_var(--color-rule)] sm:px-12">
       <header className="text-center">
         <h2 className="text-3xl font-semibold">{b.name}</h2>
         {b.label && <p className="mt-1 text-lg">{b.label}</p>}
@@ -46,7 +42,6 @@ export function ResumeSheet({ resume }: { resume: Resume }) {
           {resume.experience.map((job) => (
             <Entry
               key={job.id}
-              id={job.id}
               head={
                 <>
                   <strong>{job.position}</strong>, {job.company}
@@ -66,7 +61,6 @@ export function ResumeSheet({ resume }: { resume: Resume }) {
           {resume.projects.map((p) => (
             <Entry
               key={p.id}
-              id={p.id}
               head={
                 <>
                   <strong>{p.name}</strong>
@@ -92,7 +86,6 @@ export function ResumeSheet({ resume }: { resume: Resume }) {
           {resume.education.map((e) => (
             <Entry
               key={e.id}
-              id={e.id}
               head={<strong>{e.institution}</strong>}
               dates={dateRange(e.start_date, e.end_date)}
               sub={`${e.study_type} in ${e.area}${e.score ? ` - ${e.score}` : ""}`}
@@ -112,7 +105,6 @@ export function ResumeSheet({ resume }: { resume: Resume }) {
           {resume.volunteering.map((v) => (
             <Entry
               key={v.id}
-              id={v.id}
               head={
                 <>
                   <strong>{v.position}</strong>, {v.organization}
@@ -130,12 +122,9 @@ export function ResumeSheet({ resume }: { resume: Resume }) {
       {resume.skills && resume.skills.length > 0 && (
         <Section title="Skills">
           {resume.skills.map((g) => (
-            <div key={g.id} className="relative">
-              <Margin>{g.id}</Margin>
-              <p>
-                <strong>{g.name}:</strong> {g.keywords.join(", ")}
-              </p>
-            </div>
+            <p key={g.id}>
+              <strong>{g.name}:</strong> {g.keywords.join(", ")}
+            </p>
           ))}
         </Section>
       )}
@@ -153,21 +142,18 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 function Entry({
-  id,
   head,
   dates,
   sub,
   children,
 }: {
-  id: string;
   head: ReactNode;
   dates: string;
   sub?: string | null;
   children?: ReactNode;
 }) {
   return (
-    <div className="relative">
-      <Margin>{id}</Margin>
+    <div>
       <div className="flex flex-wrap justify-between gap-x-4">
         <p>{head}</p>
         {dates && <p className="text-graphite">{dates}</p>}
@@ -184,7 +170,6 @@ function Bullets({ items }: { items: { id: string; text: string }[] }) {
     <ul className="mt-1 space-y-1">
       {items.map((it) => (
         <li key={it.id} className="relative pl-4 leading-relaxed">
-          <Margin>{it.id}</Margin>
           <span aria-hidden className="absolute left-0">
             •
           </span>
@@ -192,14 +177,5 @@ function Bullets({ items }: { items: { id: string; text: string }[] }) {
         </li>
       ))}
     </ul>
-  );
-}
-
-/** Stable ids live in the left margin of the proof, like a compositor's notes. */
-function Margin({ children }: { children: ReactNode }) {
-  return (
-    <span className="absolute top-1 -left-36 hidden w-32 truncate text-right font-mono text-xs text-graphite md:block">
-      {children}
-    </span>
   );
 }

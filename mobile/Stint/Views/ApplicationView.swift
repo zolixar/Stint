@@ -37,8 +37,9 @@ private struct ApplicationDetail: View {
                     .listRowBackground(Color.clear)
                     .listRowInsets(.init(top: 0, leading: 4, bottom: 0, trailing: 4))
                 }
+                papers
                 Section {
-                    Picker("Status", selection: status) {
+                    Picker("Stage", selection: status) {
                         ForEach(ApplicationStatus.allCases, id: \.self) { Text($0.label).tag($0) }
                     }
                     if !application.status.isClosed {
@@ -55,8 +56,6 @@ private struct ApplicationDetail: View {
                     }
                 }
                 if application.status == .interview { afterInterview }
-                sent
-                listing
                 if !application.history.isEmpty { history }
             }
             .listRowBackground(Color.sheet)
@@ -126,41 +125,43 @@ private struct ApplicationDetail: View {
         }
     }
 
-    private var sent: some View {
+    /// What you'd open in the lobby, so it comes first: the resume you sent and the job.
+    private var papers: some View {
         Section {
-            if application.documents.isEmpty {
-                Text("No PDF is linked to this application.").foregroundStyle(.graphite)
-            }
-            ForEach(application.documents) { document in
-                if let url = model.pdfURL(document) {
-                    NavigationLink {
-                        PDFScreen(document: document, url: url)
-                    } label: {
-                        DocumentRow(document: document, isSaved: true)
+            if let newest = application.documents.first {
+                row(newest)
+                if application.documents.count > 1 {
+                    DisclosureGroup("Earlier files") {
+                        ForEach(application.documents.dropFirst()) { row($0) }
                     }
-                } else {
-                    DocumentRow(document: document, isSaved: false)
                 }
+            } else {
+                Text("You haven't made a resume for this job yet. You can do that in Stint on your Mac.")
+                    .foregroundStyle(.graphite)
             }
-        } header: {
-            SectionTitle("Resume")
-        }
-    }
-
-    private var listing: some View {
-        Section {
             if let description = application.description, !description.isEmpty {
                 NavigationLink("Job description") {
                     JobDescriptionView(company: application.company, markdown: description)
                 }
             } else {
-                Text("No job description was saved.").foregroundStyle(.graphite)
+                Text("You haven't saved the job description on your Mac.").foregroundStyle(.graphite)
             }
             if let url = application.listingURL {
                 Link("Open the listing in Safari", destination: url)
             }
-        } header: {
-            SectionTitle("Listing")
+        }
+    }
+
+    @ViewBuilder
+    private func row(_ document: Document) -> some View {
+        if let url = model.pdfURL(document) {
+            NavigationLink {
+                PDFScreen(document: document, url: url)
+            } label: {
+                DocumentRow(document: document, isSaved: true)
+            }
+        } else {
+            DocumentRow(document: document, isSaved: false)
         }
     }
 
@@ -186,7 +187,7 @@ private struct DocumentRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(document.name)
+            Text(document.title)
             Text(detail).font(.footnote).foregroundStyle(.graphite)
         }
         .foregroundStyle(isSaved ? .ink : .graphite)
@@ -194,7 +195,7 @@ private struct DocumentRow: View {
 
     private var detail: String {
         let date = document.createdAt.formatted(.dateTime.month().day())
-        return isSaved ? "\(date), saved on this iPhone" : "\(date), not downloaded yet"
+        return isSaved ? "From \(date), saved on this iPhone" : "From \(date), not downloaded yet"
     }
 }
 

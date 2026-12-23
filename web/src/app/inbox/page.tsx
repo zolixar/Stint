@@ -6,11 +6,12 @@ import { Suspense } from "react";
 import { assignEmail, disconnectEmail } from "@/app/actions";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { ConnectButton, SyncForm } from "@/components/inbox-controls";
+import { PageHeader } from "@/components/page-header";
 import { api, unwrap } from "@/lib/api/client";
 import { STATUS_LABEL, type ApplicationStatus, type EmailAccount } from "@/lib/api/types";
 import { formatDate, formatTime } from "@/lib/format";
 
-export const metadata: Metadata = { title: "Inbox" };
+export const metadata: Metadata = { title: "Email" };
 
 const NAMES = { gmail: "Gmail", outlook: "Outlook" } as const;
 
@@ -21,13 +22,12 @@ function statusName(raw: string | null): string {
 
 export default function InboxPage() {
   return (
-    <div className="mx-auto max-w-4xl">
-      <h1 className="font-serif text-3xl font-semibold tracking-tight">Inbox</h1>
-      <p className="mt-2 max-w-prose text-graphite">
-        Stint reads your mail, read-only, to spot application confirmations, assessments,
-        interviews, rejections and offers, and moves each application along. It keeps only the
-        sender, subject and date of those emails; everything else is ignored.
-      </p>
+    <div className="max-w-4xl">
+      <PageHeader title="Email">
+        Connect your mailbox and Stint moves each application along when a confirmation, interview,
+        rejection or offer arrives. It can only read, and it keeps just the sender, subject and date of
+        those emails. You can also skip this and set the stages yourself.
+      </PageHeader>
       <Suspense fallback={<p className="mt-8 text-graphite">Loading accounts…</p>}>
         <InboxView />
       </Suspense>
@@ -62,10 +62,10 @@ async function InboxView() {
       {connected && (
         <section aria-labelledby="sync" className="mt-10">
           <h2 id="sync" className="font-serif text-xl font-semibold">
-            Sync
+            Check for new mail
           </h2>
           <p className="mt-1 mb-4 text-sm text-graphite">
-            While the backend is running, connected mailboxes are also checked every 30 minutes.
+            Stint also does this by itself every 30 minutes while it&apos;s open.
           </p>
           <SyncForm />
         </section>
@@ -77,8 +77,8 @@ async function InboxView() {
             Emails to place
           </h2>
           <p className="mt-1 text-sm text-graphite">
-            These look like recruiting email but don&apos;t match a tracked application. Pick one and
-            Stint applies what the email says.
+            These look like they&apos;re about a job, but Stint can&apos;t tell which. Pick the application
+            and its stage follows the email.
           </p>
           <ul className="mt-4 space-y-4">
             {unmatched.map((e) => (
@@ -90,7 +90,7 @@ async function InboxView() {
                 {applications.length === 0 ? (
                   <p className="mt-2 text-sm text-graphite">
                     <Link href="/applications/new" className="text-blue-pencil">
-                      Add an application
+                      Add the job
                     </Link>{" "}
                     first, then link this email to it.
                   </p>
@@ -117,7 +117,7 @@ async function InboxView() {
                       ))}
                     </select>
                     <SubmitButton quiet pending="Saving…">
-                      Link to this application
+                      Link email
                     </SubmitButton>
                   </ActionForm>
                 )}
@@ -130,7 +130,7 @@ async function InboxView() {
       {recent.length > 0 && (
         <section aria-labelledby="recent" className="mt-10">
           <h2 id="recent" className="font-serif text-xl font-semibold">
-            Recent recruiting email
+            Recent emails about jobs
           </h2>
           <div className="overflow-x-auto">
             <table className="mt-3 w-full border-collapse text-left text-sm">
@@ -179,16 +179,20 @@ function Account({ account: a }: { account: EmailAccount }) {
         {a.connected ? (
           <p className="text-sm">
             Reading {a.account}
-            {a.last_sync_at ? `, last synced ${formatTime(a.last_sync_at)}` : ", not synced yet"}.
+            {a.last_sync_at ? `, last checked ${formatTime(a.last_sync_at)}` : ", not checked yet"}.
           </p>
         ) : a.configured ? (
           <p className="text-sm text-graphite">Ready to connect. You&apos;ll sign in with {name} directly.</p>
         ) : (
           <details className="text-sm text-graphite">
-            <summary className="cursor-pointer">Needs a one-time setup</summary>
-            <p className="mt-2">{a.setup_hint}</p>
+            <summary className="cursor-pointer">Needs a setup of about 15 minutes, once</summary>
             <p className="mt-2">
-              Put the values in <code className="font-mono">backend/.env</code> and restart the backend.
+              {name} only lets apps read mail that are registered with them, so you register your own copy of
+              Stint. {a.setup_hint}
+            </p>
+            <p className="mt-2">
+              Both go in the file <code className="font-mono">backend/.env</code> in Stint&apos;s folder. Then
+              quit Stint and open it again.
             </p>
           </details>
         )}

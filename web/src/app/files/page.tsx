@@ -6,19 +6,19 @@ import { Suspense } from "react";
 import { linkLibraryFile } from "@/app/actions";
 import { ActionForm, ApplicationSelect, SubmitButton } from "@/components/forms";
 import { ScanForm } from "@/components/inbox-controls";
+import { PageHeader } from "@/components/page-header";
 import { api, unwrap } from "@/lib/api/client";
-import { formatDate, shortSha } from "@/lib/format";
+import { formatDate, plural } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Files" };
 
 export default function FilesPage() {
   return (
-    <div className="mx-auto max-w-5xl">
-      <h1 className="font-serif text-3xl font-semibold tracking-tight">Files</h1>
-      <p className="mt-2 max-w-prose text-graphite">
-        Every PDF that lands in your resume folders is kept as its own version, so the exact file
-        you sent is still here after you overwrite it.
-      </p>
+    <div className="max-w-5xl">
+      <PageHeader title="Files">
+        For resumes you make outside Stint. Save the PDF in one of these folders and Stint keeps a copy,
+        so the exact file you sent is still here after you overwrite it.
+      </PageHeader>
       <Suspense fallback={<p className="mt-8 text-graphite">Loading files…</p>}>
         <FilesView />
       </Suspense>
@@ -44,14 +44,14 @@ async function FilesView() {
         </h2>
         <p className="mt-1 text-sm text-graphite">
           {status.watching
-            ? "Watching for new and changed PDFs."
-            : "Not watching right now: the desktop app watches these folders while it's open. You can still scan them by hand."}
+            ? "Stint watches them while it's open."
+            : "The Mac app watches them while it's open. Here you can look for new PDFs by hand."}
         </p>
         <ul className="mt-3 space-y-1 font-mono text-sm">
           {status.folders.map((f) => (
             <li key={f.path} className={f.exists ? undefined : "text-graphite"}>
               {f.path}
-              {!f.exists && <span className="font-sans"> (doesn&apos;t exist yet)</span>}
+              {!f.exists && <span className="font-sans"> (you haven&apos;t made this folder yet)</span>}
             </li>
           ))}
         </ul>
@@ -91,16 +91,15 @@ async function FilesView() {
                           {f.name}
                         </a>
                         <span className="block text-xs text-graphite">
-                          Revision {f.revision}, {f.page_count ?? "?"} page{f.page_count === 1 ? "" : "s"},{" "}
-                          {shortSha(f.sha256)}
+                          {f.page_count !== null && plural(f.page_count, "page")}
+                          {f.revision > 1 && `, saved over ${plural(f.revision - 1, "time")}`}
                         </span>
                       </td>
                       <td className="py-3 pr-4 whitespace-nowrap">{formatDate(f.first_seen_at)}</td>
                       <td className="py-3">
                         {f.resume_version_id ? (
                           <Link href={`/versions/${f.resume_version_id}`} className="text-blue-pencil">
-                            Version {f.resume_version_id}
-                            {company ? ` for ${company}` : ""}
+                            {company ? `Your version for ${company}` : "A version from Stint"}
                           </Link>
                         ) : (
                           <ActionForm action={linkLibraryFile} className="flex flex-wrap items-center gap-2">

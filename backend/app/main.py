@@ -32,6 +32,7 @@ from app.errors import StintError, error_response
 from app.mobile_app import create_mobile_app
 from app.services.email.tokens import KeyringTokenStore, TokenStore
 from app.services.mobile import MobileServer
+from app.services.tailoring_choice import TailoringChoice
 from app.services.watcher import watch_forever
 
 log = logging.getLogger("stint")
@@ -64,6 +65,7 @@ def create_app(settings: Settings | None = None, token_store: TokenStore | None 
         app.state.settings = settings
         app.state.engine = make_engine(url)
         app.state.token_store = token_store or KeyringTokenStore()
+        app.state.tailoring = TailoringChoice(settings, app.state.token_store)
         app.state.oauth_pending = {}
         app.state.mobile = MobileServer(settings)
         app.state.mobile_app = create_mobile_app(app.state.engine, app.state.mobile.pairings)

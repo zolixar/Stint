@@ -26,9 +26,11 @@ struct ApplicationsView: View {
         NavigationStack(path: $model.path) {
             List {
                 Group {
-                    Section { SyncLine() }
-                        .listRowBackground(Color.clear)
-                        .listRowInsets(.init(top: 0, leading: 4, bottom: 0, trailing: 4))
+                    if model.syncedAt != nil {
+                        Section { SyncLine() }
+                            .listRowBackground(Color.clear)
+                            .listRowInsets(.init(top: 0, leading: 4, bottom: 0, trailing: 4))
+                    }
                     if all.isEmpty {
                         Section { emptyRow }
                             .listRowBackground(Color.clear)
@@ -73,15 +75,22 @@ struct ApplicationsView: View {
 
     @ViewBuilder
     private var emptyRow: some View {
-        if model.syncedAt == nil {
-            if model.syncState == .syncing {
-                HStack { Spacer(); ProgressView("Copying your applications…"); Spacer() }
-                    .padding(.vertical, 32)
-            }
-        } else {
+        if model.syncedAt != nil {
             ContentUnavailableView(
                 "No applications yet", systemImage: "tray",
-                description: Text("Add one in Stint on your Mac and pull down to refresh."))
+                description: Text("Add a job in Stint on your Mac, then pull down to refresh."))
+        } else if case .failed(let reason) = model.syncState {
+            ContentUnavailableView {
+                Label(reason, systemImage: "laptopcomputer.slash")
+            } description: {
+                Text("Open Stint on your Mac and check that both are on the same Wi-Fi.")
+            } actions: {
+                Button("Try again") { Task { await model.sync() } }
+                    .buttonStyle(.bordered)
+            }
+        } else {
+            HStack { Spacer(); ProgressView("Copying your applications…"); Spacer() }
+                .padding(.vertical, 32)
         }
     }
 

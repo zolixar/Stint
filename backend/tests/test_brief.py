@@ -55,7 +55,7 @@ def test_brief_sorts_requirements_into_shown_cut_and_missing(
     assert brief["requirements"][0]["coverage"] == "missing"
 
     assert brief["version_id"] is not None
-    assert "Version" in brief["notes"][0] and "never compiled" in brief["notes"][0]
+    assert "has no PDF" in brief["notes"][0]
     assert brief["jd_markdown"] == JD
 
 
@@ -67,7 +67,7 @@ def test_brief_without_a_version_uses_the_master(
     coverage = {r["keyword"]: r["coverage"] for r in brief["requirements"]}
     assert coverage["Bash"] == "shown" and coverage["Rust"] == "missing"
     assert "cut" not in coverage.values()
-    assert "No resume version" in brief["notes"][0]
+    assert "haven't made a version" in brief["notes"][0]
 
 
 @requires_typst
@@ -83,4 +83,4 @@ def test_brief_pdf_is_one_page_plus_the_archived_jd(
     assert len(pages) == 2
     first = pages[0].extract_text()
     assert "Gaps" in first and "Rust" in first and "Kafka" in first
-    assert "Job description, as archived" in pages[1].extract_text()
+    assert "Job description, as you saved it" in pages[1].extract_text()

@@ -4,8 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, status
 
-from app.api.deps import SessionDep, SettingsDep, get_or_404
-from app.config import Settings
+from app.api.deps import SessionDep, TailoringDep, get_or_404
 from app.models import JobApplication, MasterResume
 from app.schemas.resume import ResumeDocument
 from app.schemas.tailor import TailorPlan, TailorProposal, TailorRequest
@@ -17,21 +16,22 @@ from app.services.llm import (
 )
 from app.services.tailor import apply_plan, prompt_version, rank_plan, request_plan
 from app.services.tailoring import diff_resumes
+from app.services.tailoring_choice import TailoringChoice
 
 router = APIRouter(prefix="/api/resumes", tags=["tailoring"])
 
 
 def _ask_model(
-    method: str, settings: Settings, master: ResumeDocument, jd_text: str
+    method: str, choice: TailoringChoice, master: ResumeDocument, jd_text: str
 ) -> tuple[LLMProvider, TailorPlan] | None:
-    """The configured model's plan, or None when Stint is set to keyword ranking only."""
-    provider = provider_from_settings(settings)
+    """The chosen model's plan, or None when Stint is set to keyword ranking only."""
+    provider = provider_from_settings(choice.settings())
     if provider is None:
         if method == "llm":
             raise ProviderUnavailable(
                 "none",
-                "STINT_LLM_PROVIDER is set to keywords.",
-                "Set it to ollama or openai to tailor with a model.",
+                "Stint is set to rank bullets by keywords, without AI.",
+                "Choose an AI model in Settings to get suggested wording.",
             )
         return None
     if method == "auto" and isinstance(provider, OllamaProvider) and not provider.is_reachable():
@@ -44,7 +44,7 @@ def _ask_model(
 
 
 @router.post("/tailor", response_model=TailorProposal)
-def tailor(body: TailorRequest, session: SessionDep, settings: SettingsDep) -> TailorProposal:
+def tailor(body: TailorRequest, session: SessionDep, choice: TailoringDep) -> TailorProposal:
     """Propose a version for one job. The response is a diff to approve, never a write:
     the master is untouched and nothing is saved until you create a version from it."""
     master_row = get_or_404(session, MasterResume, body.master_id, "master resume")
@@ -66,7 +66,7 @@ def tailor(body: TailorRequest, session: SessionDep, settings: SettingsDep) -> T
     fallback_reason: str | None = None
     if body.method != "keywords":
         try:
-            answer = _ask_model(body.method, settings, master, jd_text)
+            answer = _ask_model(body.method, choice, master, jd_text)
         except ProviderUnavailable as exc:
             if body.method == "llm":
                 raise

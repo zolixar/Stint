@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import type { ATSReport, Resume, ResumeDiff } from "@/lib/api/types";
 
 import { AtsInspector, highlightKeywords } from "./ats-inspector";
+import { JobText } from "./job-text";
 import { ProofDiff } from "./proof-diff";
 import { ResumeSheet, dateRange, formatYearMonth } from "./resume-sheet";
 
@@ -58,10 +59,11 @@ describe("ResumeSheet", () => {
     expect(dateRange(null, "2026-12")).toBe("Dec 2026"); // same as the PDF template
   });
 
-  it("renders stable margin ids and strips URL protocols", () => {
+  it("reads like the page: links without https, and no internal ids", () => {
     const html = renderToStaticMarkup(createElement(ResumeSheet, { resume: sampleResume }));
     expect(html).toContain("Nadia Okafor");
-    expect(html).toContain("exp.ledgerline.1");
+    expect(html).toContain("Rebuilt invoice reconciliation in Python.");
+    expect(html).not.toContain("exp.ledgerline");
     expect(html).toContain("nadia.dev");
     expect(html).not.toContain("https://nadia.dev");
     expect(html).not.toContain("Volunteering");
@@ -82,7 +84,7 @@ describe("ResumeSheet", () => {
       ],
     };
     const html = renderToStaticMarkup(createElement(ResumeSheet, { resume }));
-    const order = ["Education", "Volunteering", "City Library", "Sep 2019 – Mar 2020", "vol.library.1", "Skills"];
+    const order = ["Education", "Volunteering", "City Library", "Sep 2019 – Mar 2020", "weekly class", "Skills"];
     const found = order.map((text) => html.indexOf(text));
     expect(found).not.toContain(-1);
     expect(found).toEqual([...found].sort((a, b) => a - b));
@@ -137,13 +139,16 @@ describe("ProofDiff", () => {
         bullets_removed: 1,
         entries_moved: 0,
         entries_removed: 0,
+        header_changed: false,
+        skills_moved: false,
+        skills_removed: true,
       },
     };
     const html = renderToStaticMarkup(createElement(ProofDiff, { diff }));
     expect(html).toContain('class="mark-del"');
     expect(html).toContain('class="mark-ins"');
     expect(html).toContain("edited; moved from 2nd to 1st");
-    expect(html).toContain("cut Bash");
+    expect(html).toContain("left out Bash");
   });
 
   it("shows master order on the left and tailored order on the right for reordered skills", () => {
@@ -175,6 +180,9 @@ describe("ProofDiff", () => {
         bullets_removed: 0,
         entries_moved: 0,
         entries_removed: 0,
+        header_changed: false,
+        skills_moved: false,
+        skills_removed: true,
       },
     };
     const html = renderToStaticMarkup(createElement(ProofDiff, { diff }));
@@ -184,7 +192,7 @@ describe("ProofDiff", () => {
     );
     // Right column reflects tailored order: SQL, Python
     expect(html).toContain("<span>SQL</span><span>, Python</span>");
-    expect(html).toContain("cut Bash; reordered");
+    expect(html).toContain("left out Bash; reordered");
   });
 });
 
@@ -248,8 +256,9 @@ describe("AtsInspector", () => {
       passed: true,
     };
     const html = renderToStaticMarkup(createElement(AtsInspector, { report }));
-    expect(html).toContain("All 2 engines read every bullet in order");
-    expect(html).toContain("(every engine)");
+    expect(html).toContain("Software can read this PDF");
+    expect(html).toContain("and each got back your bullet");
+    expect(html).toContain("(every program)");
     expect(html).toContain("<mark class=\"bg-blue-wash text-blue-pencil\">Python</mark>");
     expect(html).toContain("LibertinusSerif");
     expect(html).not.toContain("ABCDEF+LibertinusSerif");
@@ -272,5 +281,24 @@ describe("AtsInspector", () => {
     expect(html).toContain("<mark class=\"bg-blue-wash text-blue-pencil\">REST</mark> APIs");
     expect(html).toContain("with <mark class=\"bg-blue-wash text-blue-pencil\">Go</mark>");
     expect(html).toContain("and <mark class=\"bg-blue-wash text-blue-pencil\">Java</mark>.");
+  });
+});
+
+describe("JobText", () => {
+  const html = (text: string) => renderToStaticMarkup(createElement(JobText, { text }));
+
+  it("turns a page's Markdown into headings, lists and paragraphs", () => {
+    const page = html(
+      "## What you'll do\n- Own **Python** services.\n- Keep PostgreSQL\n  fast.\n\nMore than 50% of the Fortune 100\\* trust [us](https://x.test).",
+    );
+    expect(page).toContain(">What you&#x27;ll do</h3>");
+    expect(page).toContain("<li>Own <strong>Python</strong> services.</li><li>Keep PostgreSQL fast.</li>");
+    expect(page).toContain("Fortune 100* trust us.");
+  });
+
+  it("keeps the line breaks of plain text and never makes markup of it", () => {
+    const typed = html("Salary: 5 * 12 * 1000\nC++ and snake_case_names\n<script>alert(1)</script>");
+    expect(typed).toContain("Salary: 5 * 12 * 1000\nC++ and snake_case_names\n&lt;script&gt;");
+    expect(typed).not.toContain("<strong>");
   });
 });

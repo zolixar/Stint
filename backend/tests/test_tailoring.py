@@ -181,6 +181,14 @@ def test_identical_version_has_empty_diff(seed_resume: ResumeDocument) -> None:
     assert diff.stats.bullets_unchanged == 10
 
 
+def test_reordered_skills_alone_count_as_a_change(seed_resume: ResumeDocument) -> None:
+    tailored = seed_resume.model_copy(deep=True)
+    tailored.skills[0].keywords.reverse()
+    stats = diff_resumes(seed_resume, tailored).stats
+    assert (stats.skills_moved, stats.skills_removed, stats.header_changed) == (True, False, False)
+    assert not stats.is_identical
+
+
 def test_demo_diff(seed_resume: ResumeDocument) -> None:
     tailored = ResumeDocument.model_validate(demo_tailoring(seed_resume.model_dump(mode="json")))
     diff = diff_resumes(seed_resume, tailored)

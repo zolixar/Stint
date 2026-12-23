@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from app.schemas.resume import ResumeDocument
 
@@ -69,22 +69,23 @@ class EntryDiff(BaseModel):
 
 
 class DiffStats(BaseModel):
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
     bullets_unchanged: int
     bullets_edited: int
     bullets_moved: int
     bullets_removed: int
     entries_moved: int
     entries_removed: int
+    header_changed: bool = False
+    """The summary, the contact details or the links."""
+    skills_moved: bool = False
+    """Skills, and the technologies and courses of the entries that were kept."""
+    skills_removed: bool = False
 
     @property
     def is_identical(self) -> bool:
-        return not (
-            self.bullets_edited
-            or self.bullets_moved
-            or self.bullets_removed
-            or self.entries_moved
-            or self.entries_removed
-        )
+        return not any(self.model_dump(exclude={"bullets_unchanged"}).values())
 
 
 class ResumeDiff(BaseModel):

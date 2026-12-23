@@ -1,0 +1,749 @@
+"use client";
+
+import {
+  useDeferredValue,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
+
+import { AreaField, TextField } from "@/components/fields";
+import { ActionForm, SaveBar, SubmitButton, type Action } from "@/components/forms";
+import { ResumeSheet } from "@/components/resume-sheet";
+import { MONTHS, plural } from "@/lib/format";
+import {
+  blankBullet,
+  blankLink,
+  blankProject,
+  blankRole,
+  blankSchool,
+  blankSkills,
+  problems,
+  toResume,
+  type Draft,
+  type DraftBullet,
+  type DraftRole,
+} from "@/lib/resume-draft";
+
+type Errors = ReadonlyMap<string, string>;
+
+/**
+ * The full resume as a form, beside the page it makes. What still has to change is marked in
+ * place: right away for an imported resume, after the first try to save for one typed in.
+ */
+export function ResumeEditor({
+  action,
+  initial,
+  name = "My resume",
+  masterId,
+  checkNow = false,
+  onReset,
+  children,
+}: {
+  action: Action;
+  initial: Draft;
+  name?: string;
+  masterId?: number;
+  checkNow?: boolean;
+  onReset?: () => void;
+  children?: ReactNode;
+}) {
+  const [draft, setDraft] = useState(initial);
+  const [undo, setUndo] = useState<{ draft: Draft; what: string } | null>(null);
+  const [checking, setChecking] = useState(checkNow);
+  const [tries, setTries] = useState(0);
+  const form = useRef<HTMLDivElement>(null);
+
+  const found = problems(draft);
+  const errors: Errors = checking ? found : new Map();
+  const shown = toResume(useDeferredValue(draft));
+  const started = Object.values(shown.basics).some((v) => v?.length) || Boolean(shown.experience?.length);
+
+  const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
+  const field = (key: keyof Draft & string) => ({
+    value: draft[key] as string,
+    onChange: (e: { target: { value: string } }) => set({ [key]: e.target.value }),
+    error: errors.get(key),
+  });
+  /** A list of the draft, with a way back when a row is taken out. */
+  const rows = <K extends "links" | "experience" | "projects" | "education" | "volunteering" | "skills">(
+    key: K,
+  ) => ({
+    items: draft[key],
+    onChange: (items: Draft[K], removed?: string) => {
+      setUndo(removed ? { draft, what: removed } : null);
+      set({ [key]: items } as Partial<Draft>);
+    },
+  });
+
+  const takeOutBullet = () => setUndo({ draft, what: "a bullet" });
+
+  const goToProblem = () => {
+    setChecking(true);
+    setTries((n) => n + 1);
+  };
+  useEffect(() => {
+    if (tries) form.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
+  }, [tries]);
+
+  const role = (r: DraftRole, change: (patch: Partial<DraftRole>) => void, job: boolean) => (
+    <>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <TextField
+          label={job ? "Job title" : "Your role"}
+          value={r.position}
+          onChange={(e) => change({ position: e.target.value })}
+          error={errors.get(`${r.key}.position`)}
+        />
+        <TextField
+          label={job ? "Company" : "Organization"}
+          value={r.organization}
+          onChange={(e) => change({ organization: e.target.value })}
+          error={errors.get(`${r.key}.organization`)}
+        />
+        <Dates
+          row={r}
+          change={change}
+          errors={errors}
+          needed
+          open={job ? "I still work here" : "I still do this"}
+        />
+        <TextField
+          label="Location"
+          optional
+          value={r.location}
+          onChange={(e) => change({ location: e.target.value })}
+        />
+      </div>
+      <Bullets
+        items={r.bullets}
+        onChange={(bullets) => change({ bullets })}
+        onTakeOut={takeOutBullet}
+        errors={errors}
+        of={r.organization || (job ? "this job" : "this role")}
+      />
+    </>
+  );
+
+  return (
+    <ActionForm
+      action={action}
+      check={() => {
+        if (found.size === 0) return true;
+        goToProblem();
+        return false;
+      }}
+      onReset={onReset}
+      aria-label="Resume"
+      className="mt-8"
+    >
+      {masterId !== undefined && <input type="hidden" name="master_id" value={masterId} />}
+      <input type="hidden" name="structured_json" value={JSON.stringify(toResume(draft))} />
+      {children}
+
+      <div ref={form} className="grid max-w-6xl items-start gap-x-10 xl:grid-cols-[minmax(0,1fr)_25rem]">
+        <div className="max-w-3xl space-y-12">
+          <Section title="About you">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <TextField label="Name" autoComplete="name" {...field("name")} />
+              <TextField label="Headline" optional placeholder="Backend engineer" {...field("label")} />
+              <TextField label="Email" type="email" autoComplete="email" {...field("email")} />
+              <TextField label="Phone" optional autoComplete="tel" {...field("phone")} />
+              <TextField label="Location" optional placeholder="City, country" {...field("location")} />
+              <TextField label="Website" optional {...field("url")} />
+            </div>
+            <AreaField
+              label="Summary"
+              optional
+              rows={3}
+              className="mt-4"
+              hint="Two or three sentences at the top of the page."
+              {...field("summary")}
+            />
+            <div className="mt-4">
+              <p className="label">
+                Links <span className="font-normal">optional</span>
+              </p>
+              <Rows {...rows("links")} blank={blankLink} add="Add a link" name={(l) => l.url} noun="link" slim>
+                {(l, change) => (
+                  <SlimInput
+                    label="Link"
+                    placeholder="github.com/you"
+                    value={l.url}
+                    onChange={(url) => change({ url })}
+                    error={errors.get(l.key)}
+                  />
+                )}
+              </Rows>
+            </div>
+          </Section>
+
+          <Section
+            title="Experience"
+            hint="Newest first. Put in every bullet that could matter to someone: each version uses the ones that fit."
+          >
+            <Rows
+              {...rows("experience")}
+              blank={blankRole}
+              add="Add a job"
+              name={(r) => r.organization || r.position}
+              noun="job"
+            >
+              {(r, change) => role(r, change, true)}
+            </Rows>
+          </Section>
+
+          <Section title="Projects">
+            <Rows {...rows("projects")} blank={blankProject} add="Add a project" name={(p) => p.name} noun="project">
+              {(p, change) => (
+                <>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <TextField
+                      label="Name"
+                      value={p.name}
+                      onChange={(e) => change({ name: e.target.value })}
+                      error={errors.get(`${p.key}.name`)}
+                    />
+                    <TextField
+                      label="Link"
+                      optional
+                      value={p.url}
+                      onChange={(e) => change({ url: e.target.value })}
+                      error={errors.get(`${p.key}.url`)}
+                    />
+                    <TextField
+                      label="What it is"
+                      optional
+                      className="sm:col-span-2"
+                      value={p.description}
+                      onChange={(e) => change({ description: e.target.value })}
+                    />
+                    <TextField
+                      label="Made with"
+                      optional
+                      className="sm:col-span-2"
+                      placeholder="Python, PostgreSQL"
+                      hint="Separate them with commas."
+                      value={p.keywords}
+                      onChange={(e) => change({ keywords: e.target.value })}
+                    />
+                    <Dates row={p} change={change} errors={errors} open="Still going" />
+                  </div>
+                  <Bullets
+                    items={p.bullets}
+                    onChange={(bullets) => change({ bullets })}
+                    onTakeOut={takeOutBullet}
+                    errors={errors}
+                    of={p.name || "this project"}
+                  />
+                </>
+              )}
+            </Rows>
+          </Section>
+
+          <Section title="Education">
+            <Rows
+              {...rows("education")}
+              blank={blankSchool}
+              add="Add a school"
+              name={(s) => s.institution}
+              noun="school"
+            >
+              {(s, change) => (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <TextField
+                    label="School"
+                    className="sm:col-span-2"
+                    value={s.institution}
+                    onChange={(e) => change({ institution: e.target.value })}
+                    error={errors.get(`${s.key}.institution`)}
+                  />
+                  <TextField
+                    label="Degree"
+                    placeholder="B.S."
+                    value={s.degree}
+                    onChange={(e) => change({ degree: e.target.value })}
+                    error={errors.get(`${s.key}.degree`)}
+                  />
+                  <TextField
+                    label="Field"
+                    placeholder="Computer Science"
+                    value={s.field}
+                    onChange={(e) => change({ field: e.target.value })}
+                    error={errors.get(`${s.key}.field`)}
+                  />
+                  <Dates row={s} change={change} errors={errors} open="Still studying here" />
+                  <TextField
+                    label="Grade"
+                    optional
+                    value={s.score}
+                    onChange={(e) => change({ score: e.target.value })}
+                  />
+                  <TextField
+                    label="Courses"
+                    optional
+                    className="sm:col-span-2"
+                    hint="Separate them with commas."
+                    value={s.courses}
+                    onChange={(e) => change({ courses: e.target.value })}
+                  />
+                </div>
+              )}
+            </Rows>
+          </Section>
+
+          <Section title="Volunteering">
+            <Rows
+              {...rows("volunteering")}
+              blank={blankRole}
+              add="Add volunteering"
+              name={(r) => r.organization || r.position}
+              noun="role"
+            >
+              {(r, change) => role(r, change, false)}
+            </Rows>
+          </Section>
+
+          <Section title="Skills" hint="Grouped the way you want them on the page.">
+            <Rows {...rows("skills")} blank={blankSkills} add="Add a group" name={(s) => s.name} noun="group">
+              {(s, change) => (
+                <div className="grid gap-4 sm:grid-cols-[12rem_1fr]">
+                  <TextField
+                    label="Group"
+                    placeholder="Languages"
+                    value={s.name}
+                    onChange={(e) => change({ name: e.target.value })}
+                    error={errors.get(`${s.key}.name`)}
+                  />
+                  <TextField
+                    label="Skills"
+                    placeholder="Python, Go, SQL"
+                    value={s.keywords}
+                    onChange={(e) => change({ keywords: e.target.value })}
+                    error={errors.get(`${s.key}.keywords`)}
+                  />
+                </div>
+              )}
+            </Rows>
+          </Section>
+
+          <Section title="Name in Stint">
+            <TextField
+              label="Name"
+              name="name"
+              defaultValue={name}
+              className="max-w-xs"
+              hint="Only you see this. It helps when you keep more than one resume."
+            />
+          </Section>
+        </div>
+
+        <aside aria-label="Preview" className="sticky top-6 hidden xl:block">
+          <p className="mb-2 text-sm text-graphite">How it looks</p>
+          <div className="max-h-[calc(100vh-8.5rem)] overflow-y-auto border border-rule" tabIndex={0}>
+            {started ? (
+              <div style={{ zoom: 0.6 }}>
+                <ResumeSheet resume={shown} />
+              </div>
+            ) : (
+              <p className="bg-sheet px-6 py-20 text-center text-graphite">
+                Your page takes shape here as you type.
+              </p>
+            )}
+          </div>
+        </aside>
+      </div>
+
+      <SaveBar width="max-w-6xl">
+        <p className="text-sm text-graphite" aria-live="polite">
+          {undo ? (
+            <>
+              Took out {undo.what}.{" "}
+              <button
+                type="button"
+                className="cursor-pointer text-blue-pencil underline underline-offset-[3px]"
+                onClick={() => {
+                  setDraft(undo.draft);
+                  setUndo(null);
+                }}
+              >
+                Put it back
+              </button>
+            </>
+          ) : errors.size > 0 ? (
+            <button
+              type="button"
+              className="cursor-pointer text-red-pencil underline underline-offset-[3px]"
+              onClick={goToProblem}
+            >
+              {plural(errors.size, "thing")} to fix before you can save
+            </button>
+          ) : masterId !== undefined && draft === initial ? (
+            "No changes yet."
+          ) : (
+            "Not saved yet."
+          )}
+        </p>
+        <SubmitButton pending="Saving…">Save resume</SubmitButton>
+      </SaveBar>
+    </ActionForm>
+  );
+}
+
+// --------------------------------------------------------------------------- parts
+
+function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+  return (
+    <section>
+      <h2 className="border-b border-ink pb-1 font-serif text-xl font-semibold">{title}</h2>
+      {hint && <p className="mt-2 max-w-prose text-sm text-graphite">{hint}</p>}
+      <div className="mt-5">{children}</div>
+    </section>
+  );
+}
+
+/** A list you can add to, reorder and take from. `slim` puts each row on one line. */
+function Rows<T extends { key: string }>({
+  items,
+  onChange,
+  blank,
+  add,
+  name,
+  noun,
+  slim = false,
+  children,
+}: {
+  items: T[];
+  onChange: (items: T[], removed?: string) => void;
+  blank: () => T;
+  add: string;
+  name: (item: T) => string;
+  noun: string;
+  slim?: boolean;
+  children: (item: T, change: (patch: Partial<T>) => void) => ReactNode;
+}) {
+  return (
+    <>
+      {items.length > 0 && (
+        <ul className={slim ? "mb-2 space-y-1.5" : "mb-5 space-y-6"}>
+          {items.map((item, i) => {
+            const spoken = name(item) || `this ${noun}`;
+            const tools = (
+              <Tools
+                name={spoken}
+                up={i > 0 ? () => onChange(moved(items, i, -1)) : undefined}
+                down={i < items.length - 1 ? () => onChange(moved(items, i, 1)) : undefined}
+                remove={() => onChange(items.filter((x) => x !== item), name(item) || `a ${noun}`)}
+              />
+            );
+            const body = children(item, (patch) =>
+              onChange(items.map((x) => (x === item ? { ...x, ...patch } : x))),
+            );
+            return slim ? (
+              <li key={item.key} className="flex items-start gap-1.5">
+                <div className="min-w-0 flex-1">{body}</div>
+                {tools}
+              </li>
+            ) : (
+              <li key={item.key} className="border-l-2 border-rule pl-4 focus-within:border-ink">
+                <div className="mb-2 flex items-center justify-between gap-4">
+                  <p className="truncate font-serif font-semibold">{name(item) || `New ${noun}`}</p>
+                  {tools}
+                </div>
+                {body}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <button type="button" className="btn-quiet" onClick={() => onChange([...items, blank()])}>
+        {add}
+      </button>
+    </>
+  );
+}
+
+function moved<T>(items: T[], from: number, by: number): T[] {
+  const next = [...items];
+  const [item] = next.splice(from, 1);
+  next.splice(from + by, 0, item);
+  return next;
+}
+
+const ICONS = { up: "M3.5 10 8 5.5 12.5 10", down: "M3.5 6 8 10.5 12.5 6", remove: "M4 4l8 8M12 4l-8 8" };
+
+function Tools({
+  name,
+  up,
+  down,
+  remove,
+}: {
+  name: string;
+  up?: () => void;
+  down?: () => void;
+  remove: () => void;
+}) {
+  const button = (icon: keyof typeof ICONS, label: string, onClick?: () => void) => (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      disabled={!onClick}
+      onClick={onClick}
+      className="grid size-7 cursor-pointer place-items-center rounded-[3px] text-graphite hover:bg-wash hover:text-ink disabled:invisible"
+    >
+      <svg aria-hidden viewBox="0 0 16 16" className="size-4 fill-none stroke-current stroke-[1.5]">
+        <path d={ICONS[icon]} />
+      </svg>
+    </button>
+  );
+  return (
+    <div className="flex shrink-0">
+      {button("up", `Move ${name} up`, up)}
+      {button("down", `Move ${name} down`, down)}
+      {button("remove", `Take out ${name}`, remove)}
+    </div>
+  );
+}
+
+/** One line of a list, without a visible label of its own. */
+function SlimInput({
+  label,
+  value,
+  onChange,
+  placeholder,
+  error,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  error?: string;
+}) {
+  const id = useId();
+  return (
+    <>
+      <input
+        aria-label={label}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? id : undefined}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        autoComplete="off"
+        className="field"
+      />
+      {error && (
+        <p id={id} className="mt-1 text-sm text-red-pencil">
+          {error}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** Bullets behave like a list in a text editor: Enter starts one, pasted lines become several. */
+function Bullets({
+  items,
+  onChange,
+  onTakeOut,
+  errors,
+  of,
+}: {
+  items: DraftBullet[];
+  onChange: (items: DraftBullet[]) => void;
+  onTakeOut: () => void;
+  errors: Errors;
+  of: string;
+}) {
+  const [fresh, setFresh] = useState<string>();
+  const insert = (at: number, added: DraftBullet[], current?: DraftBullet) => {
+    const before = items.slice(0, at);
+    if (current) before[at - 1] = current;
+    onChange([...before, ...added, ...items.slice(at)]);
+    setFresh(added.at(-1)?.key);
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>, i: number) => {
+    if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    insert(i + 1, [blankBullet()]);
+  };
+  const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>, i: number) => {
+    const lines = e.clipboardData
+      .getData("text")
+      .split(/\r?\n/)
+      .map((line) => line.replace(/^\s*(?:[•●▪◦‣·*–-]\s+)?/, "").trim())
+      .filter(Boolean);
+    if (lines.length < 2) return;
+    e.preventDefault();
+    const { selectionStart: from, selectionEnd: to, value } = e.currentTarget;
+    const current = { ...items[i], text: value.slice(0, from) + lines[0] + value.slice(to) };
+    insert(i + 1, lines.slice(1).map((text) => ({ ...blankBullet(), text })), current);
+  };
+
+  return (
+    <div className="mt-4">
+      <p className="label">What you did</p>
+      <ul className="space-y-1.5">
+        {items.map((b, i) => {
+          const error = errors.get(b.key);
+          return (
+            <li key={b.key} className="flex items-start gap-1.5">
+              <div className="min-w-0 flex-1">
+                <textarea
+                  aria-label={`Bullet ${i + 1} of ${of}`}
+                  aria-invalid={error ? true : undefined}
+                  rows={2}
+                  value={b.text}
+                  autoFocus={b.key === fresh}
+                  placeholder={i === 0 ? "What you did, and what came of it" : undefined}
+                  onChange={(e) =>
+                    onChange(items.map((x) => (x === b ? { ...x, text: e.target.value } : x)))
+                  }
+                  onKeyDown={(e) => onKeyDown(e, i)}
+                  onPaste={(e) => onPaste(e, i)}
+                  className="field block field-sizing-content min-h-9 resize-none leading-relaxed"
+                />
+                {error && <p className="mt-1 text-sm text-red-pencil">{error}</p>}
+              </div>
+              <Tools
+                name={`bullet ${i + 1}`}
+                up={i > 0 ? () => onChange(moved(items, i, -1)) : undefined}
+                down={i < items.length - 1 ? () => onChange(moved(items, i, 1)) : undefined}
+                remove={() => {
+                  onChange(items.filter((x) => x !== b));
+                  if (b.text.trim()) onTakeOut();
+                }}
+              />
+            </li>
+          );
+        })}
+      </ul>
+      <button
+        type="button"
+        className="mt-2 cursor-pointer text-sm text-blue-pencil"
+        onClick={() => insert(items.length, [blankBullet()])}
+      >
+        Add a bullet
+      </button>
+    </div>
+  );
+}
+
+/** An end that is blank means "still going", so unticking that leaves a dash until it's filled in. */
+const ENDED = "-";
+
+function Dates({
+  row,
+  change,
+  errors,
+  open,
+  needed = false,
+}: {
+  row: { key: string; start: string; end: string };
+  change: (patch: { start?: string; end?: string }) => void;
+  errors: Errors;
+  open: string;
+  needed?: boolean;
+}) {
+  const ongoing = row.end === "" && (needed || row.start !== "");
+  return (
+    <>
+      <MonthField
+        label="Started"
+        optional={!needed}
+        value={row.start}
+        onChange={(start) => change({ start })}
+        error={errors.get(`${row.key}.start`)}
+      />
+      <div>
+        {ongoing ? (
+          <p className="label">Ended</p>
+        ) : (
+          <MonthField
+            label="Ended"
+            optional={!needed}
+            value={row.end}
+            onChange={(end) => change({ end: end || (needed ? ENDED : "") })}
+            error={errors.get(`${row.key}.end`)}
+          />
+        )}
+        {(needed || row.start !== "") && (
+          <label className={`flex w-fit cursor-pointer items-center gap-2 ${ongoing ? "py-1.5" : "mt-1.5 text-sm"}`}>
+            <input
+              type="checkbox"
+              checked={ongoing}
+              onChange={(e) => change({ end: e.target.checked ? "" : ENDED })}
+              className="size-3.5 accent-ink"
+            />
+            {open}
+          </label>
+        )}
+      </div>
+    </>
+  );
+}
+
+/** A month you may leave out and a year. Safari has no month picker of its own. */
+function MonthField({
+  label,
+  value,
+  onChange,
+  error,
+  optional,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  error?: string;
+  optional?: boolean;
+}) {
+  const id = useId();
+  const [year = "", month = ""] = value.split("-");
+  const say = (y: string, m: string) => onChange(m ? `${y}-${m}` : y);
+  return (
+    <div>
+      <label className="label" htmlFor={id}>
+        {label}
+        {optional && <span className="font-normal"> optional</span>}
+      </label>
+      <div className="flex gap-1.5">
+        <select
+          aria-label={`${label}: month`}
+          value={month}
+          onChange={(e) => say(year, e.target.value)}
+          className="field w-auto flex-1"
+        >
+          <option value="">Month</option>
+          {MONTHS.map((m, i) => (
+            <option key={m} value={String(i + 1).padStart(2, "0")}>
+              {m}
+            </option>
+          ))}
+        </select>
+        <input
+          id={id}
+          inputMode="numeric"
+          maxLength={4}
+          placeholder="Year"
+          autoComplete="off"
+          value={year}
+          onChange={(e) => say(e.target.value.replace(/\D/g, ""), month)}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-note` : undefined}
+          className="field w-20"
+        />
+      </div>
+      {error && (
+        <p id={`${id}-note`} className="mt-1 text-sm text-red-pencil">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}

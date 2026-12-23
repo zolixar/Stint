@@ -6,7 +6,7 @@ import { ordinal } from "@/lib/format";
 import { inlineOps, side, wordDiff, type DiffOp } from "@/lib/word-diff";
 
 /*
- * The diff reads like a corrected proof: the master on the left as the reference copy, the
+ * The diff reads like a corrected proof: the full resume on the left as the reference copy, the
  * version on the right, and proofreader's marks between them. Red pencil strikes what was
  * cut, blue pencil marks what was inserted, and the margin says what moved where.
  */
@@ -29,7 +29,7 @@ const FIELD_TITLE: Record<string, string> = {
 
 export function ProofDiff({
   diff,
-  baseLabel = "Master, as it was when this version was made",
+  baseLabel = "Your full resume, as it was then",
   targetLabel = "This version",
 }: {
   diff: ResumeDiff;
@@ -55,7 +55,7 @@ export function ProofDiff({
       </div>
 
       {(changedFields.length > 0 || profileChanges) && (
-        <Group title="Header">
+        <Group title="Top of the page">
           {changedFields.map((f) => (
             <FieldRow key={f.field} field={f} />
           ))}
@@ -140,7 +140,7 @@ function FieldRow({ field }: { field: FieldDiff }) {
   const name = FIELD_TITLE[field.field] ?? field.field;
   if (field.status === "removed") {
     const struck = <Struck>{field.before}</Struck>;
-    return <Row before={struck} after={null} inline={struck} note={`${name} removed`} />;
+    return <Row before={struck} after={null} inline={struck} note={`${name.toLowerCase()} left out`} />;
   }
   const ops = wordDiff(field.before ?? "", field.after ?? "");
   return (
@@ -148,7 +148,7 @@ function FieldRow({ field }: { field: FieldDiff }) {
       before={<Ops ops={side(ops, "before")} />}
       after={<Ops ops={side(ops, "after")} />}
       inline={<Ops ops={inlineOps(ops)} />}
-      note={`${name} edited`}
+      note={`${name.toLowerCase()} edited`}
     />
   );
 }
@@ -190,7 +190,7 @@ function ItemsRow({
     ));
 
   const prefix = label ? <span className="font-sans text-sm text-graphite">{label}: </span> : null;
-  const computedNote = [removed.length ? `cut ${removed.join(", ")}` : "", moved ? "reordered" : ""]
+  const computedNote = [removed.length ? `left out ${removed.join(", ")}` : "", moved ? "reordered" : ""]
     .filter(Boolean)
     .join("; ");
   const note = noteOverride ?? (computedNote || undefined);
@@ -252,8 +252,8 @@ function EntryRows({ entry, base }: { entry: EntryDiff; base: Resume }) {
     const cutList = entry.items.filter((i) => i.status === "removed").map((i) => i.value);
     const reordered = entry.items.some((i) => i.moved);
     const note = removed
-      ? "group dropped"
-      : [moveNote, cutList.length ? `cut ${cutList.join(", ")}` : "", reordered ? "reordered" : ""]
+      ? "left out"
+      : [moveNote, cutList.length ? `left out ${cutList.join(", ")}` : "", reordered ? "reordered" : ""]
           .filter(Boolean)
           .join("; ");
     const displayItems: ItemDiff[] =
@@ -281,7 +281,7 @@ function EntryRows({ entry, base }: { entry: EntryDiff; base: Resume }) {
     </span>
   );
   const note = removed
-    ? "entry dropped"
+    ? "left out"
     : entry.moved && entry.to_index != null
       ? `moved from ${ordinal(entry.from_index + 1)} to ${ordinal(entry.to_index + 1)}`
       : undefined;
@@ -320,7 +320,7 @@ function BulletRow({ bullet: b }: { bullet: BulletDiff }) {
         <Struck>{b.before}</Struck>
       </>
     );
-    return <Row before={struck} after={null} inline={struck} note="cut" />;
+    return <Row before={struck} after={null} inline={struck} note="left out" />;
   }
   if (b.status === "edited") {
     const ops = wordDiff(b.before, b.after ?? "");

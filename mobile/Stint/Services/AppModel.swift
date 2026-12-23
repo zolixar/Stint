@@ -149,7 +149,7 @@ final class AppModel {
             } catch APIError.notPaired {
                 await forget()
                 notice = "This iPhone was removed from Stint on your Mac, so its copies were erased. "
-                    + "To use it again, pair it from the Phone page."
+                    + "To use it again, open Phone in Stint on your Mac and pair it."
                 return
             } catch {
                 failedReason = Self.describe(error)
@@ -260,8 +260,8 @@ final class AppModel {
         if let link = url.flatMap(PairingLink.init) {
             pairingRequest = link
         } else {
-            notice = "That isn't a Stint pairing link. Open the Phone page in Stint on your Mac "
-                + "and scan the code shown there."
+            notice = "That isn't a Stint pairing link. In Stint on your Mac, open Phone, choose Pair an "
+                + "iPhone and use the link from there."
         }
     }
 
@@ -309,7 +309,7 @@ final class AppModel {
         await forget()
         do { try await api?.unpair() } catch .notPaired { return } catch {
             notice = "This iPhone's copies are erased, but \(name) couldn't be reached. "
-                + "Remove this iPhone on the Phone page there too."
+                + "Remove this iPhone there too, under Phone."
         }
     }
 

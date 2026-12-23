@@ -9,6 +9,7 @@ from sqlmodel import Session, SQLModel, col, select
 from app.config import Settings
 from app.db import get_session
 from app.models import MasterResume
+from app.services.tailoring_choice import TailoringChoice
 
 
 def get_app_settings(request: Request) -> Settings:
@@ -22,9 +23,15 @@ def get_transport(request: Request) -> httpx.BaseTransport | None:
     return transport
 
 
+def get_tailoring(request: Request) -> TailoringChoice:
+    choice: TailoringChoice = request.app.state.tailoring
+    return choice
+
+
 SessionDep = Annotated[Session, Depends(get_session)]
 SettingsDep = Annotated[Settings, Depends(get_app_settings)]
 TransportDep = Annotated[httpx.BaseTransport | None, Depends(get_transport)]
+TailoringDep = Annotated[TailoringChoice, Depends(get_tailoring)]
 
 
 def get_or_404[T: SQLModel](session: Session, model: type[T], row_id: int, name: str) -> T:

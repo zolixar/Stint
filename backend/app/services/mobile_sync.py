@@ -11,7 +11,7 @@ from sqlmodel import Session, col, select
 
 from app.models import JobApplication, LibraryFile, ResumeVersion, StatusEvent
 from app.schemas.mobile import MobileApplication, MobileDocument, MobileHistoryItem
-from app.services.compiler import sha256_file
+from app.services.compiler import pdf_name, sha256_file
 
 
 def _size(path: Path) -> int | None:
@@ -29,11 +29,9 @@ def stored_documents(
     found: dict[int, dict[str, MobileDocument]] = defaultdict(dict)
 
     versions = (
-        select(ResumeVersion)
-        .where(
-            col(ResumeVersion.job_application_id).is_not(None),
-            col(ResumeVersion.pdf_sha256).is_not(None),
-        )
+        select(ResumeVersion, JobApplication.company)
+        .join(JobApplication)
+        .where(col(ResumeVersion.pdf_sha256).is_not(None))
         .order_by(col(ResumeVersion.created_at), col(ResumeVersion.id))
     )
     files = (
@@ -45,14 +43,14 @@ def stored_documents(
         versions = versions.where(ResumeVersion.job_application_id == application_id)
         files = files.where(LibraryFile.job_application_id == application_id)
 
-    for v in session.exec(versions).all():
+    for v, company in session.exec(versions).all():
         if v.job_application_id is None or not v.pdf_sha256 or not v.compiled_pdf_path:
             continue
         if (size := _size(Path(v.compiled_pdf_path))) is None:
             continue
         found[v.job_application_id][v.pdf_sha256] = MobileDocument(
             sha256=v.pdf_sha256,
-            name=f"Resume version {v.id}",
+            name=pdf_name(v, company),
             kind="compiled",
             size_bytes=size,
             created_at=v.created_at,

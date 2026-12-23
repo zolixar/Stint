@@ -19,7 +19,7 @@
 #muted[
   Stage: #data.status.
   #if data.applied_at != none [Applied #data.applied_at.]
-  #if data.version_id != none [Resume sent: version #data.version_id#if data.pdf_sha != none [, PDF #data.pdf_sha]. ]
+  #if data.version_id != none [Compared with the resume you made for this job. ]
   Generated #data.generated.
 ]
 
@@ -30,14 +30,14 @@
 #let shown = data.requirements.filter(r => r.coverage == "shown")
 
 #if missing.len() > 0 {
-  section("Gaps: asked for, not on anything you've verified")
+  section("Gaps: asked for, not in your resume")
   [Prepare an honest answer for each: what you'd need to learn, or the nearest thing you have done.]
   list(..missing.map(r => [*#r.keyword*]))
 }
 
 #if cut.len() > 0 {
   section("Real experience you cut from this version")
-  [You can bring these up; they are in your master resume.]
+  [You can bring these up; they are in your full resume.]
   list(..cut.map(r => [*#r.keyword*: #r.evidence.at(0).text]))
 }
 
@@ -53,7 +53,7 @@
 
 #if data.jd != none and data.jd.trim() != "" {
   pagebreak()
-  section("Job description, as archived")
+  section("Job description, as you saved it")
   set text(size: 9.5pt)
   data.jd
 }

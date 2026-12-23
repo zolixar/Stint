@@ -14,7 +14,7 @@ from app.models import ApplicationStatus, StatusSource, utcnow
 
 DEMO_JD = """# Senior Platform Engineer, Payments Ledger
 
-Quayside Payments moves money for 4,000 small businesses. The ledger team owns the services
+Quayside Payments moves money for 4,000 small businesses. The ledger team owns the services \
 that record every movement exactly once.
 
 ## What you'll do
@@ -183,4 +183,45 @@ def demo_history(now: Any) -> list[dict[str, Any]]:
         step("Okapi Systems", ApplicationStatus.REJECTED, 11, manual),
         step("Marlow & Finch", ApplicationStatus.APPLIED, 47, manual),
         step("Marlow & Finch", ApplicationStatus.GHOSTED, 5, manual),
+    ]
+
+
+DEMO_GITHUB = "jrivera--stint-demo"
+
+
+def demo_repos(now: Any) -> list[dict[str, Any]]:
+    """The made-up person's public projects, as GitHub would list them."""
+
+    def repo(name: str, description: str, topics: list[str], days: int, **more: Any) -> Any:
+        return {
+            "name": name,
+            "full_name": f"{DEMO_GITHUB}/{name}",
+            "url": f"https://github.com/{DEMO_GITHUB}/{name}",
+            "description": description,
+            "topics": topics,
+            "pushed_at": (now - timedelta(days=days)).isoformat(),
+            "fork": False,
+            "archived": False,
+            **more,
+        }
+
+    return [
+        repo(
+            "tidepool",
+            "Rate limiter library for asyncio services, backed by Redis.",
+            ["asyncio", "redis", "rate-limiting"],
+            12,
+            language="Python",
+            stars=1100,
+            languages={"Python": 84_000, "Lua": 3_100},
+        ),
+        repo(
+            "quarry",
+            "Command-line tool that diffs two PostgreSQL schemas and writes the migration.",
+            ["postgresql", "migrations"],
+            64,
+            language="Go",
+            stars=212,
+            languages={"Go": 61_000},
+        ),
     ]

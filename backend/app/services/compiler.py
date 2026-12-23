@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 import tempfile
@@ -72,6 +73,12 @@ def compile_resume(
         template=template,
         creation_timestamp=creation_timestamp,
     )
+
+
+def pdf_name(version: ResumeVersion, company: str | None) -> str:
+    """What a recruiter sees, such as ``Jordan-Rivera-Resume-Quayside-Payments.pdf``."""
+    title = f"{version.tailored_json['basics']['name']} Resume {company or ''}"
+    return "-".join(re.findall(r"[^\W_]+", re.sub(r"['’]", "", title)))[:120] + ".pdf"
 
 
 def compile_and_record(version: ResumeVersion, settings: Settings) -> CompileResult:

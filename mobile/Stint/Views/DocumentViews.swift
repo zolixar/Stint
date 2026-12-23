@@ -17,7 +17,7 @@ struct PDFScreen: View {
                     .background(Color.paper)
             }
         }
-        .navigationTitle(document.name)
+        .navigationTitle(document.kind == .compiled ? "Your resume" : document.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ShareLink(

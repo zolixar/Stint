@@ -1,7 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
+
+import { PageHeader } from "@/components/page-header";
 
 export default function ErrorPage({
   error,
@@ -14,8 +16,19 @@ export default function ErrorPage({
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const offline =
-    error.name === "BackendUnreachableError" || /reach the Stint backend/i.test(error.message);
+  const [offline, setOffline] = useState(false);
+
+  // A built app never tells the browser what went wrong on the server, so ask the engine itself.
+  useEffect(() => {
+    let current = true;
+    fetch("/backend/system/health")
+      .then((res) => res.ok)
+      .catch(() => false)
+      .then((up) => current && setOffline(!up));
+    return () => {
+      current = false;
+    };
+  }, [error]);
 
   const tryAgain = () => {
     if (unstable_retry) {
@@ -29,28 +42,24 @@ export default function ErrorPage({
   };
 
   return (
-    <div className="mx-auto max-w-prose">
-      <h1 className="font-serif text-2xl font-semibold">
-        {offline ? "The Stint backend isn't running" : "This page couldn't load"}
-      </h1>
-      <p className="mt-3 text-graphite">
-        {offline ? (
-          <>
-            Start it from the <code className="font-mono text-sm">backend/</code> folder with{" "}
-            <code className="font-mono text-sm">.venv/bin/uvicorn app.main:app --reload --no-access-log</code>, then
-            try again.
-          </>
-        ) : (
-          <>
-            {error.message || "The local backend may be stopped or returned an unexpected error."}{" "}
-            Check that <code className="font-mono text-sm">uvicorn app.main:app --no-access-log</code> is running
-            and try again.
-          </>
-        )}
-      </p>
+    <div className="max-w-prose">
+      <PageHeader title={offline ? "Stint's engine isn't running" : "This page couldn't load"}>
+        {offline
+          ? "Quit Stint and open it again. Everything you saved is still on this Mac."
+          : "Something unexpected happened. Everything you saved is still on this Mac."}
+      </PageHeader>
       <button type="button" onClick={tryAgain} disabled={pending} className="btn mt-6">
-        {pending ? "Retrying…" : "Try again"}
+        {pending ? "Trying…" : "Try again"}
       </button>
+      {offline && (
+        <details className="mt-10 text-sm text-graphite">
+          <summary className="cursor-pointer">Running Stint from a terminal?</summary>
+          <p className="mt-2">
+            In <code className="font-mono">backend/</code>, run{" "}
+            <code className="font-mono">.venv/bin/uvicorn app.main:app --no-access-log</code>
+          </p>
+        </details>
+      )}
     </div>
   );
 }

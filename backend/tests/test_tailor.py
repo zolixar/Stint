@@ -280,9 +280,12 @@ def test_api_status_only_exposes_host_model_and_key_presence(
     settings.openai_api_key = SecretStr("test-secret")
     assert client.get("/api/system/tailoring").json() == {
         "provider": "openai",
-        "model": settings.openai_model,
-        "api_host": "api.test",
-        "api_key_set": True,
+        "chosen": True,
+        "ready": True,
+        "ollama_model": settings.ollama_model,
+        "openai_model": settings.openai_model,
+        "openai_host": "api.test",
+        "openai_key": "settings",
     }
     assert [t["name"] for t in client.get("/api/system/tools").json()] == ["typst", "pdftotext"]
 
@@ -300,12 +303,13 @@ def test_blank_api_key_never_calls_a_model(
     monkeypatch.setattr(
         httpx.Client, "send", lambda *a, **kw: pytest.fail("unexpected network request")
     )
-    assert client.get("/api/system/tailoring").json()["api_key_set"] is False
+    status = client.get("/api/system/tailoring").json()
+    assert (status["ready"], status["openai_key"]) == (False, None)
     mid, aid = _setup(client, seed_json)
     data = {"master_id": mid, "job_application_id": aid}
     res = client.post("/api/resumes/tailor", json={**data, "method": "llm"})
     assert res.status_code == 424
-    assert "STINT_OPENAI_API_KEY" in res.json()["message"]
+    assert "Settings" in res.json()["message"]
     assert client.post("/api/resumes/tailor", json=data).json()["method"] == "keywords"
 
 

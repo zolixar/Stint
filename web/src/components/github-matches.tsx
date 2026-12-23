@@ -19,7 +19,7 @@ export async function GitHubMatches({ applicationId }: { applicationId: number }
   } catch (err) {
     const raw = err instanceof Error ? err.message : "GitHub couldn't be checked.";
     const friendly = raw.includes("No GitHub username")
-      ? "Add a GitHub profile link to your master resume to match your public repositories."
+      ? "Add a link to your GitHub profile to your resume, and Stint finds your public projects that fit."
       : raw;
     return <p className="mt-2 text-sm text-graphite">{friendly}</p>;
   }
@@ -27,7 +27,7 @@ export async function GitHubMatches({ applicationId }: { applicationId: number }
     <>
       {data.matches.length === 0 ? (
         <p className="mt-2 text-sm text-graphite">
-          None of {data.username}&apos;s public repositories touch this job&apos;s keywords.
+          None of {data.username}&apos;s public projects use what this job asks for.
         </p>
       ) : (
         <ol className="mt-3 space-y-4">
@@ -45,12 +45,12 @@ export async function GitHubMatches({ applicationId }: { applicationId: number }
       <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-graphite">
         <span>
           From github.com/{data.username}, checked {formatDate(data.fetched_at)}
-          {data.cached ? " (cached)" : ""}.
+          .
         </span>
         <ActionForm action={refreshGitHubMatches} className="inline-flex items-center gap-2">
           <input type="hidden" name="application_id" value={applicationId} />
-          <SubmitButton quiet pending="Refreshing…">
-            Refresh
+          <SubmitButton quiet pending="Checking…">
+            Check again
           </SubmitButton>
         </ActionForm>
       </div>

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import shutil
 from collections import Counter
 from collections.abc import Sequence
 from datetime import datetime
@@ -12,15 +11,13 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query, Response, status
 from fastapi.responses import PlainTextResponse
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import Session, col, delete, func, select, update
+from sqlmodel import Session, col, func, select
 
 from app.api.deps import SessionDep, SettingsDep, TransportDep, first_master, get_or_404
 from app.models import (
     ApplicationStatus,
-    EmailEvent,
     JobApplication,
     JobSnapshot,
-    LibraryFile,
     MasterResume,
     ResumeVersion,
     StatusEvent,
@@ -32,6 +29,8 @@ from app.schemas.api import (
     ApplicationRead,
     ApplicationUpdate,
     GitHubMatchesRead,
+    ListingRead,
+    ListingRequest,
     RepoMatchRead,
     SnapshotRead,
     SnapshotRequest,
@@ -44,11 +43,12 @@ from app.services.github import (
     github_username_from_profiles,
     match_repos,
 )
-from app.services.pipeline import change_status
+from app.services.pipeline import change_status, erase_application_files, erase_applications
 from app.services.snapshot import (
     SnapshotError,
     assess_ghost,
     find_reposts,
+    read_listing,
     reposts_across_snapshots,
     take_snapshot,
 )
@@ -174,6 +174,12 @@ def create_application(body: ApplicationCreate, session: SessionDep) -> Applicat
     return _read(session, application)
 
 
+@router.post("/read-listing", response_model=ListingRead)
+def read_job_listing(body: ListingRequest, transport: TransportDep) -> ListingRead:
+    """Open a job page to fill in a new application. Nothing is saved."""
+    return read_listing(body.url, transport=transport)
+
+
 @router.get("/{application_id}", response_model=ApplicationRead)
 def get_application(application_id: int, session: SessionDep) -> ApplicationRead:
     return _read(session, _get(session, application_id))
@@ -220,21 +226,11 @@ def delete_application(application_id: int, session: SessionDep, settings: Setti
     if linked:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            f"application {application_id} has {linked} resume version(s) attached; they record "
-            "what was sent, so the application cannot be deleted.",
+            "This application can't be deleted: it's your record of the resume you made for it.",
         )
     peers = find_reposts(application, session.exec(select(JobApplication)).all())
-    for model in (EmailEvent, LibraryFile):
-        session.exec(
-            update(model)
-            .where(col(model.job_application_id) == application_id)
-            .values(job_application_id=None, match_reason=None)
-        )
-    for owned in (StatusEvent, JobSnapshot):
-        session.exec(delete(owned).where(col(owned.job_application_id) == application_id))
-    session.delete(application)
     try:
-        session.flush()
+        erase_applications(session, [application_id])
         remaining = list(session.exec(select(JobApplication)).all())
         for peer in peers:
             if peer.id is not None:
@@ -244,10 +240,9 @@ def delete_application(application_id: int, session: SessionDep, settings: Setti
         session.rollback()
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            f"application {application_id} has linked resume versions and cannot be deleted.",
+            "This application can't be deleted: a version was just made for it.",
         ) from exc
-    shutil.rmtree(settings.snapshot_dir / f"application-{application_id}", ignore_errors=True)
-    (settings.data_dir / "briefs" / f"application-{application_id}.pdf").unlink(missing_ok=True)
+    erase_application_files(settings, [application_id])
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -267,7 +262,7 @@ def snapshot_listing(
     url = body.url or application.job_url
     if not url:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, "Add the listing URL first, then snapshot it."
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Add the link to the listing first."
         )
     try:
         snapshot, extracted = take_snapshot(settings, application, url, transport=transport)
@@ -349,7 +344,7 @@ def github_matches(
     if not application.archived_jd_markdown:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
-            "Save the job description first; repositories are matched against it.",
+            "Save the job description first. Your projects are matched against it.",
         )
     master_row = (
         session.get(MasterResume, master_id)
@@ -357,13 +352,13 @@ def github_matches(
         else first_master(session)
     )
     if master_row is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Add a master resume first.")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Add your resume first.")
     master = ResumeDocument.model_validate(master_row.structured_json)
     username = username or github_username_from_profiles(master.basics.profiles)
     if not username:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
-            "No GitHub username: add a GitHub profile to the master resume or pass ?username=.",
+            "No GitHub username: add a link to your GitHub profile to your resume.",
         )
     try:
         repos, fetched_at, cached = fetch_repos(

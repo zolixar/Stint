@@ -1,10 +1,19 @@
 "use server";
 
-import { refresh } from "next/cache";
+import { refresh, revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 
-import { api, unwrap } from "@/lib/api/client";
-import { STATUS_LABEL, STATUSES, type ApplicationStatus, type Pairing, type Resume } from "@/lib/api/types";
+import { api, getWorkspace, unwrap } from "@/lib/api/client";
+import {
+  STATUS_LABEL,
+  STATUSES,
+  type ApplicationStatus,
+  type ImportedResume,
+  type Listing,
+  type Pairing,
+  type Resume,
+} from "@/lib/api/types";
 import { parsePositiveInt, plural, safeHttpUrl } from "@/lib/format";
 
 /*
@@ -74,12 +83,20 @@ function status(form: FormData): ApplicationStatus | undefined {
   return STATUSES.find((s) => s === text(form, "status"));
 }
 
+/** 9am on this machine, so many days from now. */
+function inDays(days: number): string {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  date.setHours(9, 0, 0, 0);
+  return date.toISOString();
+}
+
 /** `<input type="date">` gives YYYY-MM-DD; store 9am local time on this machine. */
 function dateAt9(value: string | undefined): string | null {
   if (!value) return null;
   const date = new Date(`${value}T09:00:00`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(date.getTime())) {
-    throw new Error("Choose a valid date (YYYY-MM-DD).");
+    throw new Error("Choose a date from the calendar.");
   }
   return date.toISOString();
 }
@@ -88,7 +105,7 @@ function url(form: FormData, key: string): string | null {
   const value = text(form, key);
   if (!value) return null;
   const parsed = safeHttpUrl(value);
-  if (!parsed) throw new Error("Enter a full http:// or https:// URL.");
+  if (!parsed) throw new Error("The link must start with http:// or https://.");
   return parsed.toString();
 }
 
@@ -106,26 +123,64 @@ function resumeJson(form: FormData, complaint: string): Resume {
 
 export async function createApplication(_prev: ActionState, form: FormData): Promise<ActionState> {
   return saveAndOpen(async () => {
-    const complaint = "Company and role are both needed.";
+    const complaint = "Add the company and the role.";
+    const link = url(form, "job_url");
+    const description = text(form, "archived_jd_markdown") ?? null;
     const created = await unwrap(
       api.POST("/api/applications", {
         body: {
           company: required(form, "company", complaint),
           role: required(form, "role", complaint),
           status: status(form) ?? "Saved",
-          job_url: url(form, "job_url"),
-          archived_jd_markdown: text(form, "archived_jd_markdown") ?? null,
+          job_url: link,
+          archived_jd_markdown: description,
         },
       }),
     );
+    if (link) {
+      // Listings get taken down, so keep a copy. A page that can't be read is no failure. It's
+      // usually quick, and only worth a long wait when the description has to come from it.
+      const copy = saveListingCopy(created.id, link).catch(() => undefined);
+      after(copy);
+      await (description ? Promise.race([copy, new Promise((r) => setTimeout(r, 1500))]) : copy);
+    }
     return `/applications/${created.id}`;
   });
+}
+
+/** Read a job page to fill in the form. Nothing is saved. */
+export async function readListing(link: string): Promise<{ listing?: Listing; error?: string }> {
+  try {
+    const parsed = safeHttpUrl(link.trim());
+    if (!parsed) return { error: "Paste a link that starts with https://." };
+    return {
+      listing: await unwrap(
+        api.POST("/api/applications/read-listing", { body: { url: parsed.toString() } }),
+      ),
+    };
+  } catch (err) {
+    return { error: message(err) };
+  }
+}
+
+async function saveListingCopy(applicationId: number, link: string | null): Promise<void> {
+  await unwrap(
+    api.POST("/api/applications/{application_id}/snapshot", {
+      params: { path: { application_id: applicationId } },
+      body: { url: link, use_as_description: null },
+    }),
+  );
+}
+
+export async function markApplied(_prev: ActionState, form: FormData): Promise<ActionState> {
+  form.set("status", "Applied");
+  return setApplicationStatus(form);
 }
 
 export async function setApplicationStatus(form: FormData): Promise<ActionState> {
   return save(async () => {
     const next = status(form);
-    if (!next) throw new Error("Invalid application stage.");
+    if (!next) throw new Error("Choose a stage.");
     await unwrap(
       api.PATCH("/api/applications/{application_id}", {
         params: { path: { application_id: id(form, "application_id") } },
@@ -141,7 +196,9 @@ export async function updateApplication(_prev: ActionState, form: FormData): Pro
     const body: Record<string, string | null> = {};
     if (form.has("company")) body.company = required(form, "company", "Company name can't be empty.");
     if (form.has("role")) body.role = required(form, "role", "Role can't be empty.");
-    if (form.has("next_follow_up_at")) {
+    const days = Number(text(form, "remind_in") ?? NaN);
+    if (Number.isInteger(days)) body.next_follow_up_at = days > 0 ? inDays(days) : null;
+    else if (form.has("next_follow_up_at")) {
       body.next_follow_up_at = dateAt9(text(form, "next_follow_up_at"));
     }
     if (form.has("job_url")) body.job_url = url(form, "job_url");
@@ -171,13 +228,8 @@ export async function deleteApplication(_prev: ActionState, form: FormData): Pro
 
 export async function snapshotListing(_prev: ActionState, form: FormData): Promise<ActionState> {
   return save(async () => {
-    await unwrap(
-      api.POST("/api/applications/{application_id}/snapshot", {
-        params: { path: { application_id: id(form, "application_id") } },
-        body: { url: url(form, "url"), use_as_description: null },
-      }),
-    );
-    return "Snapshot saved.";
+    await saveListingCopy(id(form, "application_id"), url(form, "url"));
+    return "Copy saved.";
   });
 }
 
@@ -191,38 +243,60 @@ export async function refreshGitHubMatches(_prev: ActionState, form: FormData): 
         },
       }),
     );
-    return "Refreshed.";
+    return "Checked.";
   });
 }
 
 // --------------------------------------------------------------------------- resumes
+
+/** Read a resume PDF into a draft to check. Nothing is saved. */
+export async function readResumePdf(form: FormData): Promise<{ draft?: ImportedResume; error?: string }> {
+  try {
+    const file = form.get("file");
+    if (!(file instanceof File) || file.size === 0) return { error: "Choose a PDF first." };
+    return {
+      draft: await unwrap(
+        api.POST("/api/master-resumes/import", {
+          body: file as unknown as string, // the client's types have no word for raw bytes
+          bodySerializer: (body) => body,
+          headers: { "Content-Type": "application/pdf" },
+        }),
+      ),
+    };
+  } catch (err) {
+    return { error: message(err) };
+  }
+}
 
 export async function createMaster(_prev: ActionState, form: FormData): Promise<ActionState> {
   return saveAndOpen(async () => {
     const created = await unwrap(
       api.POST("/api/master-resumes", {
         body: {
-          name: text(form, "name") ?? "Master",
-          structured_json: resumeJson(form, "Paste your resume JSON first."),
+          name: text(form, "name") ?? "My resume",
+          structured_json: resumeJson(form, "Fill in your resume first."),
         },
       }),
     );
-    return `/resumes/${created.id}`;
+    // Someone just starting goes back to the guide on the first page, which has the next step.
+    const { resumes, versions } = await unwrap(getWorkspace());
+    return resumes === 1 && versions === 0 ? "/" : `/resumes/${created.id}`;
   });
 }
 
 export async function updateMaster(_prev: ActionState, form: FormData): Promise<ActionState> {
-  return save(async () => {
+  return saveAndOpen(async () => {
+    const masterId = id(form, "master_id");
     await unwrap(
       api.PUT("/api/master-resumes/{master_id}", {
-        params: { path: { master_id: id(form, "master_id") } },
+        params: { path: { master_id: masterId } },
         body: {
-          name: required(form, "name", "Give the master resume a name."),
-          structured_json: resumeJson(form, "Resume JSON can't be empty."),
+          name: required(form, "name", "Give this resume a name."),
+          structured_json: resumeJson(form, "Fill in your resume first."),
         },
       }),
     );
-    return "Saved.";
+    return `/resumes/${masterId}`;
   });
 }
 
@@ -270,7 +344,7 @@ export async function createVersion(_prev: ActionState, form: FormData): Promise
 export async function compileVersion(_prev: ActionState, form: FormData): Promise<ActionState> {
   return save(async () => {
     await buildPdf(id(form, "version_id"));
-    return "Compiled and tested.";
+    return "PDF ready.";
   });
 }
 
@@ -282,7 +356,45 @@ export async function runAtsTest(_prev: ActionState, form: FormData): Promise<Ac
         body: { jd_text: text(form, "jd_text") ?? null },
       }),
     );
-    return "Tested.";
+    return "Checked.";
+  });
+}
+
+// --------------------------------------------------------------------------- settings
+
+export async function chooseTailoring(_prev: ActionState, form: FormData): Promise<ActionState> {
+  return save(async () => {
+    const provider = text(form, "provider");
+    if (provider !== "ollama" && provider !== "openai" && provider !== "keywords") {
+      throw new Error("Choose how to tailor.");
+    }
+    if (text(form, "forget_key")) {
+      await unwrap(api.DELETE("/api/system/tailoring/key"));
+      return "Key removed.";
+    }
+    const saved = await unwrap(
+      api.PUT("/api/system/tailoring", { body: { provider, api_key: text(form, "api_key") ?? null } }),
+    );
+    if (saved.key_checked === null) return "Saved.";
+    return saved.key_checked
+      ? "Saved. Your key works."
+      : `Saved, but ${saved.openai_host} couldn't confirm your key just now. You'll find out when you ask for suggestions.`;
+  });
+}
+
+export async function loadSample(): Promise<ActionState> {
+  return saveAndOpen(async () => {
+    await unwrap(api.POST("/api/system/sample"));
+    revalidatePath("/", "layout"); // the banner about it is part of every page
+    return "/";
+  });
+}
+
+export async function removeSample(): Promise<ActionState> {
+  return saveAndOpen(async () => {
+    await unwrap(api.DELETE("/api/system/sample"));
+    revalidatePath("/", "layout");
+    return "/";
   });
 }
 

@@ -3,24 +3,40 @@ import SwiftUI
 /// The first screen, until this phone is paired with a Mac.
 struct PairingGuide: View {
     @Environment(AppModel.self) private var model
+    @State private var scans = false
+    /// Kept until the scanner is gone: iOS shows one sheet at a time.
+    @State private var scanned: PairingLink?
+
+    private let canScan = CodeScanner.isSupported
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Every application, in your pocket")
+                    Text("Take your applications with you")
                         .font(.system(.largeTitle, design: .serif, weight: .semibold))
                         .foregroundStyle(.ink)
-                    Text("The exact resume and job description for each company, even with no signal in the lobby.")
+                        .accessibilityAddTraits(.isHeader)
+                    Text("The resume you sent and the job description for every company, even without a connection. They come from Stint on your Mac, so set it up there first.")
                         .foregroundStyle(.graphite)
                 }
                 VStack(alignment: .leading, spacing: 18) {
-                    step(1, "On your Mac, open Stint and go to Phone.")
-                    step(2, "Turn on phone access and choose Pair an iPhone.")
-                    step(3, "Scan the code with the Camera app and tap the Stint link.")
+                    step(1, "On your Mac, open Stint and choose Phone.")
+                    step(2, "Turn on phone access, then choose Pair an iPhone.")
+                    step(3, canScan
+                        ? "Scan the code it shows."
+                        : "Scan the code it shows with the Camera app, then tap the Stint link.")
+                }
+                if canScan {
+                    Button { scans = true } label: {
+                        Label("Scan the code", systemImage: "qrcode.viewfinder")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
                 }
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Can't scan it? Copy the link on your Mac and paste it here.")
+                    Text("Can't scan it? Choose Copy link on your Mac, then paste it here.")
                         .font(.subheadline)
                         .foregroundStyle(.graphite)
                     PasteButton(payloadType: String.self) { strings in
@@ -36,6 +52,12 @@ struct PairingGuide: View {
             .frame(maxWidth: .infinity)
         }
         .background(Color.paper)
+        .sheet(isPresented: $scans) {
+            if let link = scanned { model.pairingRequest = link }
+            scanned = nil
+        } content: {
+            CodeScanner { scanned = $0 }
+        }
     }
 
     private func step(_ number: Int, _ text: String) -> some View {

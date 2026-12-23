@@ -4,6 +4,7 @@ import { Suspense } from "react";
 
 import { removePhone, setPhoneAccess } from "@/app/actions";
 import { ActionForm, SubmitButton } from "@/components/forms";
+import { PageHeader } from "@/components/page-header";
 import { PhonePairing } from "@/components/phone-pairing";
 import { api, unwrap } from "@/lib/api/client";
 import { formatDate, formatTime } from "@/lib/format";
@@ -12,13 +13,11 @@ export const metadata: Metadata = { title: "Phone" };
 
 export default function PhonePage() {
   return (
-    <div className="mx-auto max-w-3xl">
-      <h1 className="font-serif text-3xl font-semibold tracking-tight">Phone</h1>
-      <p className="mt-2 max-w-prose text-graphite">
-        Carry your applications with you: the exact PDF and job description for each company,
-        follow-up reminders, and status updates after an interview. It all works without a
-        connection and catches up when your iPhone is back on the same Wi-Fi as this Mac.
-      </p>
+    <div className="max-w-3xl">
+      <PageHeader title="Phone">
+        Have the PDF you sent and the job description on your iPhone, with follow-up reminders. It all
+        works without a connection and catches up when you&apos;re back on this Mac&apos;s Wi-Fi.
+      </PageHeader>
       <Suspense fallback={<p className="mt-8 text-graphite">Checking phone access…</p>}>
         <PhoneView />
       </Suspense>
@@ -42,17 +41,13 @@ async function PhoneView() {
         </h2>
         {access.running ? (
           <p className="mt-1 max-w-prose text-sm text-graphite">
-            Paired phones can reach this Mac over an encrypted connection at{" "}
-            <span className="font-mono">
-              {access.hosts[0] ?? "this Mac"}:{access.port}
-            </span>{" "}
-            while Stint is running. Nothing goes through the internet.
+            Your phone talks to this Mac directly, over an encrypted connection, while Stint is open.
+            Nothing goes through the internet.
           </p>
         ) : (
           <p className="mt-1 max-w-prose text-sm text-graphite">
-            Turning it on lets phones you pair connect to this Mac over your local network. Phones
-            you haven&apos;t paired can&apos;t read anything. Your master resume and emails are never
-            sent.
+            Turn it on to pair your iPhone over your own Wi-Fi. Phones you haven&apos;t paired can&apos;t
+            read anything, and your full resume and emails never go to the phone.
           </p>
         )}
         {access.error && (
@@ -65,7 +60,7 @@ async function PhoneView() {
             <ActionForm action={setPhoneAccess} aria-label="Turn on phone access">
               <input type="hidden" name="enabled" value="true" />
               <SubmitButton pending="Turning on…">
-                {access.enabled ? "Retry starting phone access" : "Turn on phone access"}
+                {access.enabled ? "Try again" : "Turn on phone access"}
               </SubmitButton>
             </ActionForm>
           )}

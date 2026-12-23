@@ -95,7 +95,7 @@ def check_edit(
             Violation(
                 code="too_long",
                 path=path,
-                message=f"exceeds maximum length of {MAX_EDIT_LENGTH} characters",
+                message=f"Longer than {MAX_EDIT_LENGTH} characters.",
             )
         )
     if new_q := sorted((_quantities(after) - _quantities(before)).keys()):
@@ -103,8 +103,7 @@ def check_edit(
             Violation(
                 code="new_number",
                 path=path,
-                message=f"introduces number(s) {', '.join(new_q)} that the master sentence "
-                "does not contain",
+                message=f"Adds a number your sentence doesn't have: {', '.join(new_q)}.",
             )
         )
     tech_vocab = TECH_TERMS | extra_terms if extra_terms else TECH_TERMS
@@ -113,19 +112,19 @@ def check_edit(
             Violation(
                 code="new_term",
                 path=path,
-                message=f"claims {', '.join(new)}, which the master sentence does not mention",
+                message=f"Claims something your sentence doesn't mention: {', '.join(new)}.",
             )
         )
     if new := sorted(_phrases_in(after, BUZZWORDS) - _phrases_in(before, BUZZWORDS)):
-        out.append(Violation(code="buzzword", path=path, message=f"adds filler: {', '.join(new)}"))
+        out.append(Violation(code="buzzword", path=path, message=f"Adds filler: {', '.join(new)}."))
     similarity = word_similarity(before, after)
     if similarity < MIN_SIMILARITY:
         out.append(
             Violation(
                 code="rewrite_too_large",
                 path=path,
-                message=f"only {similarity:.0%} of the wording survives; edits must stay minimal "
-                f"(at least {MIN_SIMILARITY:.0%})",
+                message=f"Rewrites too much: only {similarity:.0%} of your wording is left, and at "
+                f"least {MIN_SIMILARITY:.0%} must stay.",
             )
         )
     return out
@@ -150,7 +149,8 @@ def _subset(
     out: list[Violation] = []
     extra = [v for v in tailored if v not in master]
     if extra:
-        out.append(Violation(code="new_item", path=path, message=f"adds {what} {', '.join(extra)}"))
+        message = f"Adds {what} {', '.join(extra)}."
+        out.append(Violation(code="new_item", path=path, message=message))
     counts = Counter(master)
     dupes: list[str] = []
     seen_counts: Counter[str] = Counter()
@@ -165,7 +165,7 @@ def _subset(
             Violation(
                 code="duplicate_item",
                 path=path,
-                message=f"duplicates {what} {', '.join(dupes)}",
+                message=f"Lists {what} {', '.join(dupes)} twice.",
             )
         )
     return out
@@ -179,7 +179,7 @@ def check_tailoring(master: ResumeDocument, tailored: ResumeDocument) -> list[Vi
     for key in _LOCKED_BASICS:
         if getattr(tb, key) != getattr(mb, key):
             out.append(
-                Violation(code="fact_changed", path=f"basics.{key}", message="cannot change")
+                Violation(code="fact_changed", path=f"basics.{key}", message="Can't change.")
             )
     for key in _REMOVABLE_BASICS:
         value = getattr(tb, key)
@@ -188,12 +188,12 @@ def check_tailoring(master: ResumeDocument, tailored: ResumeDocument) -> list[Vi
                 Violation(
                     code="fact_changed",
                     path=f"basics.{key}",
-                    message="can be kept or removed, not rewritten",
+                    message="Can be kept or removed, not rewritten.",
                 )
             )
     if tb.summary is not None:
         if mb.summary is None:
-            out.append(Violation(code="new_item", path="basics.summary", message="adds a summary"))
+            out.append(Violation(code="new_item", path="basics.summary", message="Adds a summary."))
         else:
             out.extend(
                 check_edit(mb.summary, tb.summary, "basics.summary", extra_terms=extra_terms)
@@ -217,7 +217,7 @@ def check_tailoring(master: ResumeDocument, tailored: ResumeDocument) -> list[Vi
                 Violation(
                     code="fact_changed",
                     path=f"basics.profiles[{idx}]",
-                    message="profile network and username cannot change",
+                    message="A link's site and username can't change.",
                 )
             )
 
@@ -235,7 +235,7 @@ def check_tailoring(master: ResumeDocument, tailored: ResumeDocument) -> list[Vi
                     Violation(
                         code="wrong_section" if home else "unknown_id",
                         path=path,
-                        message=f"belongs in {home}" if home else "not in the master resume",
+                        message=f"Belongs in {home}." if home else "Isn't in your resume.",
                     )
                 )
                 continue
@@ -245,8 +245,8 @@ def check_tailoring(master: ResumeDocument, tailored: ResumeDocument) -> list[Vi
                     Violation(
                         code="fact_changed",
                         path=path,
-                        message=f"changes {', '.join(changed)}; dates, titles and names come "
-                        "from the master",
+                        message=f"Changes {', '.join(changed)}. Dates, titles and names always "
+                        "come from your resume.",
                     )
                 )
             for list_field in ("keywords", "courses"):
@@ -264,14 +264,14 @@ def check_tailoring(master: ResumeDocument, tailored: ResumeDocument) -> list[Vi
                 found = master_bullets.get(bullet.id)
                 if found is None:
                     out.append(
-                        Violation(code="unknown_id", path=bpath, message="not in the master resume")
+                        Violation(code="unknown_id", path=bpath, message="Isn't in your resume.")
                     )
                 elif found[0] != entry.id:
                     out.append(
                         Violation(
                             code="parent_changed",
                             path=bpath,
-                            message=f"belongs under {found[0]}, not {entry.id}",
+                            message=f"Belongs under {found[0]}, not {entry.id}.",
                         )
                     )
                 else:
@@ -411,6 +411,7 @@ def diff_resumes(master: ResumeDocument, tailored: ResumeDocument) -> ResumeDiff
         entries.extend(merge_removed(kept, removed, lambda d: d.from_index))
 
     kept_bullets = [b for e in entries if e.status == "kept" for b in e.bullets]
+    kept_items = [i for e in entries if e.status == "kept" for i in e.items]
     stats = DiffStats(
         bullets_unchanged=sum(b.status == "unchanged" for b in kept_bullets),
         bullets_edited=sum(b.status == "edited" for b in kept_bullets),
@@ -418,5 +419,9 @@ def diff_resumes(master: ResumeDocument, tailored: ResumeDocument) -> ResumeDiff
         bullets_removed=sum(b.status == "removed" for e in entries for b in e.bullets),
         entries_moved=sum(e.moved for e in entries),
         entries_removed=sum(e.status == "removed" for e in entries),
+        header_changed=any(f.status != "unchanged" for f in basics)
+        or any(p.status == "removed" or p.moved for p in profiles),
+        skills_moved=any(i.moved for i in kept_items),
+        skills_removed=any(i.status == "removed" for i in kept_items),
     )
     return ResumeDiff(base=master, basics=basics, profiles=profiles, entries=entries, stats=stats)

@@ -9,11 +9,17 @@ The main API listens on `http://127.0.0.1:8000` in the documented setup. It has 
 | Method | Path | What it does |
 |---|---|---|
 | `GET` | `/api/system/health` | Liveness check |
-| `GET` | `/api/system/tailoring` | Active provider, model, API host and whether a key is set. No model request. |
+| `GET` | `/api/system/workspace` | How many resumes, applications, and versions there are, and whether the sample data is loaded |
+| `POST/DELETE` | `/api/system/sample` | Load the sample data into an empty Stint (`409` otherwise) / remove it without touching anything you added |
+| `GET` | `/api/system/tailoring` | How bullets get tailored, whether that works right now, and where the API key comes from. Never the key itself |
+| `PUT` | `/api/system/tailoring` | Choose `keywords`, `openai`, or `ollama`. A new `api_key` is checked, then saved in the system keychain |
+| `DELETE` | `/api/system/tailoring/key` | Forget the API key saved in the app |
 | `GET` | `/api/system/tools` | Local binaries for the selected configuration with install hints |
 | `GET/POST` | `/api/master-resumes` | List / create (validated against resume schema) |
+| `POST` | `/api/master-resumes/import` | Read a resume PDF (raw `application/pdf` body) into a draft to check. Saves nothing |
 | `GET/PUT/DELETE` | `/api/master-resumes/{id}` | Read / edit / delete (`409` if versions exist) |
 | `GET/POST` | `/api/applications` | List by status (`?status=`) or create |
+| `POST` | `/api/applications/read-listing` | Read company, role, and description from a job page. Saves nothing |
 | `GET/PATCH/DELETE` | `/api/applications/{id}` | Read / update (moving past Saved stamps `applied_at`) / delete (`409` if a version is linked) |
 | `POST` | `/api/resumes/versions` | Snapshot a master, optionally with tailored content (checked by guardrails) |
 | `POST` | `/api/resumes/preview-tailoring` | Preview guardrail violations and the diff without saving |
@@ -21,7 +27,7 @@ The main API listens on `http://127.0.0.1:8000` in the documented setup. It has 
 | `GET` | `/api/resumes/versions/{id}` | Read a saved version |
 | `GET` | `/api/resumes/versions/{id}/diff` | Structured diff against the master snapshot |
 | `POST` | `/api/resumes/{id}/compile` | Compile a PDF with Typst and return the SHA-256 hash and page count |
-| `GET` | `/api/resumes/{id}/pdf` | Compiled PDF |
+| `GET` | `/api/resumes/{id}/pdf` | Compiled PDF, named after you and the company |
 | `POST` | `/api/resumes/{id}/ats-test` | Run all extractors, store and return report |
 | `GET` | `/api/resumes/{id}/ats-report` | Last stored ATS report |
 | `POST` | `/api/resumes/tailor` | Propose a tailored version (LLM or keyword ranking) without saving |

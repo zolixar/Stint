@@ -6,7 +6,7 @@ import { useEffect, useState, useTransition } from "react";
 import { connectEmail, scanLibrary, syncEmail } from "@/app/actions";
 import { ActionForm, SubmitButton } from "@/components/forms";
 
-/** Opens the provider's sign-in page in a new tab and refreshes Inbox when you return. */
+/** Opens the provider's sign-in page in a new tab and refreshes this one when you return. */
 export function ConnectButton({ provider, label }: { provider: "gmail" | "outlook"; label: string }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
@@ -59,7 +59,7 @@ export function ConnectButton({ provider, label }: { provider: "gmail" | "outloo
 
 export function SyncForm() {
   return (
-    <ActionForm action={syncEmail} aria-label="Sync mail">
+    <ActionForm action={syncEmail} aria-label="Check mail">
       <div className="flex flex-wrap items-end gap-3">
         <div>
           <label className="label" htmlFor="days">
@@ -71,7 +71,7 @@ export function SyncForm() {
             <option value="90">90 days</option>
           </select>
         </div>
-        <SubmitButton pending="Reading mail…">Sync now</SubmitButton>
+        <SubmitButton pending="Reading mail…">Check now</SubmitButton>
       </div>
     </ActionForm>
   );
@@ -79,9 +79,9 @@ export function SyncForm() {
 
 export function ScanForm() {
   return (
-    <ActionForm action={() => scanLibrary()} aria-label="Scan folders">
-      <SubmitButton quiet pending="Scanning…">
-        Scan folders now
+    <ActionForm action={() => scanLibrary()} aria-label="Look for new PDFs">
+      <SubmitButton quiet pending="Looking…">
+        Look for new PDFs
       </SubmitButton>
     </ActionForm>
   );

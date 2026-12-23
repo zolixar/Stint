@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { TailorProposal } from "@/lib/api/types";
 
-import { applyAccepted } from "./tailoring";
+import { applyAccepted, suggester } from "./tailoring";
 
 const edit = (path: string, bullet_id: string | null, before: string, after: string) => ({
   path,
@@ -67,19 +67,31 @@ describe("applyAccepted", () => {
       ["unchanged", "Old one"],
       ["edited", "New two"],
     ]);
-    expect(diff.stats).toMatchObject({ bullets_unchanged: 1, bullets_edited: 1 });
+    expect(diff.stats).toMatchObject({ bullets_unchanged: 1, bullets_edited: 1, header_changed: true });
   });
 
   it("puts a refused summary back", () => {
     const { resume, diff } = applyAccepted(proposal, new Set(all.slice(1)));
     expect(resume.basics.summary).toBe("Old summary");
     expect(diff.basics[0]).toMatchObject({ status: "unchanged", after: "Old summary" });
-    expect(diff.stats.bullets_edited).toBe(2);
+    expect(diff.stats).toMatchObject({ bullets_edited: 2, header_changed: false });
   });
 
   it("never changes the proposal itself, so an edit can be accepted again", () => {
     const before = JSON.stringify(proposal);
     applyAccepted(proposal, new Set());
     expect(JSON.stringify(proposal)).toBe(before);
+  });
+});
+
+describe("suggester", () => {
+  const status = { ollama_model: "m", openai_model: "g", openai_host: "api.test", openai_key: null };
+
+  it("is off until a model on this Mac runs or someone chooses one", () => {
+    const untouched = { ...status, provider: "ollama" as const, chosen: false };
+    expect(suggester({ ...untouched, ready: false })).toBe("keywords");
+    expect(suggester({ ...untouched, ready: true })).toBe("ollama");
+    expect(suggester({ ...untouched, chosen: true, ready: false })).toBe("ollama");
+    expect(suggester({ ...status, provider: "openai", chosen: true, ready: false })).toBe("openai");
   });
 });

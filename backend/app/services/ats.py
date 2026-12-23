@@ -372,6 +372,12 @@ def _names(items: Iterable[object]) -> str:
     return ", ".join(str(i) for i in items)
 
 
+def _start(text: str) -> str:
+    """Enough of a bullet to recognize it by."""
+    words = text.split()
+    return f"“{' '.join(words[:6])}{'…' if len(words) > 6 else ''}”"
+
+
 def _flags(engines: Iterable[EngineResult], fonts: list[FontInfo], pages: int) -> list[Flag]:
     flags: list[Flag] = []
 
@@ -390,7 +396,7 @@ def _flags(engines: Iterable[EngineResult], fonts: list[FontInfo], pages: int) -
         add(
             "error",
             "no_extractors_succeeded",
-            "No PDF extractor could read this file; ATS safety cannot be verified.",
+            "No program could read this PDF, so there is nothing to check.",
         )
 
     for e in ok:
@@ -399,58 +405,59 @@ def _flags(engines: Iterable[EngineResult], fonts: list[FontInfo], pages: int) -
             add(
                 "error",
                 "no_text_layer",
-                "Almost no text extracted: the PDF may be an image or use unmapped glyphs.",
+                "Almost no text can be read from this PDF. It may be a picture of text.",
                 name,
             )
         for fc in e.contact:
-            label = f"{fc.field} ({fc.expected!r})"
+            label = f"Your {fc.field.replace(':', ' ')} ({fc.expected})"
             if fc.level == "missing":
                 add(
                     "error",
                     "contact_unreadable",
-                    f"{label} is not recoverable from the extracted text.",
+                    f"{label} can't be read back from the PDF.",
                     name,
                 )
             elif fc.level == "spacing_only":
                 add(
                     "warning",
                     "contact_spacing",
-                    f"{label} is only found with whitespace ignored.",
+                    f"{label} is readable only if spaces are ignored.",
                     name,
                 )
         if e.bullets is None or e.reading_order is None:
             continue
         b = e.bullets
         if b.missing:
-            ids = [c.id for c in b.checks if c.level == "missing"]
+            lost = [_start(c.text) for c in b.checks if c.level == "missing"]
             add(
                 "error",
                 "bullets_missing",
-                f"{b.missing}/{b.total} bullets not recovered intact: {_names(ids)}",
+                f"{b.missing} of {b.total} bullets can't be read back whole: {_names(lost)}",
                 name,
             )
         if b.spacing_only:
             add(
                 "warning",
                 "spacing_mangled",
-                f"{b.spacing_only} bullets only match with whitespace ignored "
-                "(words run together or split).",
+                f"{b.spacing_only} bullets are readable only if spaces are ignored: words run "
+                "together or are split.",
                 name,
             )
         if not e.reading_order.in_order:
-            moved = e.reading_order.out_of_order_ids
+            texts = {c.id: c.text for c in b.checks}
+            moved = [_start(texts.get(i, i)) for i in e.reading_order.out_of_order_ids]
             add(
                 "error",
                 "reading_order",
-                f"{len(moved)} bullets come out of source order (typical of multi-column "
-                f"layouts, tables or text boxes): {_names(moved)}",
+                f"{len(moved)} bullets are read in the wrong order, as happens with columns, "
+                f"tables and text boxes: {_names(moved)}",
                 name,
             )
         for gi in e.glyph_issues:
             add(
                 "warning" if gi.kind == "ligature" else "error",
                 f"glyph_{gi.kind}",
-                f"{gi.count} {gi.kind} glyph(s) in extracted text, e.g. {gi.sample}",
+                f"{gi.count} broken characters in the text, such as {gi.sample}",
                 name,
             )
         kc = e.keyword_coverage
@@ -458,7 +465,8 @@ def _flags(engines: Iterable[EngineResult], fonts: list[FontInfo], pages: int) -
             add(
                 "info",
                 "keywords_missing",
-                f"{len(kc.missing)}/{len(kc.jd_keywords)} JD keywords absent: {_names(kc.missing)}",
+                f"{len(kc.missing)} of the job's {len(kc.jd_keywords)} keywords aren't in this "
+                f"resume: {_names(kc.missing)}",
                 name,
             )
 
@@ -467,7 +475,7 @@ def _flags(engines: Iterable[EngineResult], fonts: list[FontInfo], pages: int) -
         add(
             "warning",
             "engine_disagreement",
-            "Engines disagree on bullet recovery: "
+            "The programs disagree on how many bullets are whole: "
             + _names(f"{name} {ratio:.0%}" for name, ratio in ratios.items()),
             *ratios,
         )
@@ -477,10 +485,11 @@ def _flags(engines: Iterable[EngineResult], fonts: list[FontInfo], pages: int) -
             add(
                 "error",
                 "font_no_tounicode",
-                f"Font {f.name} ({f.subtype}) has no ToUnicode map; text may extract as garbage.",
+                f"The font {f.name} doesn't say which letters it draws, so its text may come out "
+                "garbled.",
             )
     if pages > 2:
-        add("warning", "long_resume", f"{pages} pages; most screens expect 1-2.")
+        add("warning", "long_resume", f"{pages} pages long. One or two is usual.")
     return flags
 
 

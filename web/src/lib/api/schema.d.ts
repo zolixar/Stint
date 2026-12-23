@@ -21,26 +21,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/system/tailoring": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Tailoring
-         * @description Report the configured provider without starting a model or contacting the API.
-         */
-        get: operations["tailoring_api_system_tailoring_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/system/tools": {
         parameters: {
             query?: never;
@@ -61,6 +41,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/system/tailoring": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tailoring
+         * @description How bullets get tailored, without starting a model or contacting the API.
+         */
+        get: operations["tailoring_api_system_tailoring_get"];
+        /**
+         * Choose Tailoring
+         * @description Choose how bullets get tailored. It takes effect at once and lasts across restarts.
+         */
+        put: operations["choose_tailoring_api_system_tailoring_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/system/tailoring/key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Forget Key
+         * @description Remove the API key saved in the app. One set in ``.env`` is used again.
+         */
+        delete: operations["forget_key_api_system_tailoring_key_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/system/workspace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Workspace
+         * @description How much there is so far, so the app can show a new user where to start.
+         */
+        get: operations["workspace_api_system_workspace_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/system/sample": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Sample
+         * @description Fill an empty Stint with a made-up person's resume and applications to look around in.
+         */
+        post: operations["add_sample_api_system_sample_post"];
+        /**
+         * Delete Sample
+         * @description Remove the sample data. Anything you added yourself stays.
+         */
+        delete: operations["delete_sample_api_system_sample_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/master-resumes": {
         parameters: {
             query?: never;
@@ -73,6 +141,26 @@ export interface paths {
         put?: never;
         /** Create Master Resume */
         post: operations["create_master_resume_api_master_resumes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/master-resumes/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Resume
+         * @description Read a resume PDF into a draft to check and complete. Nothing is saved.
+         */
+        post: operations["import_resume_api_master_resumes_import_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -266,6 +354,26 @@ export interface paths {
         put?: never;
         /** Create Application */
         post: operations["create_application_api_applications_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/applications/read-listing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read Job Listing
+         * @description Open a job page to fill in a new application. Nothing is saved.
+         */
+        post: operations["read_job_listing_api_applications_read_listing_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1073,6 +1181,21 @@ export interface components {
             entries_moved: number;
             /** Entries Removed */
             entries_removed: number;
+            /**
+             * Header Changed
+             * @default false
+             */
+            header_changed: boolean;
+            /**
+             * Skills Moved
+             * @default false
+             */
+            skills_moved: boolean;
+            /**
+             * Skills Removed
+             * @default false
+             */
+            skills_removed: boolean;
         };
         /** Education */
         Education: {
@@ -1322,6 +1445,23 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** ImportedResume */
+        ImportedResume: {
+            /**
+             * Resume
+             * @description Shaped like a resume document but not checked yet: required fields the PDF doesn't show are empty.
+             */
+            resume: {
+                [key: string]: unknown;
+            };
+            /**
+             * Unplaced
+             * @description Lines that didn't fit any section
+             */
+            unplaced: string[];
+            /** Pages */
+            pages: number;
+        };
         /**
          * ItemDiff
          * @description A keyword, course or profile: these can only be kept, dropped or reordered.
@@ -1392,6 +1532,23 @@ export interface components {
         LinkRequest: {
             /** Job Application Id */
             job_application_id: number | null;
+        };
+        /**
+         * ListingRead
+         * @description A job page, read to fill in a new application. Whatever it doesn't say is null.
+         */
+        ListingRead: {
+            /** Company */
+            company: string | null;
+            /** Role */
+            role: string | null;
+            /** Description */
+            description: string | null;
+        };
+        /** ListingRequest */
+        ListingRequest: {
+            /** Url */
+            url: string;
         };
         /** MasterResumeCreate */
         MasterResumeCreate: {
@@ -1793,6 +1950,40 @@ export interface components {
             master_id: number;
             tailored_json: components["schemas"]["ResumeDocument"];
         };
+        /** TailoringSaved */
+        TailoringSaved: {
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "ollama" | "openai" | "keywords";
+            /**
+             * Chosen
+             * @description False while nobody has picked one and it is the default
+             */
+            chosen: boolean;
+            /**
+             * Ready
+             * @description Whether that method can be used right now
+             */
+            ready: boolean;
+            /** Ollama Model */
+            ollama_model: string;
+            /** Openai Model */
+            openai_model: string;
+            /** Openai Host */
+            openai_host: string | null;
+            /**
+             * Openai Key
+             * @description Where the API key comes from. The key itself is never returned.
+             */
+            openai_key: ("app" | "settings") | null;
+            /**
+             * Key Checked
+             * @description True when the API accepted the new key, false when it couldn't be asked, null when no key was sent
+             */
+            key_checked: boolean | null;
+        };
         /** TailoringStatus */
         TailoringStatus: {
             /**
@@ -1800,12 +1991,40 @@ export interface components {
              * @enum {string}
              */
             provider: "ollama" | "openai" | "keywords";
-            /** Model */
-            model: string | null;
-            /** Api Host */
-            api_host: string | null;
-            /** Api Key Set */
-            api_key_set: boolean;
+            /**
+             * Chosen
+             * @description False while nobody has picked one and it is the default
+             */
+            chosen: boolean;
+            /**
+             * Ready
+             * @description Whether that method can be used right now
+             */
+            ready: boolean;
+            /** Ollama Model */
+            ollama_model: string;
+            /** Openai Model */
+            openai_model: string;
+            /** Openai Host */
+            openai_host: string | null;
+            /**
+             * Openai Key
+             * @description Where the API key comes from. The key itself is never returned.
+             */
+            openai_key: ("app" | "settings") | null;
+        };
+        /** TailoringUpdate */
+        TailoringUpdate: {
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "ollama" | "openai" | "keywords";
+            /**
+             * Api Key
+             * @description Saved in the system keychain. Only used with ``openai``.
+             */
+            api_key?: string | null;
         };
         /** TimelineRead */
         TimelineRead: {
@@ -1926,6 +2145,28 @@ export interface components {
             /** Replied */
             replied: number;
         };
+        /**
+         * WorkspaceRead
+         * @description What there is so far, so the app can show a new user where to start.
+         */
+        WorkspaceRead: {
+            /** Resumes */
+            resumes: number;
+            /** Applications */
+            applications: number;
+            /** Versions */
+            versions: number;
+            /**
+             * Sample
+             * @description Whether the sample data is loaded
+             */
+            sample: boolean;
+            /**
+             * Data Dir
+             * @description The folder everything is kept in
+             */
+            data_dir: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -1957,6 +2198,26 @@ export interface operations {
             };
         };
     };
+    tools_api_system_tools_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolStatusRead"][];
+                };
+            };
+        };
+    };
     tailoring_api_system_tailoring_get: {
         parameters: {
             query?: never;
@@ -1977,7 +2238,58 @@ export interface operations {
             };
         };
     };
-    tools_api_system_tools_get: {
+    choose_tailoring_api_system_tailoring_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TailoringUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TailoringSaved"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    forget_key_api_system_tailoring_key_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    workspace_api_system_workspace_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -1992,7 +2304,47 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ToolStatusRead"][];
+                    "application/json": components["schemas"]["WorkspaceRead"];
+                };
+            };
+        };
+    };
+    add_sample_api_system_sample_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceRead"];
+                };
+            };
+        };
+    };
+    delete_sample_api_system_sample_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceRead"];
                 };
             };
         };
@@ -2037,6 +2389,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MasterResumeRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_resume_api_master_resumes_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/pdf": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportedResume"];
                 };
             };
             /** @description Validation Error */
@@ -2482,6 +2867,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApplicationRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_job_listing_api_applications_read_listing_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ListingRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListingRead"];
                 };
             };
             /** @description Validation Error */

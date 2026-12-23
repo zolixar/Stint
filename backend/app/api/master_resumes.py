@@ -1,20 +1,26 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Response, status
+from typing import Annotated
+
+from fastapi import APIRouter, Body, HTTPException, Response, status
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, func, select
 
 from app.api.deps import SessionDep, get_or_404
 from app.models import MasterResume, ResumeVersion, utcnow
 from app.schemas.api import (
+    ImportedResume,
     MasterResumeCreate,
     MasterResumeRead,
     MasterResumeSummary,
     MasterResumeUpdate,
 )
 from app.schemas.resume import ResumeDocument
+from app.services.resume_import import ResumeImportError, read_resume_pdf
 
 router = APIRouter(prefix="/api/master-resumes", tags=["master-resumes"])
+
+MAX_IMPORT_BYTES = 10_000_000
 
 
 def _get(session: Session, master_id: int) -> MasterResume:
@@ -44,6 +50,14 @@ def create_master_resume(body: MasterResumeCreate, session: SessionDep) -> Maste
     session.commit()
     session.refresh(master)
     return master
+
+
+@router.post("/import", response_model=ImportedResume)
+def import_resume(pdf: Annotated[bytes, Body(media_type="application/pdf")]) -> ImportedResume:
+    """Read a resume PDF into a draft to check and complete. Nothing is saved."""
+    if len(pdf) > MAX_IMPORT_BYTES:
+        raise ResumeImportError("This PDF is larger than 10 MB. Export a smaller copy.")
+    return read_resume_pdf(pdf)
 
 
 @router.get("/{master_id}", response_model=MasterResumeRead)
@@ -77,8 +91,7 @@ def delete_master_resume(master_id: int, session: SessionDep) -> Response:
     if versions:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            f"master resume {master_id} has {versions} version(s); they are the record of what "
-            "was sent and are kept, so the master cannot be deleted.",
+            "This resume can't be deleted: versions made from it are your record of what you sent.",
         )
     session.delete(master)
     try:
@@ -87,6 +100,6 @@ def delete_master_resume(master_id: int, session: SessionDep) -> Response:
         session.rollback()
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            f"master resume {master_id} has linked versions and cannot be deleted.",
+            "This resume can't be deleted: a version was just made from it.",
         ) from exc
     return Response(status_code=status.HTTP_204_NO_CONTENT)

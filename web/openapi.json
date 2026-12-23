@@ -31,28 +31,6 @@
         }
       }
     },
-    "/api/system/tailoring": {
-      "get": {
-        "tags": [
-          "system"
-        ],
-        "summary": "Tailoring",
-        "description": "Report the configured provider without starting a model or contacting the API.",
-        "operationId": "tailoring_api_system_tailoring_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TailoringStatus"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/system/tools": {
       "get": {
         "tags": [
@@ -72,6 +50,147 @@
                   },
                   "type": "array",
                   "title": "Response Tools Api System Tools Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/tailoring": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Tailoring",
+        "description": "How bullets get tailored, without starting a model or contacting the API.",
+        "operationId": "tailoring_api_system_tailoring_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TailoringStatus"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Choose Tailoring",
+        "description": "Choose how bullets get tailored. It takes effect at once and lasts across restarts.",
+        "operationId": "choose_tailoring_api_system_tailoring_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TailoringUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TailoringSaved"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/tailoring/key": {
+      "delete": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Forget Key",
+        "description": "Remove the API key saved in the app. One set in ``.env`` is used again.",
+        "operationId": "forget_key_api_system_tailoring_key_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        }
+      }
+    },
+    "/api/system/workspace": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Workspace",
+        "description": "How much there is so far, so the app can show a new user where to start.",
+        "operationId": "workspace_api_system_workspace_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceRead"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/sample": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Add Sample",
+        "description": "Fill an empty Stint with a made-up person's resume and applications to look around in.",
+        "operationId": "add_sample_api_system_sample_post",
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceRead"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Delete Sample",
+        "description": "Remove the sample data. Anything you added yourself stays.",
+        "operationId": "delete_sample_api_system_sample_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceRead"
                 }
               }
             }
@@ -126,6 +245,50 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MasterResumeRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/master-resumes/import": {
+      "post": {
+        "tags": [
+          "master-resumes"
+        ],
+        "summary": "Import Resume",
+        "description": "Read a resume PDF into a draft to check and complete. Nothing is saved.",
+        "operationId": "import_resume_api_master_resumes_import_post",
+        "requestBody": {
+          "content": {
+            "application/pdf": {
+              "schema": {
+                "type": "string",
+                "contentMediaType": "application/octet-stream",
+                "title": "Pdf"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportedResume"
                 }
               }
             }
@@ -760,6 +923,48 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApplicationRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/applications/read-listing": {
+      "post": {
+        "tags": [
+          "applications"
+        ],
+        "summary": "Read Job Listing",
+        "description": "Open a job page to fill in a new application. Nothing is saved.",
+        "operationId": "read_job_listing_api_applications_read_listing_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingRead"
                 }
               }
             }
@@ -2589,7 +2794,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 500,
+                "maxLength": 1000,
                 "minLength": 1
               },
               {
@@ -3041,6 +3246,21 @@
           "entries_removed": {
             "type": "integer",
             "title": "Entries Removed"
+          },
+          "header_changed": {
+            "type": "boolean",
+            "title": "Header Changed",
+            "default": false
+          },
+          "skills_moved": {
+            "type": "boolean",
+            "title": "Skills Moved",
+            "default": false
+          },
+          "skills_removed": {
+            "type": "boolean",
+            "title": "Skills Removed",
+            "default": false
           }
         },
         "type": "object",
@@ -3050,7 +3270,10 @@
           "bullets_moved",
           "bullets_removed",
           "entries_moved",
-          "entries_removed"
+          "entries_removed",
+          "header_changed",
+          "skills_moved",
+          "skills_removed"
         ],
         "title": "DiffStats"
       },
@@ -3828,6 +4051,35 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "ImportedResume": {
+        "properties": {
+          "resume": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Resume",
+            "description": "Shaped like a resume document but not checked yet: required fields the PDF doesn't show are empty."
+          },
+          "unplaced": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unplaced",
+            "description": "Lines that didn't fit any section"
+          },
+          "pages": {
+            "type": "integer",
+            "title": "Pages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "resume",
+          "unplaced",
+          "pages"
+        ],
+        "title": "ImportedResume"
+      },
       "ItemDiff": {
         "properties": {
           "value": {
@@ -4041,6 +4293,66 @@
           "job_application_id"
         ],
         "title": "LinkRequest"
+      },
+      "ListingRead": {
+        "properties": {
+          "company": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          }
+        },
+        "type": "object",
+        "required": [
+          "company",
+          "role",
+          "description"
+        ],
+        "title": "ListingRead",
+        "description": "A job page, read to fill in a new application. Whatever it doesn't say is null."
+      },
+      "ListingRequest": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 2000,
+            "pattern": "^(?i:https?)://\\S+$",
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "title": "ListingRequest"
       },
       "MasterResumeCreate": {
         "properties": {
@@ -5257,6 +5569,88 @@
         ],
         "title": "TailoringPreviewRequest"
       },
+      "TailoringSaved": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "ollama",
+              "openai",
+              "keywords"
+            ],
+            "title": "Provider"
+          },
+          "chosen": {
+            "type": "boolean",
+            "title": "Chosen",
+            "description": "False while nobody has picked one and it is the default"
+          },
+          "ready": {
+            "type": "boolean",
+            "title": "Ready",
+            "description": "Whether that method can be used right now"
+          },
+          "ollama_model": {
+            "type": "string",
+            "title": "Ollama Model"
+          },
+          "openai_model": {
+            "type": "string",
+            "title": "Openai Model"
+          },
+          "openai_host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Openai Host"
+          },
+          "openai_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "app",
+                  "settings"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Openai Key",
+            "description": "Where the API key comes from. The key itself is never returned."
+          },
+          "key_checked": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key Checked",
+            "description": "True when the API accepted the new key, false when it couldn't be asked, null when no key was sent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "chosen",
+          "ready",
+          "ollama_model",
+          "openai_model",
+          "openai_host",
+          "openai_key",
+          "key_checked"
+        ],
+        "title": "TailoringSaved"
+      },
       "TailoringStatus": {
         "properties": {
           "provider": {
@@ -5268,41 +5662,95 @@
             ],
             "title": "Provider"
           },
-          "model": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Model"
-          },
-          "api_host": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Api Host"
-          },
-          "api_key_set": {
+          "chosen": {
             "type": "boolean",
-            "title": "Api Key Set"
+            "title": "Chosen",
+            "description": "False while nobody has picked one and it is the default"
+          },
+          "ready": {
+            "type": "boolean",
+            "title": "Ready",
+            "description": "Whether that method can be used right now"
+          },
+          "ollama_model": {
+            "type": "string",
+            "title": "Ollama Model"
+          },
+          "openai_model": {
+            "type": "string",
+            "title": "Openai Model"
+          },
+          "openai_host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Openai Host"
+          },
+          "openai_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "app",
+                  "settings"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Openai Key",
+            "description": "Where the API key comes from. The key itself is never returned."
           }
         },
         "type": "object",
         "required": [
           "provider",
-          "model",
-          "api_host",
-          "api_key_set"
+          "chosen",
+          "ready",
+          "ollama_model",
+          "openai_model",
+          "openai_host",
+          "openai_key"
         ],
         "title": "TailoringStatus"
+      },
+      "TailoringUpdate": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "ollama",
+              "openai",
+              "keywords"
+            ],
+            "title": "Provider"
+          },
+          "api_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "password",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key",
+            "description": "Saved in the system keychain. Only used with ``openai``."
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider"
+        ],
+        "title": "TailoringUpdate"
       },
       "TimelineRead": {
         "properties": {
@@ -5695,6 +6143,42 @@
           "replied"
         ],
         "title": "WeekRead"
+      },
+      "WorkspaceRead": {
+        "properties": {
+          "resumes": {
+            "type": "integer",
+            "title": "Resumes"
+          },
+          "applications": {
+            "type": "integer",
+            "title": "Applications"
+          },
+          "versions": {
+            "type": "integer",
+            "title": "Versions"
+          },
+          "sample": {
+            "type": "boolean",
+            "title": "Sample",
+            "description": "Whether the sample data is loaded"
+          },
+          "data_dir": {
+            "type": "string",
+            "title": "Data Dir",
+            "description": "The folder everything is kept in"
+          }
+        },
+        "type": "object",
+        "required": [
+          "resumes",
+          "applications",
+          "versions",
+          "sample",
+          "data_dir"
+        ],
+        "title": "WorkspaceRead",
+        "description": "What there is so far, so the app can show a new user where to start."
       }
     }
   }

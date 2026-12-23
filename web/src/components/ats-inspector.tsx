@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
 
 import type { ATSReport, EngineResult, Flag } from "@/lib/api/types";
-import { formatTime, plural, shortSha } from "@/lib/format";
+import { formatTime, plural } from "@/lib/format";
 
 /*
- * What real text extractors see in the compiled PDF. No scores: each engine's raw text,
- * the checks run against it, and the problems found, in plain words.
+ * What real programs read from the PDF. No scores: the text each one gets, the checks run
+ * against it, and the problems found, in plain words.
  */
 
 const ENGINE_LABEL: Record<EngineResult["engine"], string> = {
@@ -65,13 +65,12 @@ export function AtsInspector({ report }: { report: ATSReport }) {
   const errors = flags.filter((f) => f.severity === "error");
   const total = ok[0]?.bullets?.total ?? 0;
 
-  const verdict = !report.passed
-    ? `${plural(errors.length, "problem")} found`
-    : ok.length === 0
-      ? "No extractor could read this PDF"
-      : ok.length === 1
-        ? `${ENGINE_LABEL[ok[0].engine]} read every bullet in order`
-        : `All ${ok.length} engines read every bullet in order`;
+  const verdict =
+    ok.length === 0
+      ? "No program could read this PDF"
+      : report.passed
+        ? "Software can read this PDF"
+        : `Software may misread this PDF: ${plural(errors.length, "problem")}`;
 
   return (
     <div>
@@ -82,9 +81,14 @@ export function AtsInspector({ report }: { report: ATSReport }) {
         >
           {verdict}
         </h2>
-        <p className="mt-1 text-sm text-graphite">
-          Tested {formatTime(report.generated_at)} on PDF {shortSha(report.pdf_sha256)},{" "}
-          {plural(report.page_count, "page")}, {plural(total, "bullet")}.
+        <p className="mt-1 max-w-prose text-graphite">
+          Companies often run resumes through an applicant tracking system (ATS), which first turns the
+          PDF into plain text. Stint did the same with{" "}
+          {plural(ok.length, "program")}
+          {report.passed && ok.length > 0 && total > 0
+            ? `, and ${ok.length === 1 ? "it" : "each"} got back ${total === 1 ? "your bullet" : `all ${total} bullets in the right order`}`
+            : ""}
+          . Checked {formatTime(report.generated_at)}.
         </p>
       </section>
 
@@ -100,7 +104,7 @@ export function AtsInspector({ report }: { report: ATSReport }) {
                     {" "}
                     (
                     {ok.length > 1 && f.engines.length === ok.length
-                      ? "every engine"
+                      ? "every program"
                       : f.engines.join(", ")}
                     )
                   </span>
@@ -119,7 +123,7 @@ export function AtsInspector({ report }: { report: ATSReport }) {
   );
 }
 
-/** The same finding from several engines reads once, naming every engine that hit it. */
+/** The same finding from several programs reads once, naming every one that hit it. */
 function mergeFlags(flags: Flag[]): Flag[] {
   const merged = new Map<string, Flag>();
   for (const f of flags) {
@@ -135,7 +139,7 @@ function EngineMatrix({ engines }: { engines: EngineResult[] }) {
   const rows: { label: string; cell: (e: EngineResult) => ReactNode }[] = [
     { label: "Characters read", cell: (e) => e.char_count.toLocaleString("en-US") },
     {
-      label: "Bullets recovered",
+      label: "Bullets read",
       cell: (e) => {
         const b = e.bullets!;
         const good = b.exact + b.spacing_only;
@@ -145,13 +149,13 @@ function EngineMatrix({ engines }: { engines: EngineResult[] }) {
               {good} of {b.total}
             </span>
             {b.spacing_only > 0 && (
-              <span className="block text-xs text-amber">{b.spacing_only} with spacing damage</span>
+              <span className="block text-xs text-amber">{b.spacing_only} with broken spacing</span>
             )}
             {b.checks
               .filter((c) => c.level === "missing")
               .map((c) => (
-                <span key={c.id} className="block font-mono text-xs text-red-pencil" title={c.text}>
-                  {c.id} ({Math.round(c.best_overlap * 100)}% intact)
+                <span key={c.id} className="block text-xs text-red-pencil" title={c.text}>
+                  {Math.round(c.best_overlap * 100)}% of “{c.text.split(" ").slice(0, 5).join(" ")}…”
                 </span>
               ))}
           </>
@@ -162,7 +166,7 @@ function EngineMatrix({ engines }: { engines: EngineResult[] }) {
       label: "Reading order",
       cell: (e) =>
         e.reading_order!.in_order ? (
-          "Matches the source"
+          "Same as your resume"
         ) : (
           <span className="text-red-pencil">
             {plural(e.reading_order!.out_of_order_ids.length, "bullet")} out of order
@@ -179,7 +183,7 @@ function EngineMatrix({ engines }: { engines: EngineResult[] }) {
           <>
             {bad.map((c) => (
               <span key={c.field} className={`block ${c.level === "missing" ? "text-red-pencil" : "text-amber"}`}>
-                {c.field} {c.level === "missing" ? "missing" : "spacing damaged"}
+                {c.field.replace("profile:", "")} {c.level === "missing" ? "missing" : "with broken spacing"}
               </span>
             ))}
           </>
@@ -211,7 +215,7 @@ function EngineMatrix({ engines }: { engines: EngineResult[] }) {
   return (
     <section aria-labelledby="engines" className="mt-10">
       <h2 id="engines" className="font-serif text-xl font-semibold">
-        Engine by engine
+        Check by check
       </h2>
       <div className="mt-3 overflow-x-auto">
         <table className="w-full min-w-[40rem] border-collapse text-left text-sm">
@@ -261,14 +265,13 @@ function Keywords({ engines }: { engines: EngineResult[] }) {
   return (
     <section aria-labelledby="keywords" className="mt-10 max-w-3xl">
       <h2 id="keywords" className="font-serif text-xl font-semibold">
-        Job description keywords
+        Words the job uses
       </h2>
       <p className="mt-1 text-sm text-graphite">
-        Known technical terms from the {kc.jd_source === "job_application" ? "saved" : "pasted"} job
-        description, matched word for word against the text {ENGINE_LABEL[sourceEngine.engine]}{" "}
-        extracted.
+        Technical terms and skills in the {kc.jd_source === "job_application" ? "saved" : "pasted"} job
+        description, looked up word for word in your PDF.
         {counts.size > 1 && (
-          <span className="text-amber"> Engines disagreed on keyword counts; compare raw text below.</span>
+          <span className="text-amber"> The programs found different ones; compare their text below.</span>
         )}
       </p>
       <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-[8rem_1fr]">
@@ -281,8 +284,8 @@ function Keywords({ engines }: { engines: EngineResult[] }) {
       </dl>
       {kc.missing.length > 0 && (
         <p className="mt-3 text-sm text-graphite">
-          Add a missing term only if your master resume can honestly back it up; versions can&apos;t
-          claim anything the master doesn&apos;t.
+          Done one of the missing ones for real? Add it to your full resume first. A version can&apos;t
+          claim anything your resume doesn&apos;t.
         </p>
       )}
     </section>
@@ -337,11 +340,11 @@ function RawText({ engines }: { engines: EngineResult[] }) {
   return (
     <section aria-labelledby="raw" className="mt-10">
       <h2 id="raw" className="font-serif text-xl font-semibold">
-        Raw text
+        What the programs read
       </h2>
       <p className="mt-1 max-w-prose text-sm text-graphite">
-        Exactly what each engine pulled out of the PDF, line breaks included, before any cleanup.
-        This is what an applicant tracking system starts from. Matched job keywords are highlighted.
+        The text exactly as each one got it from the PDF, line breaks included. Words the job uses are
+        highlighted.
       </p>
       <div className="mt-4 grid gap-4 2xl:grid-cols-3">
         {engines.map((e) => (
@@ -373,30 +376,28 @@ function RawText({ engines }: { engines: EngineResult[] }) {
 function Fonts({ report }: { report: ATSReport }) {
   if (report.fonts.length === 0) return null;
   return (
-    <section aria-labelledby="fonts" className="mt-10 max-w-3xl">
-      <h2 id="fonts" className="font-serif text-xl font-semibold">
-        Fonts in the PDF
-      </h2>
+    <details className="mt-10 max-w-3xl">
+      <summary className="cursor-pointer font-serif text-xl font-semibold">Fonts in the PDF</summary>
       <table className="mt-3 w-full border-collapse text-left text-sm">
         <thead>
           <tr className="border-b border-ink text-graphite">
             <th scope="col" className="py-2 pr-4 font-normal">Font</th>
-            <th scope="col" className="py-2 pr-4 font-normal">Embedded</th>
-            <th scope="col" className="py-2 font-normal">Text mapping</th>
+            <th scope="col" className="py-2 pr-4 font-normal">Included in the file</th>
+            <th scope="col" className="py-2 font-normal">Letters</th>
           </tr>
         </thead>
         <tbody>
           {report.fonts.map((f) => (
             <tr key={`${f.name}-${f.subtype}`} className="border-b border-rule">
-              <td className="py-2 pr-4 font-mono text-xs">{f.name.replace(/^[A-Z]{6}\+/, "")}</td>
+              <td className="py-2 pr-4">{f.name.replace(/^[A-Z]{6}\+/, "")}</td>
               <td className="py-2 pr-4">{f.embedded ? "Yes" : "No"}</td>
               <td className={`py-2 ${f.has_to_unicode ? "" : "text-red-pencil"}`}>
-                {f.has_to_unicode ? "Readable (ToUnicode)" : "Missing: text may come out garbled"}
+                {f.has_to_unicode ? "Readable" : "May come out garbled"}
               </td>
             </tr>
           ))}
         </tbody>
       </table>
-    </section>
+    </details>
   );
 }

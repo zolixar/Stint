@@ -4,6 +4,9 @@ import {
   createContext,
   useActionState,
   useContext,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
   useOptimistic,
   useRef,
   useState,
@@ -11,48 +14,85 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
-import { useFormStatus } from "react-dom";
 
 import type { ActionState } from "@/app/actions";
 import { STATUS_LABEL, STATUSES, type ApplicationStatus } from "@/lib/api/types";
 
-type Action = (prev: ActionState, form: FormData) => Promise<ActionState>;
+export type Action = (prev: ActionState, form: FormData) => Promise<ActionState>;
 
-const FormPendingContext = createContext(false);
-
-/**
- * A form bound to a server action that returns `{ error, ok }`.
- * Submits via `startTransition` instead of React 19's native form reset so validation errors
- * never wipe unsaved user edits.
- */
-export function ActionForm({
-  action,
-  children,
-  className,
-  "aria-label": ariaLabel,
-}: {
+type FormProps = {
   action: Action;
   children: ReactNode;
   className?: string;
   "aria-label"?: string;
-}) {
-  const [state, formAction, actionPending] = useActionState(action, null);
+  /** Also start afresh whatever state you keep outside the form. */
+  onReset?: () => void;
+  /** Do your own checks instead of the browser's. Return false to hold the form back. */
+  check?: () => boolean;
+};
+
+/** Whether a form is being sent, and the value of the button that sent it. */
+const Sending = createContext<{ pending: boolean; by: string | null }>({ pending: false, by: null });
+
+/**
+ * A form bound to a server action that returns `{ error, ok }`.
+ *
+ * Next keeps the last few pages alive, hidden. A form that went through starts afresh the next
+ * time its page is shown, instead of offering the old answers and "Saved." again. One you left
+ * halfway keeps what you typed.
+ */
+export function ActionForm({ onReset, ...props }: FormProps) {
+  const [visit, setVisit] = useState(0);
+  const settled = useRef(false);
+  const leave = useEffectEvent(() => {
+    if (!settled.current) return;
+    settled.current = false;
+    setVisit((n) => n + 1);
+    onReset?.();
+  });
+  useLayoutEffect(() => () => leave(), []);
+  return <FormBody key={visit} {...props} onSettled={(done) => void (settled.current = done)} />;
+}
+
+function FormBody({
+  action,
+  children,
+  className,
+  "aria-label": ariaLabel,
+  check,
+  onSettled,
+}: Omit<FormProps, "onReset"> & { onSettled: (done: boolean) => void }) {
+  const run: Action = async (prev, form) => {
+    onSettled(true); // first, because an action that opens another page never returns here
+    const state = await action(prev, form);
+    if (state?.error) onSettled(false);
+    return state;
+  };
+  const [state, formAction, actionPending] = useActionState(run, null);
   const [transitionPending, startTransition] = useTransition();
+  const [by, setBy] = useState<string | null>(null);
   const pending = actionPending || transitionPending;
 
+  // Sent through a transition, not React's own form handling, which would empty the fields even
+  // when the action reports a mistake in them.
   const onSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const data = new FormData(e.currentTarget);
+    if (check && !check()) return;
+    const button = (e.nativeEvent as SubmitEvent).submitter;
+    const data = new FormData(e.currentTarget, button);
+    setBy(button instanceof HTMLButtonElement ? button.value : null);
     startTransition(() => {
       formAction(data);
     });
   };
 
   return (
-    <FormPendingContext.Provider value={pending}>
+    <Sending.Provider value={{ pending, by }}>
       <form
         action={formAction}
         onSubmit={onSubmit}
+        onChange={() => onSettled(false)}
+        noValidate={Boolean(check)}
         className={className}
         aria-label={ariaLabel}
       >
@@ -62,57 +102,80 @@ export function ActionForm({
             {state.ok}
           </p>
         )}
-        {state?.error && (
-          <p
-            role="alert"
-            className="mt-3 border-l-2 border-red-pencil bg-red-wash px-3 py-2 text-sm whitespace-pre-wrap text-red-pencil"
-          >
-            {state.error}
-          </p>
-        )}
+        {state?.error && <FormError>{state.error}</FormError>}
       </form>
-    </FormPendingContext.Provider>
+    </Sending.Provider>
   );
 }
 
+export function FormError({ children }: { children: ReactNode }) {
+  return (
+    <p
+      role="alert"
+      className="mt-3 border-l-2 border-red-pencil bg-red-wash px-3 py-2 text-sm whitespace-pre-wrap text-red-pencil"
+    >
+      {children}
+    </p>
+  );
+}
+
+/** With a `name` and `value` it is one of several ways to send the same form. */
 export function SubmitButton({
   children,
   pending: pendingLabel,
   quiet = false,
   disabled = false,
+  name,
+  value,
 }: {
   children: ReactNode;
   pending: string;
   quiet?: boolean;
   disabled?: boolean;
+  name?: string;
+  value?: string;
 }) {
-  const { pending: nativePending } = useFormStatus();
-  const contextPending = useContext(FormPendingContext);
-  const pending = nativePending || contextPending;
+  const { pending, by } = useContext(Sending);
+  const mine = pending && (value ?? "") === (by ?? "");
   return (
     <button
       type="submit"
+      name={name}
+      value={value}
       className={quiet ? "btn-quiet" : "btn"}
       disabled={pending || disabled}
-      aria-busy={pending}
+      aria-busy={mine}
     >
-      {pending ? pendingLabel : children}
+      {mine ? pendingLabel : children}
     </button>
   );
 }
 
-/** Controlled stage selector: saves immediately, never snaps back after refresh, surfaces errors inline. */
+/** The end of a long form, always in reach. `width` is that of the page above it. */
+export function SaveBar({ width, children }: { width: string; children: ReactNode }) {
+  return (
+    <div className="sticky bottom-0 z-20 -mx-5 mt-10 border-t border-ink bg-paper px-5 py-3 md:-mx-10 md:px-10">
+      <div className={`flex flex-wrap items-center justify-between gap-x-6 gap-y-2 ${width}`}>{children}</div>
+    </div>
+  );
+}
+
+/** The stage of an application, saved as soon as you choose it. */
 export function StatusSelect({
   applicationId,
   value,
   action,
   label,
+  heading,
 }: {
   applicationId: number;
   value: ApplicationStatus;
   action: (form: FormData) => Promise<ActionState>;
   label: string;
+  /** Text to show beside it where nothing else says what it is. */
+  heading?: string;
 }) {
+  const id = useId();
   const [optimistic, setOptimistic] = useOptimistic(value);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -132,12 +195,15 @@ export function StatusSelect({
   return (
     <div>
       <div className="flex items-center gap-2">
-        <label className="sr-only" htmlFor={`status-${applicationId}`}>
-          {label}
-        </label>
+        {heading && (
+          <label className="text-sm text-graphite" htmlFor={id}>
+            {heading}
+          </label>
+        )}
         <select
-          id={`status-${applicationId}`}
+          id={id}
           name="status"
+          aria-label={heading ? undefined : label}
           value={optimistic}
           disabled={pending}
           aria-busy={pending}
@@ -233,76 +299,48 @@ export function ApplicationSelect({
   );
 }
 
-/** Quick follow-up date editor with +3d, +1w and Clear presets alongside the native date input. */
+/** When to follow up. The shortcuts save right away. */
 export function FollowUpForm({
   applicationId,
-  initialDate,
-  overdueDays,
+  date,
   action,
 }: {
   applicationId: number;
-  initialDate: string;
-  overdueDays: number | null;
+  date: string;
   action: Action;
 }) {
-  const [prevInitial, setPrevInitial] = useState(initialDate);
-  const [dateValue, setDateValue] = useState(initialDate);
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  if (prevInitial !== initialDate) {
-    setPrevInitial(initialDate);
-    setDateValue(initialDate);
-  }
-
-  const offsetDate = (days: number) => {
-    const d = new Date();
-    d.setDate(d.getDate() + days);
-    const yyyy = d.getFullYear();
-    const mm = String(d.getMonth() + 1).padStart(2, "0");
-    const dd = String(d.getDate()).padStart(2, "0");
-    setDateValue(`${yyyy}-${mm}-${dd}`);
-    inputRef.current?.focus();
-  };
-
+  const id = useId();
   return (
-    <ActionForm action={action} className="mt-5" aria-label="Follow-up date">
+    <ActionForm action={action} aria-label="Follow-up reminder">
       <input type="hidden" name="application_id" value={applicationId} />
-      <div className="flex flex-wrap items-end gap-2.5">
-        <div>
-          <label className="label" htmlFor="next_follow_up_at">
-            Follow up on
-          </label>
-          <input
-            ref={inputRef}
-            id="next_follow_up_at"
-            name="next_follow_up_at"
-            type="date"
-            value={dateValue}
-            onChange={(e) => setDateValue(e.target.value)}
-            className="field w-auto"
-          />
-        </div>
-        <SubmitButton quiet pending="Saving…">
-          Save date
+      <div className="flex flex-wrap gap-1.5">
+        <SubmitButton quiet pending="Saving…" name="remind_in" value="3">
+          In 3 days
         </SubmitButton>
-        <div className="flex flex-wrap gap-1.5">
-          <button type="button" className="btn-quiet" onClick={() => offsetDate(3)}>
-            +3d
-          </button>
-          <button type="button" className="btn-quiet" onClick={() => offsetDate(7)}>
-            +1w
-          </button>
-          {dateValue && (
-            <button type="button" className="btn-quiet" onClick={() => setDateValue("")}>
-              Clear
-            </button>
-          )}
-        </div>
-        {overdueDays !== null && overdueDays > 0 && (
-          <p className="pb-2 text-sm text-red-pencil">
-            Overdue by {overdueDays} {overdueDays === 1 ? "day" : "days"}
-          </p>
+        <SubmitButton quiet pending="Saving…" name="remind_in" value="7">
+          In a week
+        </SubmitButton>
+        {date && (
+          <SubmitButton quiet pending="Saving…" name="remind_in" value="0">
+            No reminder
+          </SubmitButton>
         )}
+      </div>
+      <label className="label mt-3" htmlFor={id}>
+        Or pick a day
+      </label>
+      <div className="flex flex-wrap gap-1.5">
+        <input
+          key={date}
+          id={id}
+          name="next_follow_up_at"
+          type="date"
+          defaultValue={date}
+          className="field w-auto"
+        />
+        <SubmitButton quiet pending="Saving…">
+          Save
+        </SubmitButton>
       </div>
     </ActionForm>
   );

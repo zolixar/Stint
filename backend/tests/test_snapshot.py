@@ -57,6 +57,14 @@ def transport(routes: dict[str, httpx.Response]) -> httpx.MockTransport:
     return httpx.MockTransport(handler)
 
 
+def drawn_by_script(description: str, **ld: Any) -> str:
+    """A page whose text only exists in the data it embeds for search engines."""
+    posting = {"@type": "JobPosting", "description": description, **ld}
+    return f"""<html><head><title>Careers | Quayside</title>
+<script type="application/ld+json">{json.dumps(posting)}</script></head>
+<body><div id="root">Loading the page, please wait a moment.</div></body></html>"""
+
+
 # --------------------------------------------------------------------------- pure units
 
 
@@ -217,10 +225,89 @@ def test_snapshot_needs_a_url_and_reports_fetch_failures(client: TestClient) -> 
 
     client.app.state.http_transport = httpx.MockTransport(boom)  # type: ignore[attr-defined]
     res = client.post(f"/api/applications/{aid}/snapshot", json={"url": "https://nope.example"})
-    assert res.status_code == 502 and "Couldn't fetch" in res.json()["detail"]
+    assert res.status_code == 502 and "Couldn't open nope.example" in res.json()["detail"]
     assert (
         client.post(
             f"/api/applications/{aid}/snapshot", json={"url": "file:///etc/passwd"}
         ).status_code
         == 502
     )
+
+
+# --------------------------------------------------------------------------- read a listing
+
+LINK = "https://jobs.example.com/q/1"
+
+
+def _read(client: TestClient, response: httpx.Response | Exception) -> httpx.Response:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if isinstance(response, Exception):
+            raise response
+        return response
+
+    client.app.state.http_transport = httpx.MockTransport(handler)  # type: ignore[attr-defined]
+    return client.post("/api/applications/read-listing", json={"url": LINK})
+
+
+def test_a_listing_fills_in_a_new_application_and_saves_nothing(client: TestClient) -> None:
+    body = _read(client, httpx.Response(200, html=page())).json()
+    assert (body["company"], body["role"]) == ("Quayside Payments", "Senior Platform Engineer")
+    assert "- Own Python services on Kubernetes" in body["description"]
+    assert client.get("/api/applications").json() == []
+
+
+@pytest.mark.parametrize(
+    "organization",
+    [
+        {"name": "Marlow &amp; Finch"},
+        [{"@type": "Organization", "name": " Marlow & Finch "}],
+        "Marlow & Finch",
+    ],
+)
+def test_text_drawn_by_a_script_is_read_from_the_embedded_data(
+    client: TestClient, organization: Any
+) -> None:
+    html = drawn_by_script(
+        "&lt;p&gt;" + "We build ledgers in Python. " * 5 + "&lt;/p&gt;",
+        title="Python Developer",
+        hiringOrganization=organization,
+    )
+    body = _read(client, httpx.Response(200, html=html)).json()
+    assert (body["company"], body["role"]) == ("Marlow & Finch", "Python Developer")
+    assert body["description"].startswith("We build ledgers in Python.")
+    assert "Loading" not in body["description"]
+
+
+@pytest.mark.parametrize(
+    ("title", "role", "company"),
+    [
+        ("Job Application for Backend Engineer at Acme", "Backend Engineer", "Acme"),
+        ("Backend Engineer @ Acme | Careers", "Backend Engineer", "Acme"),
+        ("Careers | Acme", None, None),  # better empty than wrong
+    ],
+)
+def test_page_titles_only_count_when_they_are_clear(
+    client: TestClient, title: str, role: str | None, company: str | None
+) -> None:
+    html = f"<html><head><title>{title}</title></head><body><main>{BODY}</main></body></html>"
+    body = _read(client, httpx.Response(200, html=html)).json()
+    assert (body["role"], body["company"]) == (role, company)
+    assert "Kafka" in body["description"]
+
+
+@pytest.mark.parametrize(
+    ("answer", "says"),
+    [
+        (httpx.Response(404), "This listing is gone"),
+        (httpx.Response(403), "paste it instead"),
+        (httpx.Response(200, html="<html><body></body></html>"), "paste it instead"),
+        (httpx.ConnectError("no route"), "Check the link"),
+    ],
+)
+def test_pages_that_cannot_be_read_say_what_to_do(
+    client: TestClient, answer: httpx.Response | Exception, says: str
+) -> None:
+    res = _read(client, answer)
+    assert res.status_code == 502
+    assert res.json()["error"] == "listing_unreadable"
+    assert says in res.json()["message"]

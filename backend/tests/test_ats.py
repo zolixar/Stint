@@ -172,7 +172,7 @@ def test_compile_then_ats_test_end_to_end(client: TestClient, seed_json: dict[st
     vid = _make_version(client, seed_json)
 
     early = client.post(f"/api/resumes/{vid}/ats-test", json={})
-    assert early.status_code == 409 and "compile" in early.json()["detail"]
+    assert early.status_code == 409 and "no PDF yet" in early.json()["detail"]
 
     compiled = client.post(f"/api/resumes/{vid}/compile")
     assert compiled.status_code == 200, compiled.text
@@ -181,7 +181,7 @@ def test_compile_then_ats_test_end_to_end(client: TestClient, seed_json: dict[st
 
     pdf = client.get(compiled.json()["pdf_url"])
     assert pdf.status_code == 200 and pdf.headers["content-type"] == "application/pdf"
-    assert pdf.headers["content-disposition"].startswith("inline")
+    assert pdf.headers["content-disposition"] == 'inline; filename="Jordan-Rivera-Resume.pdf"'
     assert pdf.content.startswith(b"%PDF-")
 
     res = client.post(f"/api/resumes/{vid}/ats-test", json={"jd_text": JD})
@@ -202,7 +202,7 @@ def test_tampered_pdf_is_refused(client: TestClient, seed_json: dict[str, Any]) 
     path = Path(client.get(f"/api/resumes/versions/{vid}").json()["compiled_pdf_path"])
     path.write_bytes(path.read_bytes() + b"\n% edited\n")
     res = client.post(f"/api/resumes/{vid}/ats-test")
-    assert res.status_code == 409 and "sha256" in res.json()["detail"]
+    assert res.status_code == 409 and "changed after Stint built it" in res.json()["detail"]
 
 
 @requires_typst

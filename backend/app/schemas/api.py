@@ -61,6 +61,15 @@ class MasterResumeRead(BaseModel):
     updated_at: datetime
 
 
+class ImportedResume(BaseModel):
+    resume: dict[str, Any] = Field(
+        description="Shaped like a resume document but not checked yet: required fields the PDF "
+        "doesn't show are empty."
+    )
+    unplaced: list[str] = Field(description="Lines that didn't fit any section")
+    pages: int
+
+
 class VersionCreate(BaseModel):
     master_id: int
     job_application_id: int | None = None
@@ -104,6 +113,16 @@ class ATSTestRequest(BaseModel):
         description="Job description to measure keyword coverage against. Overrides the "
         "linked application's archived_jd_markdown.",
     )
+
+
+class WorkspaceRead(BaseModel):
+    """What there is so far, so the app can show a new user where to start."""
+
+    resumes: int
+    applications: int
+    versions: int
+    sample: bool = Field(description="Whether the sample data is loaded")
+    data_dir: str = Field(description="The folder everything is kept in")
 
 
 class ToolStatusRead(BaseModel):
@@ -156,6 +175,18 @@ class GhostRead(BaseModel):
     level: Literal["none", "watch", "likely"]
     days_listed: int | None
     reasons: list[str]
+
+
+class ListingRequest(BaseModel):
+    url: HttpUrl
+
+
+class ListingRead(BaseModel):
+    """A job page, read to fill in a new application. Whatever it doesn't say is null."""
+
+    company: str | None
+    role: str | None
+    description: str | None
 
 
 class SnapshotRequest(BaseModel):

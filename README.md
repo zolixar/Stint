@@ -4,30 +4,26 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-1d2327.svg)](LICENSE)
 [![Product website](https://img.shields.io/badge/Interactive_demo-ameurelheni.com%2FStint-2457c5)](https://www.ameurelheni.com/Stint/)
 
-**Track which resume you sent to each job.** Stint keeps one master resume on your computer. For each application, you can review the changes line by line, compile a PDF, and check what a text parser can read from it. When an interview comes around, reopen the version you sent alongside the job description.
+**Make a resume for each job you apply to.** Keep one full resume on your computer. For each job, Stint moves what fits to the top, marks every change for you to check, and makes a PDF that software can read. When the interview comes around, the version you sent is still there, next to the job description.
 
 [Try the interactive demo](https://www.ameurelheni.com/Stint/#interactive-proof) · [Run locally](#quick-start) · [Data and privacy](#data-and-privacy) · [GitHub](https://github.com/zolixar/Stint)
 
-![Stint comparing the master resume with the Quayside Payments version, with edits, moves and cuts marked in the margin](docs/screenshots/proof-diff.png)
+![Stint comparing the full resume with the version for Quayside Payments, with edits, moves and what was left out marked in the margin](docs/screenshots/proof-diff.png)
 
 ## Quick start
 
-The browser app runs with Python 3.12+, Node.js 24 (or 22.13+ on the 22.x line), pnpm 11, and Typst. Install Poppler for the third PDF extractor. The demo works without an account, API key, or language model.
+The browser app runs with Python 3.12+, Node.js 24 (or 22.13+ on the 22.x line), pnpm 11, and Typst. Install Poppler for the third PDF text program. You don't need an account, an API key, or a language model.
 
-On macOS with Homebrew, `brew install python@3.12 node pnpm typst poppler` installs the tools. The commands below use a macOS or Linux shell.
+On macOS with Homebrew, `brew install python@3.12 node pnpm typst poppler` installs the tools. The commands below use a macOS or Linux shell. On a Mac, you can also [build the desktop app](#macos).
 
-**1. Start the backend** in a new terminal. The demo uses a separate data directory so you can switch to your own resume later.
+**1. Start the backend** in a new terminal.
 
 ```bash
 git clone https://github.com/zolixar/Stint.git
 cd Stint/backend
 python3.12 -m venv .venv
 .venv/bin/python -m pip install -e '.[dev]'
-export STINT_DATA_DIR="$HOME/.stint-demo"
-export STINT_DATABASE_URL="sqlite:///$STINT_DATA_DIR/stint.db"
-export STINT_EMAIL_SYNC_INTERVAL_MIN=0
-.venv/bin/python -m app.cli seed --demo
-.venv/bin/uvicorn app.main:app --reload --no-access-log
+.venv/bin/uvicorn app.main:app --no-access-log
 ```
 
 **2. Start the web app** in a second terminal from the directory where you ran `git clone`.
@@ -38,54 +34,51 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-**3. Open [Stint](http://127.0.0.1:3000).** The demo includes a fictional resume, seven applications, and two compiled versions. Open **Quayside Payments → Version 1**. In **Changes**, see how the Kafka bullet moved up and the mentoring bullet was cut. Switch to **PDF** and **ATS test** to compare the page with the extracted text.
+**3. Open [Stint](http://127.0.0.1:3000).** The first page walks you through three steps. To look around first, choose **Try it with sample data**. It adds a fictional resume, seven applications, and two finished versions. You can remove them at any time, and anything you added yourself stays.
 
-If a PDF is missing, check [installed tools](http://127.0.0.1:8000/api/system/tools), install Typst, and compile the version again. Next.js downloads fonts on the first run and during production builds.
+![The first page of Stint: add your resume, add a job, check the changes and get your PDF, beside an example of a marked-up resume](docs/screenshots/first-run.png)
 
-## Use your own resume
+Next.js downloads fonts on the first run and during production builds.
 
-Stop the demo backend with Ctrl+C. In a fresh terminal, run the following from the repository root to use the default data directory, `~/.stint/`. You can leave the web app running.
+## How to use it
 
-```bash
-cd backend
-.venv/bin/uvicorn app.main:app --reload --no-access-log
-```
+1. **Add your full resume.** Drop in the PDF you have, or type it in. Stint reads the PDF on your computer, with rules instead of a model, and opens the result in an editor where you check it. Anything it couldn't place is listed, and missing fields are marked. Include everything you've done, because each version picks from it.
+2. **Add a job.** Paste the link to a listing and Stint fills in the company, the role, and the description. It also keeps a copy of the page for when it's taken down. If a site doesn't let Stint in, paste the text.
+3. **Tailor your resume to it.** The bullets and skills that match the job move to the top. If you set up a model in **Settings**, it can suggest small wording changes, and you approve each one. Stint blocks suggestions that add a number, a skill, or a claim your resume doesn't have.
+4. **Download the PDF and apply.** Saving a version builds the PDF and checks it with up to three text programs. Editing your full resume later never changes the versions you already made.
+5. **Follow up.** Mark the job as applied and set a reminder. The list of applications shows the next step for each one.
+6. **Prepare for the interview.** The brief lists what the job asks for, the lines of your resume that show it, what you left out, and the gaps.
 
-Open **Resumes → Add a master resume** and paste or import JSON. Start from a copy of the [sample resume](backend/seed/seed_resume.json) outside the checkout. It can hold experience, projects, education, volunteering, and skills. Give each entry and bullet a unique, stable `id` so Stint can follow it across edits. Dates accept `YYYY` or `YYYY-MM`. See the [resume schema](backend/app/schemas/resume.py) for all fields.
-
-1. **Save a job.** Add the company, role, and job description in **Pipeline**. You can also save a snapshot of the listing and set a follow-up date.
-2. **Tailor a version.** Rank bullets by keyword or ask a model to suggest changes. Review the diff, accept or reject edits, then save a version. Saving also builds the PDF and checks it. Editing the master later leaves saved versions intact.
-3. **Read the check.** Stint compares bullet text, reading order, contact details, and job keywords across PDF extractors. These checks measure readability. Each employer’s screening process can differ.
-4. **Prepare for the interview.** The brief compares the job requirements with your latest compiled version for that application. It separates evidence on the PDF, material you cut, and gaps in the master.
+The ATS check shows what general-purpose programs read from your PDF. It isn't a score, and each employer's screening can differ.
 
 <details>
-<summary>See the master resume, PDF checks, pipeline, interview brief, and analytics</summary>
+<summary>See the resume editor, ATS check, applications, interview brief, and analytics</summary>
 
-### Master resume
+### Resume editor
 
-![Master resume with stable bullet IDs in the margin](docs/screenshots/master-resume.png)
+![Editing the full resume in a form, with the finished page beside it](docs/screenshots/master-resume.png)
 
-### PDF extraction
+### ATS check
 
-![Three PDF extractors recovering all eight bullets in order and identifying missing job keywords](docs/screenshots/ats-inspector.png)
+![Three programs reading all eight bullets in order, and the job keywords that are missing](docs/screenshots/ats-inspector.png)
 
-### Pipeline
+### Applications
 
-![Application stages, overdue follow-ups, and a warning about a reposted listing](docs/screenshots/pipeline.png)
+![Applications by stage with the next step for each, overdue follow-ups, and a warning about a reposted listing](docs/screenshots/pipeline.png)
 
 ### Interview brief
 
-![Interview brief with gaps and evidence from the compiled resume](docs/screenshots/interview-brief.png)
+![Interview brief with the gaps and the lines of the resume that show each requirement](docs/screenshots/interview-brief.png)
 
 ### Analytics
 
-![Reply rates, stages reached, and outcomes by resume version](docs/screenshots/analytics.png)
+![Reply rates, stages reached, and results by resume](docs/screenshots/analytics.png)
 
 </details>
 
 ## Data and privacy
 
-The FastAPI backend stores SQLite data, PDFs, archived listings, interview briefs, and other local files under `~/.stint/` by default. Migrations run at startup. Set `STINT_DATA_DIR` to change the location. An explicit `STINT_DATABASE_URL` takes precedence for the database, including when you seed a demo.
+The FastAPI backend stores SQLite data, PDFs, archived listings, interview briefs, and other local files under `~/.stint/` by default. Migrations run at startup. Set `STINT_DATA_DIR` to change the location. An explicit `STINT_DATABASE_URL` takes precedence for the database.
 
 **Keep the web app and main API on loopback.** They have no sign-in. The web app can read and change your data through the API. Use the separate phone server for iPhone access.
 
@@ -93,21 +86,23 @@ To change backend settings, copy [`backend/.env.example`](backend/.env.example) 
 
 | Feature | What it reads or sends |
 | --- | --- |
-| Tailoring | Auto mode tries Ollama on `127.0.0.1:11434` and falls back to keyword ranking when unavailable. Set `STINT_LLM_PROVIDER=keywords` to skip model calls. A remote model endpoint receives the job description and a [resume outline](backend/app/services/tailor.py) that includes employers, dates, and bullet text. |
-| Public projects | With a GitHub profile on the master, application and brief views can query GitHub for that username’s public repositories. Stint ranks them locally and caches results for six hours. `STINT_GITHUB_TOKEN` is optional. |
-| Listing snapshots | Requesting a snapshot contacts the listing URL and saves the returned HTML and extracted text locally. |
+| Resume import | Reads the PDF on your computer. Nothing is sent, and nothing is saved until you press save. |
+| Job links | Opens the page you paste, like a browser would, and saves its HTML and text locally. |
+| Wording suggestions | Off until you choose a model in **Settings**, and then only when you ask for them. A model on your computer keeps everything local. OpenAI, or another remote endpoint, receives the job description and a [resume outline](backend/app/services/tailor.py): summary, employers, dates, bullets, projects, and skills, but not your name or contact details. |
+| Public projects | With a GitHub profile on your resume, application and brief views can query GitHub for that username’s public repositories. Stint ranks them locally and caches results for six hours. `STINT_GITHUB_TOKEN` is optional. |
 | Mail | Connecting Gmail or Outlook grants read access. Stint classifies messages locally and saves recruiting metadata, including senders and subjects. OAuth tokens live in the OS keychain. |
 | Phone | Enabling phone access starts a separate HTTPS server on port `8010`. Paired phones keep local copies of applications and linked PDFs for offline use. |
 
 <details>
 <summary>Configure a model or connect a mailbox</summary>
 
-- **Ollama** runs locally by default. Start `ollama serve`, then run `ollama pull llama3.1:8b` in another terminal. Override the model with `STINT_OLLAMA_MODEL`.
-- **OpenAI-compatible providers** use `STINT_LLM_PROVIDER=openai`, `STINT_OPENAI_BASE_URL`, `STINT_OPENAI_MODEL`, and `STINT_OPENAI_API_KEY`. Review the endpoint before using a personal resume.
+- **OpenAI**: open **Settings**, choose OpenAI, and paste your API key. Stint keeps the key in the system keychain and checks it by listing the available models, which is free.
+- **Ollama**: install it, run `ollama pull llama3.1:8b`, and choose **A model on this Mac** in **Settings**.
+- **Other endpoints and models** are set in `backend/.env`: `STINT_OPENAI_BASE_URL` for any OpenAI-compatible API, `STINT_OPENAI_MODEL`, and `STINT_OLLAMA_MODEL`. `STINT_LLM_PROVIDER` and `STINT_OPENAI_API_KEY` work there too. A choice made in **Settings** wins.
 - **Gmail** uses a Google desktop OAuth client with the Gmail API enabled. Set `STINT_GMAIL_CLIENT_ID` and `STINT_GMAIL_CLIENT_SECRET`.
 - **Outlook** uses a Microsoft Entra mobile and desktop app with a `http://localhost` redirect and public client flows. Set `STINT_OUTLOOK_CLIENT_ID`. Stint requests `Mail.Read`, `User.Read`, and `offline_access`.
 
-Connect or disconnect accounts in **Inbox**. Background sync runs every 30 minutes by default. Set `STINT_EMAIL_SYNC_INTERVAL_MIN=0` for manual sync only. Changing data directories does not disconnect accounts in the OS keychain.
+Connect or disconnect accounts under **Email**. Background sync runs every 30 minutes by default. Set `STINT_EMAIL_SYNC_INTERVAL_MIN=0` for manual sync only. Changing data directories does not disconnect accounts in the OS keychain.
 
 </details>
 
@@ -115,7 +110,7 @@ Connect or disconnect accounts in **Inbox**. Background sync runs every 30 minut
 
 ### macOS
 
-The Tauri 2 shell runs the web interface in a native window. It starts the backend on port `8000`, Next.js on `3210`, and Ollama if installed. It reuses running services and shuts down the ones it started when you quit. Stop the demo backend first if you want the desktop app to use your personal data directory.
+The Tauri 2 shell runs the web interface in a native window. It starts the backend on port `8000`, Next.js on `3210`, and Ollama if you chose a model on this Mac. It reuses running services and shuts down the ones it started when you quit.
 
 The desktop build needs Xcode Command Line Tools, a stable Rust toolchain, and the backend and web dependencies from the quick start. Run these commands from the repository root.
 
@@ -134,7 +129,7 @@ When the desktop app starts the backend, it watches `~/Resumes` and `~/Job Appli
 
 1. Open [`mobile/Stint.xcodeproj`](mobile/Stint.xcodeproj) in Xcode. Select your signing team, adjust the bundle identifier if needed, and run the app on an iPhone with iOS 18 or later.
 2. On your Mac, open **Phone**, turn on phone access, and choose **Pair an iPhone**.
-3. On the same Wi-Fi network, scan the QR code with the iPhone camera. Allow local network access when prompted. The code works once and expires after ten minutes.
+3. On the same Wi-Fi network, open Stint on the iPhone and tap **Scan the code**. The Camera app works too. Allow local network access when prompted. The code works once and expires after ten minutes.
 
 Status changes and follow-ups queue offline. If the Mac already changed a status, the phone keeps the Mac’s value and reports the conflict. Revoking a phone blocks future sync. The phone clears its cached data when it next contacts the server.
 
@@ -147,11 +142,12 @@ flowchart LR
     Web -->|Local HTTP| API
     API --> Store[("SQLite and files")]
     API --> PDF["Typst"] --> Checks["PDF extractors"]
-    API --> Tailor["Keyword ranking or model"]
+    API --> Tailor["Keyword ranking, optional model"]
     Phone["SwiftUI on iPhone"] <-->|Pinned HTTPS| Sync["Optional phone API"]
     Sync --> Store
 ```
 
+- [Resume import](backend/app/services/resume_import.py) rebuilds sections, dates, wrapped bullets, and columns from the position and style of the text. Its [tests](backend/tests/test_resume_import.py) lay out one resume in several ways and expect the same resume back.
 - [Tailoring](backend/app/services/tailor.py) turns a proposal into a selection of existing IDs and optional text edits. [Validation](backend/app/services/tailoring.py) checks fixed facts, quantities, known technical terms, and word similarity. Stint shows why a proposed edit was rejected. Review the meaning of each change before sending it.
 - [PDF compilation](backend/app/services/compiler.py) runs Typst in a temporary directory with embedded fonts and a fixed creation time for each version. The [extractor checks](backend/app/services/ats.py) compare `pypdf`, `pdfplumber`, and optionally `pdftotext`. A [two-column fixture](backend/tests/fixtures/two_column.typ) tests whether the inspector catches text read out of order.
 - [Analytics](backend/app/services/analytics.py) replays status changes. An application rejected after an interview still counts toward the interview total. Each result links back to the applications behind it.
@@ -179,7 +175,9 @@ xcodebuild -project mobile/Stint.xcodeproj -scheme Stint \
 
 See the [API reference](docs/api.md) or open the [interactive API docs](http://127.0.0.1:8000/docs) with the backend running. After a schema change, run `pnpm gen:api` in `web/` and include both generated files in the change.
 
-For bug reports and pull requests, reproduce the issue with the fictional demo. Check screenshots, diffs, and logs for contact details, emails, private job listings, tokens, and pairing codes before sharing.
+To load the sample data from a terminal, run `.venv/bin/python -m app.cli seed --demo` in `backend/`.
+
+For bug reports and pull requests, reproduce the issue with the sample data. Check screenshots, diffs, and logs for contact details, emails, private job listings, tokens, and pairing codes before sharing.
 
 ## License
 

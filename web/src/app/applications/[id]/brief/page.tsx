@@ -3,20 +3,22 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { GitHubMatches } from "@/components/github-matches";
+import { JobText } from "@/components/job-text";
+import { PageHeader } from "@/components/page-header";
 import { getBrief } from "@/lib/api/client";
 import type { Requirement } from "@/lib/api/types";
-import { formatDate, plural, shortSha } from "@/lib/format";
+import { formatDate, plural } from "@/lib/format";
 import { orNotFound, routeId, titleFrom } from "@/lib/page";
 
 export function generateMetadata({
   params,
 }: PageProps<"/applications/[id]/brief">): Promise<Metadata> {
-  return titleFrom(params, getBrief, (b) => `Brief: ${b.company}`, "Interview brief");
+  return titleFrom(params, getBrief, (b) => `Interview at ${b.company}`, "Interview brief");
 }
 
 export default function BriefPage({ params }: PageProps<"/applications/[id]/brief">) {
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="max-w-5xl">
       <Suspense fallback={<p className="text-graphite">Preparing the brief…</p>}>
         <BriefView params={params} />
       </Suspense>
@@ -35,34 +37,36 @@ async function BriefView({ params }: { params: Promise<{ id: string }> }) {
 
   return (
     <>
-      <p className="text-sm">
-        <Link href={`/applications/${id}`} className="text-graphite">
-          {brief.company}
-        </Link>
-      </p>
-      <header className="mt-2 flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="font-serif text-3xl font-semibold tracking-tight">Interview brief</h1>
-          <p className="mt-1 text-lg text-graphite">
-            {brief.role} at {brief.company}
-          </p>
-          <p className="mt-1 text-sm text-graphite">
-            {brief.applied_at && `Applied ${formatDate(brief.applied_at)}. `}
-            {brief.version_id ? (
-              <>
-                You sent{" "}
-                <Link href={`/versions/${brief.version_id}`} className="text-blue-pencil">
-                  version {brief.version_id}
-                </Link>
-                {brief.version_pdf_sha256 && `, PDF ${shortSha(brief.version_pdf_sha256)}`}.
-              </>
-            ) : null}
-          </p>
-        </div>
-        <a href={`/backend/applications/${id}/brief.pdf`} target="_blank" rel="noreferrer" className="btn no-underline">
-          Open as PDF
-        </a>
-      </header>
+      <PageHeader
+        back={{ href: `/applications/${id}`, label: brief.company }}
+        title="Interview brief"
+        actions={
+          <a
+            href={`/backend/applications/${id}/brief.pdf`}
+            target="_blank"
+            rel="noreferrer"
+            className="btn no-underline"
+          >
+            Open as PDF
+          </a>
+        }
+      >
+        <p className="text-lg">
+          {brief.role} at {brief.company}
+        </p>
+        <p className="mt-1 text-sm">
+          {brief.applied_at && `Applied ${formatDate(brief.applied_at)}. `}
+          {brief.version_id && (
+            <>
+              Compared with{" "}
+              <Link href={`/versions/${brief.version_id}`} className="text-blue-pencil">
+                the resume you made for this job
+              </Link>
+              .
+            </>
+          )}
+        </p>
+      </PageHeader>
 
       {brief.notes.length > 0 && (
         <ul className="mt-4 space-y-1 text-sm text-amber">
@@ -80,24 +84,24 @@ async function BriefView({ params }: { params: Promise<{ id: string }> }) {
                 title="Gaps"
                 lede={
                   missing.length
-                    ? "The job asks for these and nothing you've verified shows them. Prepare an honest answer: what you'd need to learn, or the closest thing you have done."
-                    : "Nothing the job asks for is missing from your verified experience."
+                    ? "The job asks for these and your resume doesn't show them. Prepare an honest answer: what you'd need to learn, or the closest thing you've done."
+                    : "Your resume shows everything the job asks for."
                 }
                 tone="red"
                 items={missing}
               />
               {cut.length > 0 && (
                 <Group
-                  title="Real experience you cut from this version"
-                  lede="Your master resume backs these, so you can bring them up in conversation."
+                  title="Left out of this version"
+                  lede="These are in your full resume, so you can bring them up."
                   tone="blue"
                   items={cut}
                 />
               )}
               {shown.length > 0 && (
                 <Group
-                  title="On the resume you sent"
-                  lede="Expect follow-up questions on each. Know the story behind every line."
+                  title={brief.version_id ? "On the resume you sent" : "In your resume"}
+                  lede="Expect questions about each. Know the story behind every line."
                   tone="ink"
                   items={shown}
                 />
@@ -106,8 +110,8 @@ async function BriefView({ params }: { params: Promise<{ id: string }> }) {
           ) : (
             <p className="max-w-prose text-graphite">
               {brief.jd_markdown
-                ? "No known technical requirements were extracted from this job description yet."
-                : "Save the job description on the application page to map requirements against your verified resume."}
+                ? "Stint looks for technical terms and the skills in your resume, and found none in this description."
+                : "Save the job description on the application page first. Stint compares your resume with it."}
             </p>
           )}
         </div>
@@ -136,7 +140,7 @@ async function BriefView({ params }: { params: Promise<{ id: string }> }) {
                 ))}
               </ol>
             ) : (
-              <p className="mt-2 text-sm text-graphite">No synced email for this application.</p>
+              <p className="mt-2 text-sm text-graphite">None in Stint.</p>
             )}
           </section>
         </aside>
@@ -145,10 +149,10 @@ async function BriefView({ params }: { params: Promise<{ id: string }> }) {
       {brief.jd_markdown && (
         <details className="mt-12 border-t border-rule pt-6">
           <summary className="cursor-pointer font-serif text-xl font-semibold">
-            Job description, as archived
+            Job description
           </summary>
-          <div className="mt-4 max-w-prose text-[0.95rem] leading-relaxed whitespace-pre-wrap">
-            {brief.jd_markdown}
+          <div className="mt-4">
+            <JobText text={brief.jd_markdown} />
           </div>
         </details>
       )}
@@ -182,8 +186,7 @@ function Group({
               <span className="font-semibold">{r.keyword}</span>
               {r.evidence.slice(0, 2).map((e) => (
                 <p key={`${e.where}-${e.ref}`} className="mt-0.5 font-serif text-[0.95rem] leading-relaxed">
-                  {e.text}{" "}
-                  <span className="font-mono text-xs text-graphite">{e.ref}</span>
+                  {e.text}
                 </p>
               ))}
               {r.evidence.length > 2 && (

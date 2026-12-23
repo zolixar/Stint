@@ -14,31 +14,12 @@ from pathlib import Path
 from pydantic import ValidationError
 from sqlmodel import Session, select
 
-from app.config import Settings, get_settings
+from app.config import get_settings
 from app.db import make_engine, run_migrations
-from app.demo import (
-    DEMO_JD,
-    demo_applications,
-    demo_emails,
-    demo_history,
-    demo_tailoring,
-)
-from app.models import (
-    EmailEvent,
-    EmailProvider,
-    JobApplication,
-    MasterResume,
-    ResumeVersion,
-    StatusEvent,
-    utcnow,
-)
+from app.demo import demo_tailoring
+from app.models import EmailEvent, MasterResume
 from app.schemas.resume import ResumeDocument
-from app.services.ats import run_ats_test
-from app.services.compiler import compile_and_record
-from app.services.tailoring import check_tailoring, diff_resumes
-from app.services.toolchain import ToolMissingError
-
-DEFAULT_SEED = Path(__file__).resolve().parent.parent / "seed" / "seed_resume.json"
+from app.services.sample import SAMPLE_RESUME, add_sample_applications
 
 
 def seed(path: Path, name: str, *, demo: bool = False) -> int:
@@ -60,77 +41,20 @@ def seed(path: Path, name: str, *, demo: bool = False) -> int:
         ).first():
             print("demo data is already seeded in this database; skipping")
             return 0
-        master = MasterResume(name=name, structured_json=doc.model_dump(mode="json"))
+        is_sample = path.resolve() == SAMPLE_RESUME
+        master = MasterResume(
+            name=name, structured_json=doc.model_dump(mode="json"), sample=demo and is_sample
+        )
         session.add(master)
         session.commit()
         session.refresh(master)
         print(f"created master resume {master.id} ({name})")
         if demo:
-            _seed_demo(session, master, doc, settings, is_default=path.resolve() == DEFAULT_SEED)
+            content = demo_tailoring(doc.model_dump(mode="json")) if is_sample else doc
+            tailored = ResumeDocument.model_validate(content)
+            for line in add_sample_applications(session, settings, master, doc, tailored):
+                print(line)
     return 0
-
-
-def _seed_demo(
-    session: Session,
-    master: MasterResume,
-    doc: ResumeDocument,
-    settings: Settings,
-    *,
-    is_default: bool = True,
-) -> None:
-    applications = [JobApplication(**fields) for fields in demo_applications()]
-    session.add_all(applications)
-    session.commit()
-    for a in applications:
-        session.refresh(a)
-    print(f"created {len(applications)} demo applications")
-
-    by_company = {a.company: a.id for a in applications if a.id is not None}
-    for fields in demo_emails(utcnow()):
-        company = fields.pop("company")
-        session.add(
-            EmailEvent(
-                provider=EmailProvider.GMAIL,
-                job_application_id=by_company.get(company) if company else None,
-                **fields,
-            )
-        )
-    for fields in demo_history(utcnow()):
-        session.add(StatusEvent(job_application_id=by_company[fields.pop("company")], **fields))
-    session.commit()
-
-    if is_default:
-        tailored = ResumeDocument.model_validate(demo_tailoring(doc.model_dump(mode="json")))
-        if violations := check_tailoring(doc, tailored):
-            raise SystemExit(f"demo tailoring violates guardrails: {violations}")
-    else:
-        tailored = doc
-    targets = [(applications[0], tailored, DEMO_JD), (applications[1], doc, None)]
-    for application, content, jd in targets:
-        assert master.id is not None
-        version = ResumeVersion(
-            master_id=master.id,
-            job_application_id=application.id,
-            tailored_json=content.model_dump(mode="json"),
-            diff_summary=diff_resumes(doc, content).model_dump(mode="json"),
-        )
-        session.add(version)
-        session.commit()
-        session.refresh(version)
-        try:
-            result = compile_and_record(version, settings)
-        except ToolMissingError as exc:
-            print(f"version {version.id}: not compiled ({exc})")
-            continue
-        report = run_ats_test(
-            result.pdf_path, content, settings, jd_text=jd, jd_source="job_application"
-        )
-        version.ats_score_json = report.model_dump(mode="json")
-        session.add(version)
-        session.commit()
-        print(
-            f"version {version.id} for {application.company}: compiled, ATS passed={report.passed}"
-        )
 
 
 def openapi() -> int:
@@ -144,8 +68,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     sub = parser.add_subparsers(dest="command", required=True)
     p_seed = sub.add_parser("seed", help="load a resume JSON file as a Master Resume")
-    p_seed.add_argument("path", nargs="?", type=Path, default=DEFAULT_SEED)
-    p_seed.add_argument("--name", default="Master")
+    p_seed.add_argument("path", nargs="?", type=Path, default=SAMPLE_RESUME)
+    p_seed.add_argument("--name", default="Sample resume")
     p_seed.add_argument("--demo", action="store_true", help="also add demo applications/versions")
     sub.add_parser("openapi", help="print the OpenAPI schema as JSON")
     args = parser.parse_args(argv)

@@ -1,18 +1,18 @@
-import type { DiffStats, ResumeDiff } from "@/lib/api/types";
+import type { DiffStats } from "@/lib/api/types";
 import { listJoin, plural } from "@/lib/format";
 
-export const SAME_AS_MASTER = "Same as the master";
+export const SAME_AS_MASTER = "Same as your full resume";
 
-/** "1 bullet edited, 1 moved and 2 removed; 1 entry dropped" or "Same as the master". */
-export function describeDiff(stats: DiffStats | null | undefined, diff?: ResumeDiff | null): string {
-  if (!stats) return "No diff recorded";
+/** "1 bullet edited, 1 moved and 2 left out; skills reordered" or "Same as your full resume". */
+export function describeDiff(stats: DiffStats | null | undefined): string {
+  if (!stats) return "The changes weren't recorded";
   const parts: string[] = [];
 
   const bullets = (
     [
       [stats.bullets_edited, "edited"],
       [stats.bullets_moved, "moved"],
-      [stats.bullets_removed, "removed"],
+      [stats.bullets_removed, "left out"],
     ] as const
   ).filter(([n]) => n > 0);
   if (bullets.length) {
@@ -26,22 +26,15 @@ export function describeDiff(stats: DiffStats | null | undefined, diff?: ResumeD
   }
 
   const entries: string[] = [];
-  if (stats.entries_removed) entries.push(`${plural(stats.entries_removed, "entry", "entries")} dropped`);
-  if (stats.entries_moved) entries.push(`${plural(stats.entries_moved, "entry", "entries")} reordered`);
+  if (stats.entries_removed) entries.push(`${plural(stats.entries_removed, "entry", "entries")} left out`);
+  if (stats.entries_moved) entries.push(`${plural(stats.entries_moved, "entry", "entries")} moved`);
   if (entries.length) parts.push(listJoin(entries));
 
-  if (diff) {
-    const extras: string[] = [];
-    const headerChanged =
-      diff.basics.some((f) => f.status !== "unchanged") ||
-      diff.profiles.some((p) => p.status === "removed" || p.moved);
-    if (headerChanged) extras.push("header updated");
-    const itemsChanged = diff.entries.some(
-      (e) => e.status === "kept" && e.items.some((i) => i.status === "removed" || i.moved),
-    );
-    if (itemsChanged) extras.push("skills or tags adjusted");
-    if (extras.length) parts.push(listJoin(extras));
-  }
+  if (stats.header_changed) parts.push("summary or contact details changed");
+  const skills = [stats.skills_moved && "reordered", stats.skills_removed && "shortened"].filter(
+    (s): s is "reordered" | "shortened" => Boolean(s),
+  );
+  if (skills.length) parts.push(`skills ${listJoin(skills)}`);
 
   return parts.length ? parts.join("; ") : SAME_AS_MASTER;
 }

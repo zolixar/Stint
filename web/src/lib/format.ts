@@ -1,5 +1,7 @@
 const DAY = 86_400_000;
 
+export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
 const dateFmt = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
 const dateYearFmt = new Intl.DateTimeFormat("en-US", {
   month: "short",
