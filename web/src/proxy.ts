@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { isLocal } from "@/lib/local-host";
+import { isLocal } from "@/lib/local-host.mjs";
 
 /**
  * There is no sign-in: only this computer can connect. But a website can point its own name at
@@ -8,7 +8,7 @@ import { isLocal } from "@/lib/local-host";
  * carries that name. `request.nextUrl` doesn't, because Next puts its own address there.
  *
  * Without a `matcher` this runs for every path: pages, server actions, `/backend`, static files.
- * instrumentation.ts takes care of what Next would answer before it gets here.
+ * lib/dev-guard.mjs takes care of what Next would answer before it gets here.
  */
 export function proxy(request: NextRequest) {
   if (isLocal(request.headers.get("host"))) return;
