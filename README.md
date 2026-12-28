@@ -78,9 +78,9 @@ The ATS check shows what general-purpose programs read from your PDF. It isn't a
 
 ## Data and privacy
 
-The FastAPI backend stores SQLite data, PDFs, archived listings, interview briefs, and other local files under `~/.stint/` by default. Migrations run at startup. Set `STINT_DATA_DIR` to change the location. An explicit `STINT_DATABASE_URL` takes precedence for the database.
+The FastAPI backend stores SQLite data, PDFs, archived listings, interview briefs, and other local files under `~/.stint/` by default. Migrations run at startup. Set `STINT_DATA_DIR` to change the location. You can move the folder: the database refers to its files by their place inside it. An explicit `STINT_DATABASE_URL` takes precedence for the database.
 
-**Keep the web app and main API on loopback.** They have no sign-in. The web app can read and change your data through the API. Both refuse requests that aren't addressed to `localhost`, `127.0.0.1`, or `[::1]`, so a website can't read your data by pointing its own domain at your computer. Use the separate phone server for iPhone access.
+**Keep the web app and main API on loopback.** They have no sign-in. The web app can read and change your data through the API. Both refuse requests that aren't addressed to `localhost`, `127.0.0.1`, or `[::1]`, so a website can't read your data by pointing its own domain at your computer. They also refuse requests that other websites make through your browser, and can't be shown in another site's frame. Use the separate phone server for iPhone access.
 
 To change backend settings, copy [`backend/.env.example`](backend/.env.example) to `backend/.env` and restart the backend. Keep personal files outside the checkout. Git ignores local configuration, common resume exports, and the `private/` directory, but edits to tracked examples still appear in diffs.
 
@@ -90,7 +90,7 @@ To change backend settings, copy [`backend/.env.example`](backend/.env.example) 
 | Job links | Opens the page you paste, like a browser would, and saves its HTML and text locally. |
 | Wording suggestions | Off until you choose a model in **Settings**, and then only when you ask for them. A model on your computer keeps everything local. OpenAI, or another remote endpoint, receives the job description and a [resume outline](backend/app/services/tailor.py): summary, employers, dates, bullets, projects, and skills, but not your name or contact details. |
 | Public projects | With a GitHub profile on your resume, application and brief views can query GitHub for that username’s public repositories. Stint ranks them locally and caches results for six hours. `STINT_GITHUB_TOKEN` is optional. |
-| Mail | Connecting Gmail or Outlook grants read access. Stint classifies messages locally and saves recruiting metadata, including senders and subjects. OAuth tokens live in the OS keychain. |
+| Mail | Connecting Gmail or Outlook grants read access. Stint classifies messages locally and saves recruiting metadata, including senders and subjects. Of other messages it keeps only the ID, so it doesn't download them again. OAuth tokens live in the OS keychain. |
 | Phone | Enabling phone access starts a separate HTTPS server on port `8010`. Paired phones keep local copies of applications and linked PDFs for offline use. |
 
 <details>
@@ -102,7 +102,7 @@ To change backend settings, copy [`backend/.env.example`](backend/.env.example) 
 - **Gmail** uses a Google desktop OAuth client with the Gmail API enabled. Set `STINT_GMAIL_CLIENT_ID` and `STINT_GMAIL_CLIENT_SECRET`.
 - **Outlook** uses a Microsoft Entra mobile and desktop app with a `http://localhost` redirect and public client flows. Set `STINT_OUTLOOK_CLIENT_ID`. Stint requests `Mail.Read`, `User.Read`, and `offline_access`.
 
-Connect or disconnect accounts under **Email**. Background sync runs every 30 minutes by default. Set `STINT_EMAIL_SYNC_INTERVAL_MIN=0` for manual sync only. Changing data directories does not disconnect accounts in the OS keychain.
+Connect or disconnect accounts under **Email**. Background sync runs every 30 minutes by default and picks up where the last one ended. Set `STINT_EMAIL_SYNC_INTERVAL_MIN=0` for manual sync only. Changing data directories does not disconnect accounts in the OS keychain.
 
 </details>
 
@@ -110,7 +110,7 @@ Connect or disconnect accounts under **Email**. Background sync runs every 30 mi
 
 ### macOS
 
-The Tauri 2 shell runs the web interface in a native window. It starts the backend on port `8000`, Next.js on `3210`, and Ollama if you chose a model on this Mac. It reuses running services and shuts down the ones it started when you quit.
+The Tauri 2 shell runs the web interface in a native window. It starts the backend on port `8000`, Next.js on `3210`, and Ollama if you chose a model on this Mac. It reuses running services, restarts one that crashes, and shuts down the ones it started when you quit. Logs are in `~/.stint/logs/`.
 
 The desktop build needs Xcode Command Line Tools, a stable Rust toolchain, and the backend and web dependencies from the quick start. Run these commands from the repository root.
 
@@ -123,7 +123,7 @@ pnpm dev
 
 Run `pnpm build` in `desktop/` to create `src-tauri/target/release/bundle/macos/Stint.app`. The app still needs this checkout and its dependencies. Set `STINT_ROOT` if you move the checkout.
 
-When the desktop app starts the backend, it watches `~/Resumes` and `~/Job Applications` for PDFs. **Files** keeps a copy of each distinct revision. Set `STINT_WATCH_DIRS` in `backend/.env` to a JSON list of folders, or launch with `STINT_WATCH_ENABLED=false pnpm dev` to disable watching.
+When the desktop app starts the backend, it watches `~/Resumes` and `~/Job Applications` for PDFs. **Files** keeps a copy of each distinct revision. Links to files elsewhere are ignored. Set `STINT_WATCH_DIRS` in `backend/.env` to a JSON list of folders, or `STINT_WATCH_ENABLED=false` there to disable watching.
 
 ### iPhone
 
@@ -131,7 +131,7 @@ When the desktop app starts the backend, it watches `~/Resumes` and `~/Job Appli
 2. On your Mac, open **Phone**, turn on phone access, and choose **Pair an iPhone**.
 3. On the same Wi-Fi network, open Stint on the iPhone and tap **Scan the code**. The Camera app works too. Allow local network access when prompted. The code works once and expires after ten minutes.
 
-Status changes and follow-ups queue offline. If the Mac already changed a status, the phone keeps the Mac’s value and reports the conflict. Revoking a phone blocks future sync. The phone clears its cached data when it next contacts the server.
+For an application at the interview stage, the iPhone also keeps the interview brief. Status changes and follow-ups queue offline. If the Mac already changed a status, the phone keeps the Mac’s value and reports the conflict. Revoking a phone blocks future sync. The phone clears its cached data when it next contacts the server.
 
 ## How it works
 
@@ -149,7 +149,7 @@ flowchart LR
 
 - [Resume import](backend/app/services/resume_import.py) rebuilds sections, dates, wrapped bullets, and columns from the position and style of the text. Its [tests](backend/tests/test_resume_import.py) lay out one resume in several ways and expect the same resume back.
 - [Tailoring](backend/app/services/tailor.py) turns a proposal into a selection of existing IDs and optional text edits. [Validation](backend/app/services/tailoring.py) checks fixed facts, quantities, known technical terms, and word similarity. Stint shows why a proposed edit was rejected. Review the meaning of each change before sending it.
-- [PDF compilation](backend/app/services/compiler.py) runs Typst in a temporary directory with embedded fonts and a fixed creation time for each version. The [extractor checks](backend/app/services/ats.py) compare `pypdf`, `pdfplumber`, and optionally `pdftotext`. A [two-column fixture](backend/tests/fixtures/two_column.typ) tests whether the inspector catches text read out of order.
+- [PDF compilation](backend/app/services/compiler.py) runs Typst in a temporary directory with embedded fonts and a fixed creation time for each version. The [extractor checks](backend/app/services/ats.py) compare `pypdf`, `pdfplumber`, and optionally `pdftotext`. "Postgres" and "PostgreSQL" count as one keyword, as do [other spellings](backend/app/services/lexicon.py) of the same thing. A [two-column fixture](backend/tests/fixtures/two_column.typ) tests whether the inspector catches text read out of order.
 - [Analytics](backend/app/services/analytics.py) replays status changes. An application rejected after an interview still counts toward the interview total. Each result links back to the applications behind it.
 - [Phone sync](backend/app/mobile_app.py) exposes five routes for pairing, application data, linked PDFs, updates, and unpairing. The [iPhone client](mobile/Stint/Services/MacClient.swift) pins the certificate from the QR code and verifies PDF hashes. The phone stores its token in Keychain. The Mac stores a hash of that token.
 

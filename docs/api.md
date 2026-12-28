@@ -4,7 +4,7 @@
 
 ## Main API
 
-The main API listens on `http://127.0.0.1:8000` in the documented setup. It has no authentication. Keep it on loopback. A `Host` other than `localhost`, `127.0.0.1`, or `[::1]` gets a `403`.
+The main API listens on `http://127.0.0.1:8000` in the documented setup. It has no authentication. Keep it on loopback. A `Host` other than `localhost`, `127.0.0.1`, or `[::1]` gets a `403`, and so does a request another website makes through your browser. The web app passes on only its health check, the PDFs, and the saved listing text under `/backend`.
 
 | Method | Path | What it does |
 |---|---|---|
@@ -35,34 +35,34 @@ The main API listens on `http://127.0.0.1:8000` in the documented setup. It has 
 | `GET` | `/api/applications/{id}/snapshots` | List saved snapshots |
 | `GET` | `/api/applications/{id}/snapshots/{sid}/text` | Read the extracted listing text |
 | `GET` | `/api/applications/{id}/snapshots/{sid}/html` | Download the archived HTML |
-| `GET` | `/api/applications/{id}/github-matches` | Public repos ranked against the job description |
-| `GET` | `/api/applications/{id}/brief` | Interview brief data |
-| `GET` | `/api/applications/{id}/brief.pdf` | One-page interview brief PDF |
+| `GET` | `/api/applications/{id}/github-matches` | Public repos ranked against the job description. Falls back to an older answer when GitHub can't be reached, unless `?refresh=true` |
+| `GET` | `/api/applications/{id}/brief` | Interview brief data. `?master_id=` compares with that resume instead of the version made for the job |
+| `GET` | `/api/applications/{id}/brief.pdf` | One-page interview brief PDF. Built once and kept until its content changes (`ETag`) |
 | `GET` | `/api/applications/{id}/emails` | Recruiting emails matched to the application |
 | `GET` | `/api/analytics` | Response rates, nested funnel, results by resume and by week (`?days=`) |
-| `GET` | `/api/email/accounts` | Connected mail accounts |
+| `GET` | `/api/email/accounts` | Connected mail accounts, or why the keychain couldn't be read |
 | `POST` | `/api/email/{provider}/connect` | Start read-only PKCE sign-in. Returns the authorization URL |
-| `POST` | `/api/email/{provider}/disconnect` | Forget account and remove keychain tokens |
+| `POST` | `/api/email/{provider}/disconnect` | Forget account and remove keychain tokens (`503` if the keychain refuses) |
 | `POST` | `/api/email/sync` | Fetch, classify, and match new recruiting mail |
 | `GET` | `/api/email/events` | List classified emails, optionally filtered by `?unmatched=true` |
-| `PATCH` | `/api/email/events/{id}` | Assign an email to an application |
+| `PATCH` | `/api/email/events/{id}` | Assign an email to an application. What it did to another one is taken back |
 | `GET` | `/api/library/status` | Watcher state and watched folders |
 | `GET` | `/api/library/files` | Deduplicated PDF revisions seen in watched folders |
 | `POST` | `/api/library/scan` | Trigger folder scan now |
 | `PATCH` | `/api/library/files/{id}` | Link a library PDF to an application |
-| `GET` | `/api/library/files/{id}/pdf` | Stored PDF copy |
+| `GET` | `/api/library/files/{id}/pdf` | Stored PDF copy (`409` if it was changed on disk) |
 | `GET/PUT` | `/api/mobile` | Phone server status and paired devices / toggle on or off |
 | `POST` | `/api/mobile/pairing` | Issue one-time pairing link and QR code |
 | `DELETE` | `/api/mobile/devices/{id}` | Revoke a paired phone |
 
 ## Phone API
 
-Turn on phone access to start the separate HTTPS server on port `8010`. Every route except pairing requires a device bearer token. See the [phone API implementation](../backend/app/mobile_app.py) and [sync models](../backend/app/schemas/mobile.py).
+Turn on phone access to start the separate HTTPS server on port `8010`. Every route except pairing requires a device bearer token. The server turns away requests with an `Origin`, which browsers send and the app doesn't, names other than its own addresses, and bodies over 64 KB. Five wrong codes end a pairing code. See the [phone API implementation](../backend/app/mobile_app.py) and [sync models](../backend/app/schemas/mobile.py).
 
 | Method | Path | What it does |
 |---|---|---|
 | `POST` | `/mobile/v1/pair` | Exchange one-time code for a per-device bearer token |
-| `GET` | `/mobile/v1/sync` | Applications, documents, and history. Returns `304` if unchanged (`If-None-Match`) |
+| `GET` | `/mobile/v1/sync` | Applications, documents, history, and the brief of each one at the interview stage. Returns `304` if unchanged (`If-None-Match`) |
 | `GET` | `/mobile/v1/pdfs/{sha256}` | Fetch a linked PDF by content hash, or `404` if bytes changed/removed |
 | `PATCH` | `/mobile/v1/applications/{id}` | Update status or follow-up date. Returns `409` on status conflict |
 | `DELETE` | `/mobile/v1/device` | Unpair this phone |

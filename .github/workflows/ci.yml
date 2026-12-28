@@ -28,12 +28,18 @@ jobs:
           cache: pip
           cache-dependency-path: backend/pyproject.toml
 
+      # Another version can lay out a PDF differently, so moving to one is a change of its own.
       - name: Install Typst and poppler
+        env:
+          TYPST_VERSION: "0.15.1"
+          TYPST_SHA256: a6d077d0a95eed5a2eba715b2dae06be954f624ccbf85758a03f389ded33118c
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends poppler-utils xz-utils
-          curl -fsSL https://github.com/typst/typst/releases/latest/download/typst-x86_64-unknown-linux-musl.tar.xz \
-            | tar -xJ --strip-components=1 --wildcards '*/typst'
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "https://github.com/typst/typst/releases/download/v$TYPST_VERSION/typst-x86_64-unknown-linux-musl.tar.xz"
+          echo "$TYPST_SHA256  typst-x86_64-unknown-linux-musl.tar.xz" | sha256sum --check
+          tar -xJf typst-x86_64-unknown-linux-musl.tar.xz --strip-components=1 --wildcards '*/typst'
           sudo mv typst /usr/local/bin/typst
           typst --version
           pdftotext -v
@@ -75,6 +81,9 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Verify the API types are up to date
+        run: pnpm exec openapi-typescript openapi.json | diff -u src/lib/api/schema.d.ts -
 
       - name: Typecheck, lint, test, and build
         run: |
