@@ -4,7 +4,7 @@ import { refreshGitHubMatches } from "@/app/actions";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { api, unwrap } from "@/lib/api/client";
 import type { GitHubMatches as Matches } from "@/lib/api/types";
-import { formatDate } from "@/lib/format";
+import { formatDate, safeHttpUrl } from "@/lib/format";
 
 /** Your public repositories that best back up this job's requirements. Read-only. */
 export async function GitHubMatches({ applicationId }: { applicationId: number }) {
@@ -33,7 +33,12 @@ export async function GitHubMatches({ applicationId }: { applicationId: number }
         <ol className="mt-3 space-y-4">
           {data.matches.map((m) => (
             <li key={m.url}>
-              <a href={m.url} target="_blank" rel="noreferrer" className="font-medium text-blue-pencil">
+              <a
+                href={safeHttpUrl(m.url)?.href}
+                target="_blank"
+                rel="noreferrer"
+                className="font-medium text-blue-pencil"
+              >
                 {m.name}
               </a>
               {m.description && <p className="text-sm">{m.description}</p>}

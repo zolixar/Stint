@@ -197,7 +197,7 @@ function EngineMatrix({ engines }: { engines: EngineResult[] }) {
           "None"
         ) : (
           <span className="text-red-pencil">
-            {e.glyph_issues.map((g) => `${g.count} ${g.kind.replace("_", " ")}`).join(", ")}
+            {e.glyph_issues.map((g) => `${g.count} ${g.kind.replaceAll("_", " ")}`).join(", ")}
           </span>
         ),
     },

@@ -1,16 +1,18 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { Suspense } from "react";
 
 import { compileVersion, runAtsTest } from "@/app/actions";
 import { AtsInspector } from "@/components/ats-inspector";
 import { AreaField } from "@/components/fields";
-import { ActionForm, SubmitButton } from "@/components/forms";
+import { ActionForm, FormError, SubmitButton } from "@/components/forms";
 import { MarkApplied } from "@/components/next-step-panel";
 import { PageHeader } from "@/components/page-header";
 import { ProofDiff } from "@/components/proof-diff";
-import { api, getApplication, getMaster } from "@/lib/api/client";
-import type { ATSReport, Version } from "@/lib/api/types";
+import { api, getApplication, getMaster, unwrap } from "@/lib/api/client";
+import { CLOSED_STATUSES, type Application, type ATSReport, type Version } from "@/lib/api/types";
+import { BUILD_PROBLEM } from "@/lib/build-problem";
 import { SAME_AS_MASTER, describeDiff } from "@/lib/diff-text";
 import { formatDate, plural, shortSha } from "@/lib/format";
 import { orNotFound, orNull, routeId } from "@/lib/page";
@@ -73,7 +75,7 @@ async function VersionView({
               <a href={pdf} className="btn no-underline" download>
                 Download PDF
               </a>
-              {application?.status === "Saved" && <MarkApplied applicationId={application.id} />}
+              {application && <Applied application={application} />}
             </>
           ) : (
             <BuildPdf versionId={id} />
@@ -124,9 +126,7 @@ async function VersionView({
               </div>
             </>
           ) : (
-            <p className="text-graphite">
-              The PDF isn&apos;t built yet. Your version is saved, so you can build it at any time.
-            </p>
+            <NotBuilt />
           ))}
 
         {tab === "changes" &&
@@ -174,6 +174,46 @@ async function VersionView({
           </>
         )}
       </div>
+    </>
+  );
+}
+
+/** Mark the job as applied, and once you did, what comes after that. */
+function Applied({ application: a }: { application: Application }) {
+  if (a.status === "Saved") return <MarkApplied applicationId={a.id} />;
+  if (CLOSED_STATUSES.has(a.status)) return null;
+  return (
+    <p className="py-1.5 text-sm text-graphite">
+      {a.applied_at ? `Applied on ${formatDate(a.applied_at)}.` : "Applied."}{" "}
+      <Link href={`/applications/${a.id}#follow-up`} className="text-blue-pencil">
+        {a.next_follow_up_at ? `Follow up on ${formatDate(a.next_follow_up_at)}` : "Set a reminder to follow up"}
+      </Link>
+    </p>
+  );
+}
+
+/** Why there is no PDF: what just went wrong, or else what would go wrong. */
+async function NotBuilt() {
+  const [problem, tools] = await Promise.all([
+    cookies().then((all) => all.get(BUILD_PROBLEM)?.value),
+    unwrap(api.GET("/api/system/tools")).catch(() => []),
+  ]);
+  const typst = tools.find((t) => t.name === "typst");
+  return (
+    <>
+      <p className="text-graphite">
+        The PDF isn&apos;t built yet. Your version is saved, so you can build it at any time.
+      </p>
+      {typst && !typst.available ? (
+        <p className="mt-3 border-l-2 border-red-pencil pl-3 text-red-pencil">
+          It needs a free tool called Typst, which isn&apos;t installed.{" "}
+          <Link href="/settings#tools" className="text-blue-pencil">
+            How to install it
+          </Link>
+        </p>
+      ) : (
+        problem && <FormError>{problem}</FormError>
+      )}
     </>
   );
 }

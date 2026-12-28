@@ -57,6 +57,26 @@ describe("ResumeSheet", () => {
     expect(dateRange("2023-03", null)).toBe("Mar 2023 – Present");
     expect(dateRange(null, null)).toBe("");
     expect(dateRange(null, "2026-12")).toBe("Dec 2026"); // same as the PDF template
+    expect(dateRange("2022", "2022")).toBe("2022"); // this too
+  });
+
+  it("shows nothing for dates that are still being typed", () => {
+    for (const typing of ["-", "20", "-03", "2023-1"]) expect(formatYearMonth(typing), typing).toBe("");
+    expect(formatYearMonth("2023-13")).toBe("2023");
+    expect(dateRange("2023-03", "-")).toBe("Mar 2023");
+  });
+
+  it("shows where a school is, as the PDF does", () => {
+    const education = [{ ...sampleResume.education![0], location: "Urbana, IL", score: "GPA 3.8" }];
+    const html = renderToStaticMarkup(createElement(ResumeSheet, { resume: { ...sampleResume, education } }));
+    expect(html).toContain("Urbana, IL");
+    expect(html).toContain("B.S. in Computer Science - GPA 3.8");
+  });
+
+  it("has no headings beside the form, which has the same ones", () => {
+    const html = renderToStaticMarkup(createElement(ResumeSheet, { resume: sampleResume, preview: true }));
+    expect(html).toContain("Experience");
+    expect(html).not.toMatch(/<h\d/);
   });
 
   it("reads like the page: links without https, and no internal ids", () => {
@@ -193,6 +213,54 @@ describe("ProofDiff", () => {
     // Right column reflects tailored order: SQL, Python
     expect(html).toContain("<span>SQL</span><span>, Python</span>");
     expect(html).toContain("left out Bash; reordered");
+    // The single column of a narrow screen has the new order, with what was cut struck out.
+    expect(html).toContain(
+      '<span>SQL</span><span>, Python</span><span>, <del class="mark-del">Bash</del></span>',
+    );
+  });
+
+  it("puts away what stayed the same when only changes are wanted, volunteering included", () => {
+    const entry = (section: "experience" | "volunteering", id: string, bullets: ResumeDiff["entries"][0]["bullets"]) => ({
+      section,
+      id,
+      title: `Title of ${id}`,
+      status: "kept" as const,
+      moved: false,
+      from_index: 0,
+      to_index: 0,
+      bullets,
+      items: [],
+    });
+    const bullet = (id: string, after: string) => ({
+      id,
+      status: after === "Same." ? ("unchanged" as const) : ("edited" as const),
+      moved: false,
+      from_index: 0,
+      to_index: 0,
+      before: "Same.",
+      after,
+    });
+    const diff = {
+      base: sampleResume,
+      basics: [],
+      profiles: [],
+      entries: [
+        entry("experience", "exp.ledgerline", [bullet("a", "Same.")]),
+        entry("volunteering", "vol.library", [bullet("b", "Same."), bullet("c", "Different.")]),
+      ],
+      stats: {},
+    } as unknown as ResumeDiff;
+    const html = renderToStaticMarkup(createElement(ProofDiff, { diff }));
+    const quiet = "group-has-[.only-changes:checked]/proof:hidden";
+    expect(html).toContain("Changes only");
+    const [experience, volunteering] = html.split("<section").slice(1);
+    expect(experience.split(">")[0]).toContain(quiet);
+    expect(volunteering.split(">")[0]).not.toContain(quiet);
+    expect(volunteering).toContain("Title of vol.library");
+    expect(volunteering.split(quiet).length - 1).toBe(1); // only the bullet that stayed the same
+    // Heard rather than seen, the two columns have names, and the same line isn't said twice.
+    expect(volunteering).toContain('<span class="sr-only">Before: </span>');
+    expect(experience).toContain('aria-hidden="true"');
   });
 });
 
@@ -262,6 +330,29 @@ describe("AtsInspector", () => {
     expect(html).toContain("<mark class=\"bg-blue-wash text-blue-pencil\">Python</mark>");
     expect(html).toContain("LibertinusSerif");
     expect(html).not.toContain("ABCDEF+LibertinusSerif");
+  });
+
+  it("explains a program that failed and one that isn't installed", () => {
+    const report: ATSReport = {
+      generated_at: "2026-06-15T12:00:00Z",
+      pdf_sha256: "abcdef0123456789",
+      page_count: 1,
+      fonts: [],
+      engines: [
+        { engine: "pypdf", status: "error", detail: "PdfReadError: broken" },
+        { engine: "pdftotext", status: "skipped", detail: "`pdftotext` was not found" },
+      ],
+      flags: [
+        { severity: "warning", code: "engine_error", message: "PdfReadError: broken", engines: ["pypdf"] },
+        { severity: "info", code: "engine_skipped", message: "`pdftotext` was not found", engines: ["pdftotext"] },
+        { severity: "error", code: "no_extractors_succeeded", message: "No program could read this PDF", engines: [] },
+      ],
+      passed: false,
+    } as unknown as ATSReport;
+    const html = renderToStaticMarkup(createElement(AtsInspector, { report }));
+    expect(html).toContain("No program could read this PDF");
+    expect(html).toContain("PdfReadError: broken");
+    expect(html).not.toContain("Software can read this PDF");
   });
 
   it("highlights whole-token keywords without false substring or acronym matches", () => {

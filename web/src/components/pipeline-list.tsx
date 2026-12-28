@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { setApplicationStatus } from "@/app/actions";
 import { StatusSelect } from "@/components/forms";
@@ -26,6 +26,7 @@ export function PipelineList({
   hasResume: boolean;
   nowIso: string;
 }) {
+  const filterId = useId();
   const [query, setQuery] = useState("");
   const [hideClosed, setHideClosed] = useState(false);
   const now = new Date(nowIso);
@@ -44,11 +45,11 @@ export function PipelineList({
     <div className="mt-10">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rule pb-4">
         <div className="flex flex-wrap items-center gap-3">
-          <label className="sr-only" htmlFor="pipeline-filter">
+          <label className="sr-only" htmlFor={filterId}>
             Filter applications
           </label>
           <input
-            id="pipeline-filter"
+            id={filterId}
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}

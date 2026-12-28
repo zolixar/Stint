@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 
-import { chooseTailoring } from "@/app/actions";
+import { chooseTailoring, forgetApiKey } from "@/app/actions";
 import { TextField } from "@/components/fields";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import type { TailoringStatus } from "@/lib/api/types";
@@ -37,105 +37,113 @@ export function TailoringSettings({ status }: { status: TailoringStatus }) {
   );
 
   return (
-    <ActionForm
-      action={async (prev, form) => {
-        const state = await chooseTailoring(prev, form);
-        if (state?.ok) setReplacing(false);
-        return state;
-      }}
-      aria-label="Wording suggestions"
-      className="mt-4"
-    >
-      <fieldset className="border-t border-rule">
-        <legend className="sr-only">Wording suggestions</legend>
-        {option(
-          "keywords",
-          "No suggestions",
-          "Stint only changes the order: what fits the job goes first. Nothing leaves this Mac.",
-        )}
-        {option(
-          "openai",
-          "OpenAI, with your own key",
-          <>
-            When you ask for suggestions, the job description and your summary, jobs, projects and skills go to{" "}
-            {status.openai_host ?? "the API"}. Your name and contact details don&apos;t. OpenAI bills you for
-            what you use.
-          </>,
-          askKey ? (
-            <TextField
-              label="API key"
-              name="api_key"
-              type="password"
-              spellCheck={false}
-              placeholder="sk-…"
-              hint={
-                <>
-                  {status.openai_host === "api.openai.com" && (
-                    <>
-                      Create one at{" "}
-                      <a
-                        href="https://platform.openai.com/api-keys"
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-blue-pencil"
-                      >
-                        platform.openai.com
-                      </a>
-                      .{" "}
-                    </>
-                  )}
-                  Stint keeps it in this Mac&apos;s keychain and uses {status.openai_model}.
-                </>
-              }
-            />
-          ) : (
+    <>
+      <ActionForm
+        action={async (prev, form) => {
+          const state = await chooseTailoring(prev, form);
+          if (state?.ok) setReplacing(false);
+          return state;
+        }}
+        aria-label="Wording suggestions"
+        className="mt-4"
+      >
+        <fieldset className="border-t border-rule">
+          <legend className="sr-only">Wording suggestions</legend>
+          {option(
+            "keywords",
+            "No suggestions",
+            "Stint only changes the order: what fits the job goes first. Nothing leaves this Mac.",
+          )}
+          {option(
+            "openai",
+            "OpenAI, with your own key",
             <>
-              <p className="text-graphite">
-                {status.openai_key === "app"
-                  ? "Your key is saved in this Mac's keychain."
-                  : "Using the key from Stint's .env file."}{" "}
-                Model: {status.openai_model}.
-              </p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                <button type="button" className="btn-quiet" onClick={() => setReplacing(true)}>
+              When you ask for suggestions, the job description and your summary, jobs, projects and skills go to{" "}
+              {status.openai_host ?? "the API"}. Your name and contact details don&apos;t. OpenAI bills you for
+              what you use.
+            </>,
+            askKey ? (
+              <TextField
+                label="API key"
+                name="api_key"
+                type="password"
+                spellCheck={false}
+                placeholder="sk-…"
+                hint={
+                  <>
+                    {status.openai_host === "api.openai.com" && (
+                      <>
+                        Create one at{" "}
+                        <a
+                          href="https://platform.openai.com/api-keys"
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-blue-pencil"
+                        >
+                          platform.openai.com
+                        </a>
+                        .{" "}
+                      </>
+                    )}
+                    Stint keeps it in this Mac&apos;s keychain and uses {status.openai_model}.
+                  </>
+                }
+              />
+            ) : (
+              <>
+                <p className="text-graphite">
+                  {status.openai_key === "app"
+                    ? "Your key is saved in this Mac's keychain."
+                    : "Using the key from Stint's .env file."}{" "}
+                  Model: {status.openai_model}.
+                </p>
+                <button type="button" className="btn-quiet mt-2" onClick={() => setReplacing(true)}>
                   Use another key
                 </button>
-                {status.openai_key === "app" && (
-                  <SubmitButton quiet pending="Removing…" name="forget_key" value="1">
-                    Remove this key
-                  </SubmitButton>
-                )}
-              </div>
-            </>
-          ),
-        )}
-        {option(
-          "ollama",
-          "A model on this Mac",
-          "Runs in a free app called Ollama, so nothing leaves this Mac. It takes a download of several gigabytes and a fairly powerful Mac.",
-          status.provider === "ollama" && status.ready ? (
-            <p className="text-graphite">Ollama is running with {status.ollama_model}.</p>
-          ) : (
-            <ol className="list-decimal space-y-1.5 pl-5 text-graphite">
-              <li>
-                Install Ollama from{" "}
-                <a href="https://ollama.com/download" target="_blank" rel="noreferrer" className="text-blue-pencil">
-                  ollama.com
-                </a>{" "}
-                and open it.
-              </li>
-              <li>
-                In the Terminal app, run{" "}
-                <code className="font-mono text-sm text-ink select-all">ollama pull {status.ollama_model}</code>
-              </li>
-              <li>Save this choice.</li>
-            </ol>
-          ),
-        )}
-      </fieldset>
-      <div className="mt-4">
-        <SubmitButton pending="Saving…">Save</SubmitButton>
-      </div>
-    </ActionForm>
+              </>
+            ),
+          )}
+          {option(
+            "ollama",
+            "A model on this Mac",
+            "Runs in a free app called Ollama, so nothing leaves this Mac. It takes a download of several gigabytes and a fairly powerful Mac.",
+            status.provider === "ollama" && status.ready ? (
+              <p className="text-graphite">Ollama is running with {status.ollama_model}.</p>
+            ) : (
+              <ol className="list-decimal space-y-1.5 pl-5 text-graphite">
+                <li>
+                  Install Ollama from{" "}
+                  <a href="https://ollama.com/download" target="_blank" rel="noreferrer" className="text-blue-pencil">
+                    ollama.com
+                  </a>{" "}
+                  and open it.
+                </li>
+                <li>
+                  In the Terminal app, run{" "}
+                  <code className="font-mono text-sm text-ink select-all">ollama pull {status.ollama_model}</code>
+                </li>
+                <li>Save this choice.</li>
+              </ol>
+            ),
+          )}
+        </fieldset>
+        <div className="mt-4">
+          <SubmitButton pending="Saving…">Save</SubmitButton>
+        </div>
+      </ActionForm>
+      {/* A form of its own, so that Enter in the one above can only ever save. */}
+      {status.openai_key === "app" && (
+        <ActionForm
+          action={() => forgetApiKey()}
+          aria-label="Saved API key"
+          className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-rule pt-4"
+        >
+          <p className="text-sm text-graphite">Your OpenAI key is in this Mac&apos;s keychain.</p>
+          <SubmitButton quiet pending="Removing…">
+            Remove this key
+          </SubmitButton>
+        </ActionForm>
+      )}
+    </>
   );
 }

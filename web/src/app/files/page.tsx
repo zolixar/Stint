@@ -105,7 +105,6 @@ async function FilesView() {
                           <ActionForm action={linkLibraryFile} className="flex flex-wrap items-center gap-2">
                             <input type="hidden" name="file_id" value={f.id} />
                             <ApplicationSelect
-                              id={`link-${f.id}`}
                               label={`Application for ${f.name}`}
                               value={f.job_application_id}
                               applications={appOptions}

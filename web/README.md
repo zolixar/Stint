@@ -2,7 +2,7 @@
 
 The Next.js app displays the application pipeline, resume editor, version diffs, and PDF extraction reports. Follow the [quick start](../README.md#quick-start) to install the backend and load the demo.
 
-From `web/`, use Node.js 24 and pnpm 11.
+From `web/`, use Node.js 24 (or 22.13+ on the 22.x line) and pnpm 11.
 
 ```bash
 pnpm install --frozen-lockfile

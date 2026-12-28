@@ -226,59 +226,62 @@ function Weeks({ data }: { data: Analytics }) {
           <span aria-hidden className="size-2.5 rounded-[2px] bg-pencil-grey" /> No reply so far
         </li>
       </ul>
-      <ol className="mt-4 flex max-w-2xl border-b border-rule">
-        {weeks.map((w, idx) => {
-          const label = formatDate(`${w.starts_on}T00:00`);
-          const silent = w.sent - w.replied;
-          const bar = (n: number) => ({ height: `${(n / max) * PLOT_PX}px` });
-          const alignTip =
-            idx === 0
-              ? "left-0"
-              : idx === weeks.length - 1
-                ? "right-0"
-                : "left-1/2 -translate-x-1/2";
-          return (
-            <li
-              key={w.starts_on}
-              tabIndex={0}
-              aria-label={`Week of ${label}: ${w.sent} sent, ${w.replied} got a reply`}
-              className="group relative flex min-w-0 flex-1 flex-col items-center justify-end hover:bg-wash"
-              style={{ height: PLOT_PX + 24 }}
-            >
-              {w.sent > 0 && <span className="text-xs">{w.sent}</span>}
-              <span className="flex w-full max-w-6 flex-col gap-0.5 px-0.5">
-                {silent > 0 && (
-                  <span className="block rounded-t-[4px] bg-pencil-grey" style={bar(silent)} />
-                )}
-                {w.replied > 0 && (
-                  <span
-                    className={`block bg-ink ${silent === 0 ? "rounded-t-[4px]" : ""}`}
-                    style={bar(w.replied)}
-                  />
-                )}
-              </span>
-              <span
-                role="presentation"
-                className={`pointer-events-none absolute bottom-full z-10 mb-1 hidden whitespace-nowrap rounded-[3px] border border-rule bg-sheet px-2.5 py-1.5 text-xs group-hover:block group-focus:block ${alignTip}`}
+      {/* A box that scrolls also clips, so it reaches up far enough for the notes over the bars. */}
+      <div className="-mt-14 max-w-2xl overflow-x-auto pt-[4.5rem]">
+        <ol className="flex min-w-[26rem] border-b border-rule">
+          {weeks.map((w, idx) => {
+            const label = formatDate(`${w.starts_on}T00:00`);
+            const silent = w.sent - w.replied;
+            const bar = (n: number) => ({ height: `${(n / max) * PLOT_PX}px` });
+            const alignTip =
+              idx === 0
+                ? "left-0"
+                : idx === weeks.length - 1
+                  ? "right-0"
+                  : "left-1/2 -translate-x-1/2";
+            return (
+              <li
+                key={w.starts_on}
+                tabIndex={0}
+                aria-label={`Week of ${label}: ${w.sent} sent, ${w.replied} got a reply`}
+                className="group relative flex min-w-0 flex-1 flex-col items-center justify-end hover:bg-wash"
+                style={{ height: PLOT_PX + 24 }}
               >
-                <span className="block text-graphite">Week of {label}</span>
-                <span className="block">
-                  <strong>{w.sent}</strong> sent
+                {w.sent > 0 && <span className="text-xs">{w.sent}</span>}
+                <span className="flex w-full max-w-6 flex-col gap-0.5 px-0.5">
+                  {silent > 0 && (
+                    <span className="block rounded-t-[4px] bg-pencil-grey" style={bar(silent)} />
+                  )}
+                  {w.replied > 0 && (
+                    <span
+                      className={`block bg-ink ${silent === 0 ? "rounded-t-[4px]" : ""}`}
+                      style={bar(w.replied)}
+                    />
+                  )}
                 </span>
-                <span className="block">
-                  <strong>{w.replied}</strong> got a reply
+                <span
+                  role="presentation"
+                  className={`pointer-events-none absolute bottom-full z-10 mb-1 hidden whitespace-nowrap rounded-[3px] border border-rule bg-sheet px-2.5 py-1.5 text-xs group-hover:block group-focus:block ${alignTip}`}
+                >
+                  <span className="block text-graphite">Week of {label}</span>
+                  <span className="block">
+                    <strong>{w.sent}</strong> sent
+                  </span>
+                  <span className="block">
+                    <strong>{w.replied}</strong> got a reply
+                  </span>
                 </span>
-              </span>
-            </li>
-          );
-        })}
-      </ol>
-      <div aria-hidden className="flex max-w-2xl text-xs text-graphite">
-        {weeks.map((w, i) => (
-          <span key={w.starts_on} className="flex min-w-0 flex-1 justify-center whitespace-nowrap pt-1.5">
-            {(weeks.length - 1 - i) % every === 0 && formatDate(`${w.starts_on}T00:00`)}
-          </span>
-        ))}
+              </li>
+            );
+          })}
+        </ol>
+        <div aria-hidden className="flex min-w-[26rem] text-xs text-graphite">
+          {weeks.map((w, i) => (
+            <span key={w.starts_on} className="flex min-w-0 flex-1 justify-center whitespace-nowrap pt-1.5">
+              {(weeks.length - 1 - i) % every === 0 && formatDate(`${w.starts_on}T00:00`)}
+            </span>
+          ))}
+        </div>
       </div>
     </section>
   );

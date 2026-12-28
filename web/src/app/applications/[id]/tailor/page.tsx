@@ -33,10 +33,9 @@ async function TailorView({
   const id = await routeId(params);
   const sp = await searchParams;
   const application = await orNotFound(getApplication(id));
-  const [masters, status, brief] = await Promise.all([
+  const [masters, status] = await Promise.all([
     unwrap(api.GET("/api/master-resumes")),
     unwrap(api.GET("/api/system/tailoring")),
-    unwrap(getBrief(id)),
   ]);
   const back = { href: `/applications/${id}`, label: application.company };
 
@@ -67,6 +66,8 @@ async function TailorView({
       }),
     );
   }
+
+  const [brief, ranked] = await Promise.all([unwrap(getBrief(id, master.id)), propose("keywords")]);
 
   // Asking a model can cost money and sends text away, so that only ever happens on a click.
   async function suggest(): Promise<{ proposal?: TailorProposal; failure?: string }> {
@@ -107,7 +108,7 @@ async function TailorView({
 
       <TailorDesk
         key={`${master.id}-${master.updated_at}`}
-        ranked={await propose("keywords")}
+        ranked={ranked}
         status={status}
         suggest={suggest}
         masterId={master.id}

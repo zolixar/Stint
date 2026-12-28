@@ -1,20 +1,17 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 
 import { PageHeader } from "@/components/page-header";
 
 export default function ErrorPage({
   error,
-  reset,
-  unstable_retry,
+  retry,
 }: {
   error: Error & { digest?: string };
-  reset: () => void;
-  unstable_retry?: () => void;
+  /** Asks the server for the page again, then shows it. */
+  retry: () => void;
 }) {
-  const router = useRouter();
   const [pending, start] = useTransition();
   const [offline, setOffline] = useState(false);
 
@@ -30,17 +27,6 @@ export default function ErrorPage({
     };
   }, [error]);
 
-  const tryAgain = () => {
-    if (unstable_retry) {
-      unstable_retry();
-      return;
-    }
-    start(() => {
-      router.refresh();
-      reset();
-    });
-  };
-
   return (
     <div className="max-w-prose">
       <PageHeader title={offline ? "Stint's engine isn't running" : "This page couldn't load"}>
@@ -48,7 +34,7 @@ export default function ErrorPage({
           ? "Quit Stint and open it again. Everything you saved is still on this Mac."
           : "Something unexpected happened. Everything you saved is still on this Mac."}
       </PageHeader>
-      <button type="button" onClick={tryAgain} disabled={pending} className="btn mt-6">
+      <button type="button" onClick={() => start(retry)} disabled={pending} className="btn mt-6">
         {pending ? "Trying…" : "Try again"}
       </button>
       {offline && (

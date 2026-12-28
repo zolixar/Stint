@@ -12,7 +12,8 @@ export function SaveCopy({ name, resume }: { name: string; resume: Resume }) {
     link.href = url;
     link.download = `${name.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "resume"}.json`;
     link.click();
-    URL.revokeObjectURL(url);
+    // The Mac app's web view reads the file a moment after the click.
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   return (
     <button type="button" className="btn-quiet" onClick={save}>

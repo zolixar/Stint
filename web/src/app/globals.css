@@ -70,7 +70,7 @@
 
 @layer components {
   .field {
-    @apply w-full rounded-[3px] border border-rule bg-sheet px-2.5 py-1.5 text-ink placeholder:text-graphite/70;
+    @apply w-full rounded-[3px] border border-rule bg-sheet px-2.5 py-1.5 text-ink placeholder:text-graphite;
   }
   .field:focus-visible {
     outline-offset: 0;

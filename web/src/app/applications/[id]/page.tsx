@@ -169,7 +169,7 @@ async function ApplicationView({ params }: { params: Promise<{ id: string }> }) 
 
 function Aside({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
-    <section aria-labelledby={`${id}-heading`}>
+    <section id={id} aria-labelledby={`${id}-heading`} className="scroll-mt-6">
       <h2 id={`${id}-heading`} className="mb-2.5 font-serif text-xl font-semibold">
         {title}
       </h2>
@@ -181,9 +181,10 @@ function Aside({ id, title, children }: { id: string; title: string; children: R
 function Description({ application: a, now }: { application: Application; now: Date }) {
   const saved = a.archived_jd_markdown;
   const form = (
-    <ActionForm key={saved ?? ""} action={updateApplication} className="mt-3 space-y-3" aria-label="Job description">
+    <ActionForm action={updateApplication} className="mt-3 space-y-3" aria-label="Job description">
       <input type="hidden" name="application_id" value={a.id} />
       <AreaField
+        key={saved ?? ""} // starts from the saved text again, while the form can still say "Saved."
         label="The whole text of the listing"
         name="archived_jd_markdown"
         rows={12}
@@ -317,15 +318,15 @@ function EditDetails({ application: a }: { application: Application }) {
     <details>
       <summary className="cursor-pointer text-sm text-blue-pencil">Edit the company, role or link</summary>
       <ActionForm
-        key={`${a.company}|${a.role}|${a.job_url ?? ""}`}
         action={updateApplication}
         className="mt-3 grid max-w-2xl gap-4 sm:grid-cols-2"
         aria-label="Edit application"
       >
         <input type="hidden" name="application_id" value={a.id} />
-        <TextField label="Company" name="company" defaultValue={a.company} required />
-        <TextField label="Role" name="role" defaultValue={a.role} required />
+        <TextField key={`company ${a.company}`} label="Company" name="company" defaultValue={a.company} required />
+        <TextField key={`role ${a.role}`} label="Role" name="role" defaultValue={a.role} required />
         <TextField
+          key={`link ${a.job_url}`}
           label="Link to the listing"
           name="job_url"
           type="url"

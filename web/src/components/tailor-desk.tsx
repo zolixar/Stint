@@ -61,6 +61,7 @@ export function TailorDesk({
       onReset={() => use(null)}
       className="mt-8"
       aria-label="New version"
+      statusInBar
     >
       <input type="hidden" name="master_id" value={masterId} />
       <input type="hidden" name="job_application_id" value={applicationId} />
@@ -162,7 +163,15 @@ export function TailorDesk({
 
       <SaveBar width="max-w-7xl">
         <p className="text-sm text-graphite">{summary}.</p>
-        <SubmitButton pending="Building the PDF…">Save this version</SubmitButton>
+        {/* The one Enter presses comes first; on the page it is on the right. */}
+        <div className="flex flex-row-reverse flex-wrap gap-2">
+          <SubmitButton pending="Building the PDF…">Save this version</SubmitButton>
+          {summary !== SAME_AS_MASTER && (
+            <SubmitButton quiet pending="Building the PDF…" name="unchanged" value="1">
+              Save my resume unchanged
+            </SubmitButton>
+          )}
+        </div>
       </SaveBar>
     </ActionForm>
   );
@@ -209,7 +218,7 @@ function Offer({
         {online ? (
           <>
             This sends the job description and your summary, jobs, projects and skills to{" "}
-            <strong className="font-semibold text-ink">{status.openai_host}</strong>. Your name and
+            <strong className="font-semibold text-ink">{status.openai_host ?? "the API"}</strong>. Your name and
             contact details stay here. It may cost you a little.
           </>
         ) : (

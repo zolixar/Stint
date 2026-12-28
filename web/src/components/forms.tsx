@@ -29,10 +29,16 @@ type FormProps = {
   onReset?: () => void;
   /** Do your own checks instead of the browser's. Return false to hold the form back. */
   check?: () => boolean;
+  /** The form has a `SaveBar`, which shows how it went where you can see it. */
+  statusInBar?: boolean;
 };
 
-/** Whether a form is being sent, and the value of the button that sent it. */
-const Sending = createContext<{ pending: boolean; by: string | null }>({ pending: false, by: null });
+/** Whether a form is being sent, the value of the button that sent it, and how it went. */
+const Sending = createContext<{ pending: boolean; by: string | null; state: ActionState }>({
+  pending: false,
+  by: null,
+  state: null,
+});
 
 /**
  * A form bound to a server action that returns `{ error, ok }`.
@@ -60,6 +66,7 @@ function FormBody({
   className,
   "aria-label": ariaLabel,
   check,
+  statusInBar = false,
   onSettled,
 }: Omit<FormProps, "onReset"> & { onSettled: (done: boolean) => void }) {
   const run: Action = async (prev, form) => {
@@ -87,24 +94,34 @@ function FormBody({
   };
 
   return (
-    <Sending.Provider value={{ pending, by }}>
+    <Sending.Provider value={{ pending, by, state }}>
       <form
         action={formAction}
         onSubmit={onSubmit}
         onChange={() => onSettled(false)}
         noValidate={Boolean(check)}
-        className={className}
         aria-label={ariaLabel}
       >
-        {children}
-        {state?.ok && (
-          <p role="status" className="mt-2 text-sm text-graphite">
-            {state.ok}
-          </p>
-        )}
-        {state?.error && <FormError>{state.error}</FormError>}
+        {/* The layout is for what's in the form. How it went goes below that, on its own line. */}
+        <div className={className}>{children}</div>
+        {!statusInBar && <FormStatus />}
       </form>
     </Sending.Provider>
+  );
+}
+
+/** What the action of the form around it returned. */
+function FormStatus() {
+  const { state } = useContext(Sending);
+  return (
+    <>
+      {state?.ok && (
+        <p role="status" className="mt-2 text-sm text-graphite">
+          {state.ok}
+        </p>
+      )}
+      {state?.error && <FormError>{state.error}</FormError>}
+    </>
   );
 }
 
@@ -151,11 +168,17 @@ export function SubmitButton({
   );
 }
 
-/** The end of a long form, always in reach. `width` is that of the page above it. */
+/**
+ * The end of a long form, always in reach, with what went wrong: below the form that would be out
+ * of sight. Give the form `statusInBar`. `width` is that of the page above it.
+ */
 export function SaveBar({ width, children }: { width: string; children: ReactNode }) {
   return (
     <div className="sticky bottom-0 z-20 -mx-5 mt-10 border-t border-ink bg-paper px-5 py-3 md:-mx-10 md:px-10">
       <div className={`flex flex-wrap items-center justify-between gap-x-6 gap-y-2 ${width}`}>{children}</div>
+      <div className={`max-h-[40vh] overflow-y-auto ${width}`}>
+        <FormStatus />
+      </div>
     </div>
   );
 }
@@ -266,16 +289,18 @@ export function ConfirmDeleteForm({
 
 /** Pick which application something belongs to. Remounts when the saved value changes. */
 export function ApplicationSelect({
-  id,
   label,
   value,
   applications,
+  required = false,
 }: {
-  id: string;
   label: string;
   value: number | null;
-  applications: { id: number; company: string }[];
+  applications: { id: number; company: string; role?: string }[];
+  /** One has to be chosen, instead of leaving it unlinked. */
+  required?: boolean;
 }) {
+  const id = useId();
   return (
     <>
       <label className="sr-only" htmlFor={id}>
@@ -285,13 +310,16 @@ export function ApplicationSelect({
         key={value}
         id={id}
         name="job_application_id"
+        required={required}
         defaultValue={value ?? ""}
-        className="field w-auto max-w-56"
+        className={`field w-auto ${required ? "" : "max-w-56"}`}
       >
-        <option value="">Not linked</option>
+        <option value="" disabled={required}>
+          {required ? "Choose an application…" : "Not linked"}
+        </option>
         {applications.map((a) => (
           <option key={a.id} value={a.id}>
-            {a.company}
+            {a.role ? `${a.company}, ${a.role}` : a.company}
           </option>
         ))}
       </select>
@@ -299,7 +327,10 @@ export function ApplicationSelect({
   );
 }
 
-/** When to follow up. The shortcuts save right away. */
+/**
+ * When to follow up. The shortcuts save right away. They are a form of their own, because Enter
+ * presses the first button of a form, and in the date that has to be "Save".
+ */
 export function FollowUpForm({
   applicationId,
   date,
@@ -311,9 +342,9 @@ export function FollowUpForm({
 }) {
   const id = useId();
   return (
-    <ActionForm action={action} aria-label="Follow-up reminder">
-      <input type="hidden" name="application_id" value={applicationId} />
-      <div className="flex flex-wrap gap-1.5">
+    <>
+      <ActionForm action={action} aria-label="Follow-up reminder" className="flex flex-wrap gap-1.5">
+        <input type="hidden" name="application_id" value={applicationId} />
         <SubmitButton quiet pending="Saving…" name="remind_in" value="3">
           In 3 days
         </SubmitButton>
@@ -325,23 +356,26 @@ export function FollowUpForm({
             No reminder
           </SubmitButton>
         )}
-      </div>
-      <label className="label mt-3" htmlFor={id}>
-        Or pick a day
-      </label>
-      <div className="flex flex-wrap gap-1.5">
-        <input
-          key={date}
-          id={id}
-          name="next_follow_up_at"
-          type="date"
-          defaultValue={date}
-          className="field w-auto"
-        />
-        <SubmitButton quiet pending="Saving…">
-          Save
-        </SubmitButton>
-      </div>
-    </ActionForm>
+      </ActionForm>
+      <ActionForm action={action} aria-label="Follow-up on a day you pick" className="mt-3">
+        <input type="hidden" name="application_id" value={applicationId} />
+        <label className="label" htmlFor={id}>
+          Or pick a day
+        </label>
+        <div className="flex flex-wrap gap-1.5">
+          <input
+            key={date}
+            id={id}
+            name="next_follow_up_at"
+            type="date"
+            defaultValue={date}
+            className="field w-auto"
+          />
+          <SubmitButton quiet pending="Saving…">
+            Save
+          </SubmitButton>
+        </div>
+      </ActionForm>
+    </>
   );
 }

@@ -1,10 +1,11 @@
 "use server";
 
 import { refresh, revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 
-import { api, getWorkspace, unwrap } from "@/lib/api/client";
+import { api, unwrap } from "@/lib/api/client";
 import {
   STATUS_LABEL,
   STATUSES,
@@ -14,6 +15,7 @@ import {
   type Pairing,
   type Resume,
 } from "@/lib/api/types";
+import { BUILD_PROBLEM } from "@/lib/build-problem";
 import { parsePositiveInt, plural, safeHttpUrl } from "@/lib/format";
 
 /*
@@ -95,7 +97,8 @@ function inDays(days: number): string {
 function dateAt9(value: string | undefined): string | null {
   if (!value) return null;
   const date = new Date(`${value}T09:00:00`);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(date.getTime())) {
+  // JavaScript turns February 31 into March 3 instead of refusing it.
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || date.getDate() !== Number(value.slice(8))) {
     throw new Error("Choose a date from the calendar.");
   }
   return date.toISOString();
@@ -279,7 +282,7 @@ export async function createMaster(_prev: ActionState, form: FormData): Promise<
       }),
     );
     // Someone just starting goes back to the guide on the first page, which has the next step.
-    const { resumes, versions } = await unwrap(getWorkspace());
+    const { resumes, versions } = await unwrap(api.GET("/api/system/workspace"));
     return resumes === 1 && versions === 0 ? "/" : `/resumes/${created.id}`;
   });
 }
@@ -311,20 +314,28 @@ export async function deleteMaster(_prev: ActionState, form: FormData): Promise<
   });
 }
 
-/** Build the PDF and check it. An existing report is kept if the PDF came out the same. */
-async function buildPdf(versionId: number): Promise<void> {
+/**
+ * Build the PDF and check it. An existing report is kept if the PDF came out the same. A check
+ * that fails doesn't undo the PDF, so its reason is returned instead of thrown.
+ */
+async function buildPdf(versionId: number): Promise<string | null> {
   const params = { path: { version_id: versionId } };
   await unwrap(api.POST("/api/resumes/{version_id}/compile", { params }));
-  const version = await unwrap(api.GET("/api/resumes/versions/{version_id}", { params }));
-  if (!version.has_ats_report) {
-    await unwrap(api.POST("/api/resumes/{version_id}/ats-test", { params, body: { jd_text: null } }));
+  try {
+    const version = await unwrap(api.GET("/api/resumes/versions/{version_id}", { params }));
+    if (!version.has_ats_report) {
+      await unwrap(api.POST("/api/resumes/{version_id}/ats-test", { params, body: { jd_text: null } }));
+    }
+    return null;
+  } catch (err) {
+    return message(err);
   }
 }
 
 /** Save the master as it is, or a reviewed tailoring proposal, as a version ready to send. */
 export async function createVersion(_prev: ActionState, form: FormData): Promise<ActionState> {
   return saveAndOpen(async () => {
-    const tailored = text(form, "tailored_json");
+    const tailored = form.has("unchanged") ? undefined : text(form, "tailored_json");
     const created = await unwrap(
       api.POST("/api/resumes/versions", {
         body: {
@@ -335,16 +346,25 @@ export async function createVersion(_prev: ActionState, form: FormData): Promise
       }),
     );
     // The version is saved either way. If the PDF can't be built (say, Typst isn't
-    // installed), its page offers to build it again and shows the reason.
-    await buildPdf(created.id).catch(() => undefined);
+    // installed), its page shows this reason and offers to build it again.
+    try {
+      await buildPdf(created.id);
+    } catch (err) {
+      (await cookies()).set(BUILD_PROBLEM, message(err).slice(0, 1500), {
+        path: `/versions/${created.id}`,
+        maxAge: 60,
+        httpOnly: true,
+        sameSite: "strict",
+      });
+    }
     return `/versions/${created.id}`;
   });
 }
 
 export async function compileVersion(_prev: ActionState, form: FormData): Promise<ActionState> {
   return save(async () => {
-    await buildPdf(id(form, "version_id"));
-    return "PDF ready.";
+    const problem = await buildPdf(id(form, "version_id"));
+    return problem ? `The PDF is ready, but Stint couldn't check it: ${problem}` : "PDF ready.";
   });
 }
 
@@ -368,17 +388,20 @@ export async function chooseTailoring(_prev: ActionState, form: FormData): Promi
     if (provider !== "ollama" && provider !== "openai" && provider !== "keywords") {
       throw new Error("Choose how to tailor.");
     }
-    if (text(form, "forget_key")) {
-      await unwrap(api.DELETE("/api/system/tailoring/key"));
-      return "Key removed.";
-    }
     const saved = await unwrap(
       api.PUT("/api/system/tailoring", { body: { provider, api_key: text(form, "api_key") ?? null } }),
     );
     if (saved.key_checked === null) return "Saved.";
     return saved.key_checked
       ? "Saved. Your key works."
-      : `Saved, but ${saved.openai_host} couldn't confirm your key just now. You'll find out when you ask for suggestions.`;
+      : `Saved, but ${saved.openai_host ?? "the API"} couldn't confirm your key just now. You'll find out when you ask for suggestions.`;
+  });
+}
+
+export async function forgetApiKey(): Promise<ActionState> {
+  return save(async () => {
+    await unwrap(api.DELETE("/api/system/tailoring/key"));
+    return "Key removed.";
   });
 }
 

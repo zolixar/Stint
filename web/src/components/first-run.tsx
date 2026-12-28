@@ -6,7 +6,6 @@ import { ActionForm, SubmitButton } from "@/components/forms";
 import { LinkStart } from "@/components/listing-form";
 import type { Application, MasterSummary } from "@/lib/api/types";
 import { plural } from "@/lib/format";
-import { nextStep } from "@/lib/next-step";
 
 type State = "done" | "now" | "later";
 
@@ -72,7 +71,6 @@ function Steps({
   resume: MasterSummary | undefined;
   job: Application | undefined;
 }) {
-  const next = job && nextStep(job, Boolean(resume));
   return (
     <ol className={job ? "grid gap-x-10 gap-y-6 md:grid-cols-3" : "space-y-7"}>
       <Step n={1} state={first} title="Add your resume">
@@ -119,15 +117,19 @@ function Steps({
         )}
       </Step>
       <Step n={3} state={third} title="Check the changes and get your PDF">
-        {third === "now" && next ? (
+        {third === "now" && job ? (
+          // Whatever stage the job is at: this step is about making the first version.
           <>
             <p className="text-graphite">
-              {next.step === "add-description"
-                ? "Stint needs the job description to know what to put first."
-                : "Stint puts what fits this job first. Nothing changes until you save it."}
+              {job.archived_jd_markdown
+                ? "Stint puts what fits this job first. Nothing changes until you save it."
+                : "Stint needs the job description to know what to put first."}
             </p>
-            <Link href={next.href} className="btn mt-3 no-underline">
-              {next.label}
+            <Link
+              href={`/applications/${job.id}${job.archived_jd_markdown ? "/tailor" : "#description"}`}
+              className="btn mt-3 no-underline"
+            >
+              {job.archived_jd_markdown ? "Tailor your resume" : "Add the description"}
             </Link>
           </>
         ) : (
@@ -156,7 +158,7 @@ function Step({
       <span
         aria-hidden
         className={`font-serif text-2xl leading-7 ${
-          state === "done" ? "text-blue-pencil" : state === "now" ? "text-ink" : "text-graphite/60"
+          state === "done" ? "text-blue-pencil" : state === "now" ? "text-ink" : "text-graphite"
         }`}
       >
         {state === "done" ? "✓" : n}

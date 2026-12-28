@@ -77,6 +77,20 @@ describe("applyAccepted", () => {
     expect(diff.stats).toMatchObject({ bullets_edited: 2, header_changed: false });
   });
 
+  it("puts a refused volunteering bullet back", () => {
+    const tutored = {
+      ...proposal,
+      tailored_json: {
+        ...proposal.tailored_json,
+        volunteering: [{ id: "v", highlights: [{ id: "v.1", text: "New tutoring" }] }],
+      },
+      edits: [...proposal.edits, edit("volunteering.v.v.1", "v.1", "Old tutoring", "New tutoring")],
+    } as unknown as TailorProposal;
+    const { resume } = applyAccepted(tutored, new Set(all));
+    expect(resume.volunteering?.[0].highlights?.[0].text).toBe("Old tutoring");
+    expect(resume.experience?.[0].highlights?.[0].text).toBe("New one");
+  });
+
   it("never changes the proposal itself, so an edit can be accepted again", () => {
     const before = JSON.stringify(proposal);
     applyAccepted(proposal, new Set());

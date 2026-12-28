@@ -43,15 +43,28 @@ export function ProofDiff({
     .map((s) => [s, diff.entries.filter((e) => e.section === s)] as const)
     .filter(([, entries]) => entries.length > 0);
 
+  const same = (e: EntryDiff) => !isChanged(e);
+  const anyChange = changedFields.length > 0 || profileChanges || !diff.entries.every(same);
+  const anySame = diff.entries.some((e) => same(e) || e.bullets.some(isUntouched));
+
   return (
-    <div className="font-serif">
-      <div
-        aria-hidden
-        className="sticky top-0 z-10 hidden grid-cols-[1fr_8.5rem_1fr] border-b border-ink bg-paper pb-2 font-sans text-sm text-graphite md:grid"
-      >
-        <span>{baseLabel}</span>
-        <span />
-        <span>{targetLabel}</span>
+    // The checkbox works by style alone, so the proof needs no script to be read.
+    <div className="group/proof font-serif">
+      <div className="sticky top-0 z-10 grid-cols-[1fr_8.5rem_1fr] items-end border-b border-ink bg-paper pt-2 pb-2 font-sans text-sm text-graphite md:grid">
+        <span aria-hidden className="hidden md:block">
+          {baseLabel}
+        </span>
+        <span className="md:px-3">
+          {anyChange && anySame && (
+            <label className="flex w-fit cursor-pointer items-center gap-2">
+              <input type="checkbox" className="only-changes size-3.5 accent-ink" />
+              Changes only
+            </label>
+          )}
+        </span>
+        <span aria-hidden className="hidden pl-5 md:block">
+          {targetLabel}
+        </span>
       </div>
 
       {(changedFields.length > 0 || profileChanges) && (
@@ -66,9 +79,11 @@ export function ProofDiff({
       )}
 
       {sections.map(([section, entries]) => (
-        <Group key={section} title={SECTION_TITLE[section]}>
+        <Group key={section} title={SECTION_TITLE[section]} quiet={entries.every(same)}>
           {entries.map((entry) => (
-            <EntryRows key={entry.id} entry={entry} base={diff.base} />
+            <div key={entry.id} className={same(entry) ? QUIET : undefined}>
+              <EntryRows entry={entry} base={diff.base} />
+            </div>
           ))}
         </Group>
       ))}
@@ -76,9 +91,19 @@ export function ProofDiff({
   );
 }
 
-function Group({ title, children }: { title: string; children: ReactNode }) {
+/** Put away while "Changes only" is ticked. */
+const QUIET = "group-has-[.only-changes:checked]/proof:hidden";
+
+const isUntouched = (b: BulletDiff) => b.status === "unchanged" && !b.moved;
+const isChanged = (e: EntryDiff) =>
+  e.status === "removed" ||
+  e.moved ||
+  !e.bullets.every(isUntouched) ||
+  e.items.some((i) => i.status === "removed" || i.moved);
+
+function Group({ title, quiet = false, children }: { title: string; quiet?: boolean; children: ReactNode }) {
   return (
-    <section className="mt-8">
+    <section className={`mt-8 ${quiet ? QUIET : ""}`}>
       <h2 className="border-b border-rule pb-1 text-lg font-semibold">{title}</h2>
       <div>{children}</div>
     </section>
@@ -92,21 +117,36 @@ function Row({
   inline,
   note,
   tone = "change",
+  quiet = false,
 }: {
   before: ReactNode;
   after: ReactNode;
   inline: ReactNode;
   note?: ReactNode;
   tone?: "change" | "same";
+  quiet?: boolean;
 }) {
   const same = tone === "same";
+  // Heard one after the other, two columns need names, and the same line twice only confuses.
+  const spoken = (name: string) => !same && <span className="sr-only">{name}: </span>;
   return (
-    <div className="border-b border-wash py-2.5 md:grid md:grid-cols-[1fr_8.5rem_1fr] md:gap-0">
-      <div className={`hidden pr-5 leading-relaxed md:block ${same ? "text-graphite" : ""}`}>{before}</div>
+    <div
+      className={`border-b border-wash py-2.5 md:grid md:grid-cols-[1fr_8.5rem_1fr] md:gap-0 ${quiet ? QUIET : ""}`}
+    >
+      <div
+        aria-hidden={same || undefined}
+        className={`hidden pr-5 leading-relaxed md:block ${same ? "text-graphite" : ""}`}
+      >
+        {spoken("Before")}
+        {before}
+      </div>
       <div className="px-1 md:border-x md:border-wash md:px-3">
         {note && <p className="margin-note leading-snug">{note}</p>}
       </div>
-      <div className={`hidden pl-5 leading-relaxed md:block ${same ? "text-graphite" : ""}`}>{after}</div>
+      <div className={`hidden pl-5 leading-relaxed md:block ${same ? "text-graphite" : ""}`}>
+        {after && spoken("After")}
+        {after}
+      </div>
       <div className={`leading-relaxed md:hidden ${same ? "text-graphite" : ""}`}>{inline}</div>
     </div>
   );
@@ -212,9 +252,10 @@ function ItemsRow({
         ) : null
       }
       inline={
+        // One list has to show both: the new order, with what was cut struck out in place.
         <>
           {prefix}
-          {renderList(beforeItems)}
+          {renderList(items)}
         </>
       }
       note={note}
@@ -339,7 +380,7 @@ function BulletRow({ bullet: b }: { bullet: BulletDiff }) {
       {b.after}
     </>
   );
-  return <Row before={text} after={text} inline={text} note={moveNote} tone={moveNote ? "change" : "same"} />;
+  return <Row before={text} after={text} inline={text} note={moveNote} tone={moveNote ? "change" : "same"} quiet={!moveNote} />;
 }
 
 /** One sentence with its changes marked inline: struck deletions, underlined insertions. */

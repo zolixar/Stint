@@ -15,7 +15,7 @@ export type Step =
   | "answer"
   | "closed";
 
-export type NextStep = { step: Step; label: string; href: string; late: boolean };
+type NextStep = { step: Step; label: string; href: string; late: boolean };
 
 type Facts = Pick<
   Application,

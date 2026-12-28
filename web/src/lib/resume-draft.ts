@@ -1,4 +1,5 @@
 import type { Resume } from "@/lib/api/types";
+import { plural } from "@/lib/format";
 
 /*
  * The resume while it is being edited: every field is text, lists have a key for React, and
@@ -192,24 +193,31 @@ export function toDraft(resume: unknown): Draft {
 
 // --------------------------------------------------------------------------- what is missing
 
-const MAX_BULLET = 500;
+/** The limits of the backend's schema. */
+const MAX_TEXT = 500;
 const MAX_SUMMARY = 1000;
+const MAX_URL = 2000;
+const MAX_NAME = 200;
+
+/** An end that is blank means "still going". This stands for one that isn't filled in yet. */
+export const ENDED = "-";
 const DATE = /^(19|20)\d{2}(-(0[1-9]|1[0-2]))?$/;
 
 const blank = (...values: string[]) => values.every((v) => !v.trim());
 const noBullets = (list: DraftBullet[]) => list.every((b) => blank(b.text));
 
 /** An untouched row is left out when saving instead of being complained about. */
+const undated = ({ start, end }: Dated) => blank(start) && (blank(end) || end === ENDED);
 const emptyRole = (r: DraftRole) =>
-  blank(r.position, r.organization, r.location, r.start, r.end) && noBullets(r.bullets);
+  undated(r) && blank(r.position, r.organization, r.location, r.url) && noBullets(r.bullets);
 const emptyProject = (p: DraftProject) =>
-  blank(p.name, p.description, p.url, p.start, p.end, p.keywords) && noBullets(p.bullets);
+  undated(p) && blank(p.name, p.description, p.url, p.keywords) && noBullets(p.bullets);
 const emptySchool = (s: DraftSchool) =>
-  blank(s.institution, s.degree, s.field, s.location, s.start, s.end, s.score, s.courses);
+  undated(s) && blank(s.institution, s.degree, s.field, s.location, s.score, s.courses);
 const emptySkills = (s: DraftSkills) => blank(s.name, s.keywords);
 
 /** "github.com/me" is fine to type; saved links are complete. */
-export function fullUrl(raw: string): string {
+function fullUrl(raw: string): string {
   const value = raw.trim();
   return !value || /^https?:\/\//i.test(value) ? value : `https://${value}`;
 }
@@ -223,34 +231,42 @@ function badUrl(raw: string): boolean {
   }
 }
 
-/** Every field that has to change before the resume can be saved, by field id, in page order. */
-export function problems(draft: Draft): Map<string, string> {
+/**
+ * Every field that has to change before the resume can be saved, by field id, in page order.
+ * `title` is what you call it in Stint.
+ */
+export function problems(draft: Draft, title?: string): Map<string, string> {
   const found = new Map<string, string>();
   const need = (field: string, value: string, say: string) => {
     if (blank(value)) found.set(field, say);
   };
-  const tooLong = (field: string, value: string, max: number) => {
-    const n = value.trim().length;
-    if (n > max) found.set(field, `Shorten this by ${n - max} characters.`);
+  const tooLong = (field: string, value: string, max = MAX_TEXT) => {
+    const n = [...value.trim()].length; // as the backend counts: an emoji is one character
+    if (n > max) found.set(field, `Shorten this by ${plural(n - max, "character")}.`);
   };
   const link = (field: string, value: string) => {
     if (badUrl(value)) found.set(field, "This isn't a web address.");
+    else tooLong(field, fullUrl(value), MAX_URL);
   };
+  const words = (field: string, raw: string) => splitWords(raw).forEach((w) => tooLong(field, w));
   const dates = (key: string, { start, end }: Dated, startNeeded: boolean) => {
     if (startNeeded && blank(start)) found.set(`${key}.start`, "Add when it started.");
     else if (start && !DATE.test(start)) found.set(`${key}.start`, "Add the year, such as 2021.");
-    if (end && !DATE.test(end)) found.set(`${key}.end`, "Add the year, such as 2023.");
+    if (end === ENDED && !blank(start)) found.set(`${key}.end`, "Add when it ended.");
+    else if (end && end !== ENDED && !DATE.test(end)) found.set(`${key}.end`, "Add the year, such as 2023.");
     else if (end && DATE.test(start) && isBefore(end, start)) {
       found.set(`${key}.end`, "The end is before the start.");
     }
   };
-  const list = (items: DraftBullet[]) => items.forEach((b) => tooLong(b.key, b.text, MAX_BULLET));
+  const list = (items: DraftBullet[]) => items.forEach((b) => tooLong(b.key, b.text));
 
   need("name", draft.name, "Add your name.");
   need("email", draft.email, "Add your email address.");
   if (!found.has("email") && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(draft.email.trim())) {
     found.set("email", "This email address isn't complete.");
   }
+  for (const key of ["name", "label", "phone", "location"] as const) tooLong(key, draft[key]);
+  tooLong("email", draft.email, 320);
   link("url", draft.url);
   draft.links.forEach((l) => link(l.key, l.url));
   tooLong("summary", draft.summary, MAX_SUMMARY);
@@ -260,6 +276,8 @@ export function problems(draft: Draft): Map<string, string> {
       if (emptyRole(r)) continue;
       need(`${r.key}.position`, r.position, "Add your role.");
       need(`${r.key}.organization`, r.organization, organization);
+      for (const f of ["position", "organization", "location"] as const) tooLong(`${r.key}.${f}`, r[f]);
+      link(`${r.key}.url`, r.url);
       dates(r.key, r, true);
       list(r.bullets);
     }
@@ -268,7 +286,9 @@ export function problems(draft: Draft): Map<string, string> {
   for (const p of draft.projects) {
     if (emptyProject(p)) continue;
     need(`${p.key}.name`, p.name, "Name the project.");
+    for (const f of ["name", "description"] as const) tooLong(`${p.key}.${f}`, p[f]);
     link(`${p.key}.url`, p.url);
+    words(`${p.key}.keywords`, p.keywords);
     dates(p.key, p, false);
     list(p.bullets);
   }
@@ -277,13 +297,23 @@ export function problems(draft: Draft): Map<string, string> {
     need(`${s.key}.institution`, s.institution, "Add the school.");
     need(`${s.key}.degree`, s.degree, "Add the degree, such as B.S.");
     need(`${s.key}.field`, s.field, "Add the field, such as Computer Science.");
+    for (const f of ["institution", "degree", "field", "location", "score"] as const) {
+      tooLong(`${s.key}.${f}`, s[f]);
+    }
+    words(`${s.key}.courses`, s.courses);
     dates(s.key, s, false);
   }
   roles(draft.volunteering, "Add the organization.");
   for (const s of draft.skills) {
     if (emptySkills(s)) continue;
     need(`${s.key}.name`, s.name, "Name this group, such as Languages.");
+    tooLong(`${s.key}.name`, s.name);
+    words(`${s.key}.keywords`, s.keywords);
     if (splitWords(s.keywords).length === 0) found.set(`${s.key}.keywords`, "List at least one skill.");
+  }
+  if (title !== undefined) {
+    need("title", title, "Give this resume a name.");
+    tooLong("title", title, MAX_NAME);
   }
   return found;
 }
@@ -331,6 +361,15 @@ const SITES: Record<string, string> = {
   "youtube.com": "YouTube",
 };
 
+/** "caf%C3%A9" is "café". A % that stands for nothing, as while typing, stays as it is. */
+function decoded(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
 /** The site and username a profile link stands for. */
 export function profileOf(url: string): { network: string; username: string; url: string } {
   const full = fullUrl(url);
@@ -344,10 +383,9 @@ export function profileOf(url: string): { network: string; username: string; url
     // Kept as typed; `problems` has already asked for a real address.
   }
   const site = Object.keys(SITES).find((s) => host === s || host.endsWith(`.${s}`));
-  const last = path.at(-1);
   return {
     network: site ? SITES[site] : host,
-    username: last ? decodeURIComponent(last).replace(/^@/, "") : host,
+    username: decoded(path.at(-1) ?? "").replace(/^@/, "").trim() || host,
     url: full,
   };
 }

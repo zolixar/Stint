@@ -1,7 +1,7 @@
 import { STATUS_LABEL, type Funnel, type SentApplication } from "@/lib/api/types";
 
 /** Below this many applications a percentage says more than the data does, so show counts. */
-export const MIN_FOR_PERCENT = 5;
+const MIN_FOR_PERCENT = 5;
 
 export function percent(n: number, of: number): string | null {
   return of >= MIN_FOR_PERCENT ? `${Math.round((n / of) * 100)}%` : null;

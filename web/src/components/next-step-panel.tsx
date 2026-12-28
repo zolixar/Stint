@@ -178,8 +178,8 @@ function Remind({ applicationId, days, done }: { applicationId: number; days: nu
   );
 }
 
-/** A version that is the full resume as it stands. */
-export function UseUnchanged({
+/** A version that is the full resume as it stands. With several, the tailoring page has this too. */
+function UseUnchanged({
   applicationId,
   resumes,
 }: {

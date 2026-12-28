@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { assignEmail, disconnectEmail } from "@/app/actions";
-import { ActionForm, SubmitButton } from "@/components/forms";
+import { ActionForm, ApplicationSelect, SubmitButton } from "@/components/forms";
 import { ConnectButton, SyncForm } from "@/components/inbox-controls";
 import { PageHeader } from "@/components/page-header";
 import { api, unwrap } from "@/lib/api/client";
@@ -45,6 +45,7 @@ async function InboxView() {
   ]);
   const connected = accounts.some((a) => a.connected);
   const companyOf = new Map(applications.map((a) => [a.id, a.company]));
+  const options = applications.map(({ id, company, role }) => ({ id, company, role }));
 
   return (
     <>
@@ -97,25 +98,12 @@ async function InboxView() {
                 ) : (
                   <ActionForm action={assignEmail} className="mt-2 flex flex-wrap items-center gap-2">
                     <input type="hidden" name="event_id" value={e.id} />
-                    <label className="sr-only" htmlFor={`assign-${e.id}`}>
-                      Application
-                    </label>
-                    <select
-                      id={`assign-${e.id}`}
-                      name="job_application_id"
+                    <ApplicationSelect
+                      label={`Application for "${e.subject}"`}
+                      value={null}
+                      applications={options}
                       required
-                      defaultValue=""
-                      className="field w-auto"
-                    >
-                      <option value="" disabled>
-                        Choose an application…
-                      </option>
-                      {applications.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.company}, {a.role}
-                        </option>
-                      ))}
-                    </select>
+                    />
                     <SubmitButton quiet pending="Saving…">
                       Link email
                     </SubmitButton>
@@ -176,7 +164,9 @@ function Account({ account: a }: { account: EmailAccount }) {
     <li className="flex flex-wrap items-start justify-between gap-4 py-4">
       <div className="max-w-prose">
         <p className="font-semibold">{name}</p>
-        {a.connected ? (
+        {a.error ? (
+          <p className="text-sm text-red-pencil">{a.error}</p>
+        ) : a.connected ? (
           <p className="text-sm">
             Reading {a.account}
             {a.last_sync_at ? `, last checked ${formatTime(a.last_sync_at)}` : ", not checked yet"}.
@@ -191,7 +181,7 @@ function Account({ account: a }: { account: EmailAccount }) {
               Stint. {a.setup_hint}
             </p>
             <p className="mt-2">
-              Both go in the file <code className="font-mono">backend/.env</code> in Stint&apos;s folder. Then
+              {a.provider === "gmail" ? "Both go" : "It goes"} in the file <code className="font-mono">backend/.env</code> in Stint&apos;s folder. Then
               quit Stint and open it again.
             </p>
           </details>
@@ -205,7 +195,7 @@ function Account({ account: a }: { account: EmailAccount }) {
           </SubmitButton>
         </ActionForm>
       ) : (
-        a.configured && <ConnectButton provider={a.provider} label={`Connect ${name}`} />
+        a.configured && !a.error && <ConnectButton provider={a.provider} label={`Connect ${name}`} />
       )}
     </li>
   );

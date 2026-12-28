@@ -3,21 +3,29 @@ import type { ReactNode } from "react";
 import type { Resume } from "@/lib/api/types";
 import { MONTHS } from "@/lib/format";
 
+/** "Mar 2023", or nothing for a date that is still being typed. */
 export function formatYearMonth(value: string | null | undefined): string {
   if (!value) return "Present";
-  const [year, month] = value.split("-");
-  return month ? `${MONTHS[Number(month) - 1]} ${year}` : year;
+  const [, year, month] = /^(\d{4})(?:-(\d{2}))?$/.exec(value) ?? [];
+  if (!year) return "";
+  const name = month && MONTHS[Number(month) - 1];
+  return name ? `${name} ${year}` : year;
 }
 
 export function dateRange(start?: string | null, end?: string | null): string {
   if (!start) return end ? formatYearMonth(end) : "";
-  return `${formatYearMonth(start)} – ${formatYearMonth(end)}`;
+  if (start === end) return formatYearMonth(end); // one date is printed once, as in the PDF
+  return [formatYearMonth(start), formatYearMonth(end)].filter(Boolean).join(" – ");
 }
 
 const bare = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
 
-/** The full resume as a page. It has the same structure as the PDF, so this is what you get. */
-export function ResumeSheet({ resume }: { resume: Resume }) {
+/**
+ * The full resume as a page. It has the same structure as the PDF, so this is what you get. As a
+ * `preview` beside the form its headings are plain text: they would only repeat those of the form.
+ */
+export function ResumeSheet({ resume, preview = false }: { resume: Resume; preview?: boolean }) {
+  const Name = preview ? "p" : "h2";
   const b = resume.basics;
   const contact = [b.email, b.phone, b.location, b.url && bare(b.url), ...(b.profiles ?? []).map((p) => bare(p.url))]
     .filter(Boolean)
@@ -26,19 +34,19 @@ export function ResumeSheet({ resume }: { resume: Resume }) {
   return (
     <article className="bg-sheet px-6 py-10 font-serif shadow-[0_0_0_1px_var(--color-rule)] sm:px-12">
       <header className="text-center">
-        <h2 className="text-3xl font-semibold">{b.name}</h2>
+        <Name className="text-3xl font-semibold">{b.name}</Name>
         {b.label && <p className="mt-1 text-lg">{b.label}</p>}
         <p className="mt-2 text-sm text-graphite">{contact}</p>
       </header>
 
       {b.summary && (
-        <Section title="Summary">
+        <Section plain={preview} title="Summary">
           <p className="leading-relaxed">{b.summary}</p>
         </Section>
       )}
 
       {resume.experience && resume.experience.length > 0 && (
-        <Section title="Experience">
+        <Section plain={preview} title="Experience">
           {resume.experience.map((job) => (
             <Entry
               key={job.id}
@@ -57,7 +65,7 @@ export function ResumeSheet({ resume }: { resume: Resume }) {
       )}
 
       {resume.projects && resume.projects.length > 0 && (
-        <Section title="Projects">
+        <Section plain={preview} title="Projects">
           {resume.projects.map((p) => (
             <Entry
               key={p.id}
@@ -82,14 +90,18 @@ export function ResumeSheet({ resume }: { resume: Resume }) {
       )}
 
       {resume.education && resume.education.length > 0 && (
-        <Section title="Education">
+        <Section plain={preview} title="Education">
           {resume.education.map((e) => (
             <Entry
               key={e.id}
               head={<strong>{e.institution}</strong>}
               dates={dateRange(e.start_date, e.end_date)}
-              sub={`${e.study_type} in ${e.area}${e.score ? ` - ${e.score}` : ""}`}
+              sub={e.location}
             >
+              <p>
+                {`${e.study_type} in ${e.area}`}
+                {e.score && ` - ${e.score}`}
+              </p>
               {e.courses && e.courses.length > 0 && (
                 <p className="text-[0.95rem]">
                   <em>Courses:</em> {e.courses.join(", ")}
@@ -101,7 +113,7 @@ export function ResumeSheet({ resume }: { resume: Resume }) {
       )}
 
       {resume.volunteering && resume.volunteering.length > 0 && (
-        <Section title="Volunteering">
+        <Section plain={preview} title="Volunteering">
           {resume.volunteering.map((v) => (
             <Entry
               key={v.id}
@@ -120,7 +132,7 @@ export function ResumeSheet({ resume }: { resume: Resume }) {
       )}
 
       {resume.skills && resume.skills.length > 0 && (
-        <Section title="Skills">
+        <Section plain={preview} title="Skills">
           {resume.skills.map((g) => (
             <p key={g.id}>
               <strong>{g.name}:</strong> {g.keywords.join(", ")}
@@ -132,10 +144,11 @@ export function ResumeSheet({ resume }: { resume: Resume }) {
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ title, plain, children }: { title: string; plain: boolean; children: ReactNode }) {
+  const Title = plain ? "p" : "h3";
   return (
     <section className="mt-7">
-      <h3 className="border-b border-ink pb-0.5 text-lg font-semibold">{title}</h3>
+      <Title className="border-b border-ink pb-0.5 text-lg font-semibold">{title}</Title>
       <div className="mt-3 space-y-4">{children}</div>
     </section>
   );

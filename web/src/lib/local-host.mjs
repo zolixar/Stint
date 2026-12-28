@@ -5,9 +5,9 @@
 const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
 
 /**
- * Browsers always send a Host. Next's own request for an image it resizes has none.
+ * Browsers always send a Host, so a request without one isn't from the app.
  * @param {string | null | undefined} host
  */
 export function isLocal(host) {
-  return host == null || LOCAL_HOST.test(host);
+  return host != null && LOCAL_HOST.test(host);
 }

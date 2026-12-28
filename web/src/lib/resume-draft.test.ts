@@ -3,11 +3,13 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import {
+  ENDED,
   blankBullet,
   blankDraft,
   blankLink,
   blankProject,
   blankRole,
+  blankSchool,
   blankSkills,
   problems,
   profileOf,
@@ -131,6 +133,69 @@ describe("a resume typed in", () => {
     expect(at("2020-06", "20")).toEqual(["Add the year, such as 2023."]);
   });
 
+  it("needs an end once you say something is over, and forgets it with the start", () => {
+    const at = (start: string) => {
+      const project = { ...blankProject(), name: "tidepool", start, end: ENDED };
+      return [...problems({ ...complete(), projects: [project] }).values()];
+    };
+    expect(at("2021")).toEqual(["Add when it ended."]);
+    expect(at("")).toEqual([]);
+    // Unticking "I still work here" doesn't make an empty row one to fill in.
+    const rows = {
+      experience: [{ ...blankRole(), end: ENDED }],
+      projects: [{ ...blankProject(), end: ENDED }],
+      education: [{ ...blankSchool(), end: ENDED }],
+      volunteering: [{ ...blankRole(), end: ENDED }],
+    };
+    expect(problems({ ...complete(), ...rows }).size).toBe(0);
+    expect(toResume({ ...complete(), ...rows })).toMatchObject({
+      experience: [],
+      projects: [],
+      education: [],
+      volunteering: [],
+    });
+  });
+
+  it("checks everything the backend would refuse", () => {
+    const long = "x".repeat(501);
+    const job = { ...blankRole(), position: long, organization: "A", start: "2020", url: "not a link" };
+    const school = { ...blankSchool(), institution: "S", degree: "B.S.", field: "CS", courses: `OS, ${long}` };
+    const draft = { ...complete(), label: long, experience: [job], education: [school] };
+    expect(Object.fromEntries(problems(draft, " "))).toEqual({
+      label: "Shorten this by 1 character.",
+      [`${job.key}.position`]: "Shorten this by 1 character.",
+      [`${job.key}.url`]: "This isn't a web address.",
+      [`${school.key}.courses`]: "Shorten this by 1 character.",
+      title: "Give this resume a name.",
+    });
+    expect(problems({ ...complete(), label: "🙂".repeat(500) }, "Mine").size).toBe(0);
+  });
+
+  it("keeps volunteering, its links and its bullets", () => {
+    const role = {
+      ...blankRole(),
+      position: "Tutor",
+      organization: "City Library",
+      url: "library.example",
+      start: "2019-09",
+      bullets: [{ ...blankBullet(), text: "Taught a weekly class." }],
+    };
+    const saved = toResume({ ...complete(), volunteering: [role] }).volunteering;
+    expect(saved).toEqual([
+      {
+        id: "vol.city-library",
+        position: "Tutor",
+        organization: "City Library",
+        location: null,
+        url: "https://library.example",
+        start_date: "2019-09",
+        end_date: null,
+        highlights: [{ id: "vol.city-library.1", text: "Taught a weekly class.", tags: [] }],
+      },
+    ]);
+    expect(toResume(toDraft({ basics: {}, volunteering: saved })).volunteering).toEqual(saved);
+  });
+
   it("accepts links without https and rejects text that is no link", () => {
     const link = { ...blankLink(), url: "github.com/nadia" };
     const project = { ...blankProject(), name: "tidepool", url: "not a link" };
@@ -158,6 +223,10 @@ describe("profileOf", () => {
     ["medium.com/@jo", "Medium", "jo"],
     ["https://jo.gitlab.com", "GitLab", "jo.gitlab.com"],
     ["https://blog.example.org/about", "blog.example.org", "about"],
+    ["https://example.com/100%", "example.com", "100%"],
+    ["https://example.com/caf%C3%A9", "example.com", "café"],
+    ["https://x.com/@", "X", "x.com"],
+    ["https://x.com/%20", "X", "x.com"],
   ])("reads %s", (url, network, username) => {
     expect(profileOf(url)).toMatchObject({ network, username });
   });

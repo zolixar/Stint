@@ -20,6 +20,8 @@ export function NewResume({ blank, back }: { blank: boolean; back: { href: strin
   const [error, setError] = useState<string | null>(null);
   const [reading, start] = useTransition();
   const [over, setOver] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const hint = useId();
 
@@ -34,13 +36,29 @@ export function NewResume({ blank, back }: { blank: boolean; back: { href: strin
     };
   }, []);
 
+  const show = (next: Opened | null) => {
+    setOpened(next);
+    setError(null);
+    setDirty(false);
+    setLeaving(false);
+  };
+
   const open = (file: File | undefined) => {
     if (!file) return;
     setError(null);
     start(async () => {
-      if (/\.json$/i.test(file.name)) {
+      const json = /\.json$/i.test(file.name);
+      if (file.size > MAX_BYTES) {
+        setError(
+          json
+            ? "This .json file is larger than 10 MB, so it isn't a resume from Stint."
+            : "This PDF is larger than 10 MB. Export a smaller copy.",
+        );
+        return;
+      }
+      if (json) {
         try {
-          setOpened({ draft: toDraft(JSON.parse(await file.text())), file: file.name, unplaced: [] });
+          show({ draft: toDraft(JSON.parse(await file.text())), file: file.name, unplaced: [] });
         } catch {
           setError("This .json file is damaged. Save it from Stint again, or import a PDF.");
         }
@@ -52,15 +70,11 @@ export function NewResume({ blank, back }: { blank: boolean; back: { href: strin
         );
         return;
       }
-      if (file.size > MAX_BYTES) {
-        setError("This PDF is larger than 10 MB. Export a smaller copy.");
-        return;
-      }
       const form = new FormData();
       form.set("file", file);
       const res = await readResumePdf(form);
       if (res.draft) {
-        setOpened({ draft: toDraft(res.draft.resume), file: file.name, unplaced: res.draft.unplaced });
+        show({ draft: toDraft(res.draft.resume), file: file.name, unplaced: res.draft.unplaced });
       } else {
         setError(res.error ?? "Stint couldn't read this PDF. You can type your resume in instead.");
       }
@@ -74,9 +88,25 @@ export function NewResume({ blank, back }: { blank: boolean; back: { href: strin
           back={back}
           title={opened.file ? "Check what Stint read" : "Type in your resume"}
           actions={
-            <button type="button" className="btn-quiet" onClick={() => setOpened(null)}>
-              {opened.file ? "Choose another file" : "Import a PDF instead"}
-            </button>
+            leaving ? (
+              <div role="group" aria-label="Leave without saving" className="flex flex-wrap items-center gap-2">
+                <span className="text-sm text-graphite">What you typed isn&apos;t saved.</span>
+                <button type="button" className="btn-quiet" autoFocus onClick={() => setLeaving(false)}>
+                  Keep editing
+                </button>
+                <button type="button" className="btn-quiet" onClick={() => show(null)}>
+                  Discard it
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="btn-quiet"
+                onClick={() => (dirty ? setLeaving(true) : show(null))}
+              >
+                {opened.file ? "Choose another file" : "Import a PDF instead"}
+              </button>
+            )
           }
         >
           {opened.file ? (
@@ -92,7 +122,8 @@ export function NewResume({ blank, back }: { blank: boolean; back: { href: strin
           action={createMaster}
           initial={opened.draft}
           checkNow={Boolean(opened.file)}
-          onReset={() => setOpened(null)}
+          onReset={() => show(null)}
+          onDirty={setDirty}
         >
           {opened.unplaced.length > 0 && <Unplaced lines={opened.unplaced} />}
         </ResumeEditor>
@@ -117,7 +148,10 @@ export function NewResume({ blank, back }: { blank: boolean; back: { href: strin
           e.preventDefault();
           setOver(true);
         }}
-        onDragLeave={() => setOver(false)}
+        // Also fires on the way from the box to the text in it.
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false);
+        }}
         onDrop={onDrop}
         className={`mt-8 border border-dashed px-6 py-14 text-center ${
           over ? "border-blue-pencil bg-blue-wash" : "border-graphite bg-sheet"
@@ -157,7 +191,7 @@ export function NewResume({ blank, back }: { blank: boolean; back: { href: strin
         <button
           type="button"
           className="btn-quiet"
-          onClick={() => setOpened({ draft: blankDraft(), unplaced: [] })}
+          onClick={() => show({ draft: blankDraft(), unplaced: [] })}
         >
           Type it in instead
         </button>

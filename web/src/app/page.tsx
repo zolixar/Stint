@@ -50,7 +50,7 @@ async function Home() {
           </Link>
         }
       />
-      {starting && <FirstRun resume={resumes[0]} job={applications[0]} />}
+      {starting && <FirstRun resume={resumes[0]} job={toStartWith(applications)} />}
       {applications.length === 0 ? (
         <p className="mt-10 text-graphite">
           No applications yet. Add a job you&apos;d like to apply to.
@@ -67,6 +67,15 @@ async function Home() {
         </>
       )}
     </>
+  );
+}
+
+/** The job to make a first version for: one you haven't applied to yet, or else one still open. */
+function toStartWith(applications: Application[]): Application | undefined {
+  return (
+    applications.find((a) => a.status === "Saved") ??
+    applications.find((a) => !CLOSED_STATUSES.has(a.status)) ??
+    applications[0]
   );
 }
 
@@ -93,7 +102,7 @@ function StageStrip({ byStatus }: { byStatus: Map<ApplicationStatus, Application
                 />
                 <span className="mt-2 block truncate text-sm text-graphite">{STATUS_LABEL[s]}</span>
                 <span
-                  className={`block font-serif text-2xl tabular-nums ${count ? "text-ink" : "text-graphite/60"}`}
+                  className={`block font-serif text-2xl tabular-nums ${count ? "text-ink" : "text-graphite"}`}
                 >
                   {count}
                 </span>

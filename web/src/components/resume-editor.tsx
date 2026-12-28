@@ -4,6 +4,7 @@ import {
   useDeferredValue,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   type ClipboardEvent,
@@ -16,6 +17,7 @@ import { ActionForm, SaveBar, SubmitButton, type Action } from "@/components/for
 import { ResumeSheet } from "@/components/resume-sheet";
 import { MONTHS, plural } from "@/lib/format";
 import {
+  ENDED,
   blankBullet,
   blankLink,
   blankProject,
@@ -42,6 +44,7 @@ export function ResumeEditor({
   masterId,
   checkNow = false,
   onReset,
+  onDirty,
   children,
 }: {
   action: Action;
@@ -50,18 +53,35 @@ export function ResumeEditor({
   masterId?: number;
   checkNow?: boolean;
   onReset?: () => void;
+  /** Told whether leaving now would lose something typed here. */
+  onDirty?: (dirty: boolean) => void;
   children?: ReactNode;
 }) {
   const [draft, setDraft] = useState(initial);
   const [undo, setUndo] = useState<{ draft: Draft; what: string } | null>(null);
   const [checking, setChecking] = useState(checkNow);
   const [tries, setTries] = useState(0);
+  const [title, setTitle] = useState(name);
   const form = useRef<HTMLDivElement>(null);
+  const json = useRef<HTMLInputElement>(null);
 
-  const found = problems(draft);
+  const found = useMemo(() => problems(draft, title), [draft, title]);
   const errors: Errors = checking ? found : new Map();
-  const shown = toResume(useDeferredValue(draft));
-  const started = Object.values(shown.basics).some((v) => v?.length) || Boolean(shown.experience?.length);
+  // The page beside the form may lag behind the typing; the form itself may not.
+  const settled = useDeferredValue(draft);
+  const shown = useMemo(() => toResume(settled), [settled]);
+  const started =
+    Object.values(shown.basics).some((v) => v?.length) ||
+    [shown.experience, shown.projects, shown.education, shown.volunteering, shown.skills].some((s) => s?.length);
+
+  const dirty = draft !== initial || title !== name;
+  useEffect(() => {
+    onDirty?.(dirty);
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty, onDirty]);
 
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
   const field = (key: keyof Draft & string) => ({
@@ -117,6 +137,14 @@ export function ResumeEditor({
           optional
           value={r.location}
           onChange={(e) => change({ location: e.target.value })}
+          error={errors.get(`${r.key}.location`)}
+        />
+        <TextField
+          label="Website"
+          optional
+          value={r.url}
+          onChange={(e) => change({ url: e.target.value })}
+          error={errors.get(`${r.key}.url`)}
         />
       </div>
       <Bullets
@@ -133,16 +161,21 @@ export function ResumeEditor({
     <ActionForm
       action={action}
       check={() => {
-        if (found.size === 0) return true;
-        goToProblem();
-        return false;
+        if (found.size > 0) {
+          goToProblem();
+          return false;
+        }
+        // Written out only now: doing it for every key you press would slow down the typing.
+        if (json.current) json.current.value = JSON.stringify(toResume(draft));
+        return true;
       }}
+      statusInBar
       onReset={onReset}
       aria-label="Resume"
       className="mt-8"
     >
       {masterId !== undefined && <input type="hidden" name="master_id" value={masterId} />}
-      <input type="hidden" name="structured_json" value={JSON.stringify(toResume(draft))} />
+      <input ref={json} type="hidden" name="structured_json" />
       {children}
 
       <div ref={form} className="grid max-w-6xl items-start gap-x-10 xl:grid-cols-[minmax(0,1fr)_25rem]">
@@ -221,6 +254,7 @@ export function ResumeEditor({
                       className="sm:col-span-2"
                       value={p.description}
                       onChange={(e) => change({ description: e.target.value })}
+                      error={errors.get(`${p.key}.description`)}
                     />
                     <TextField
                       label="Made with"
@@ -230,6 +264,7 @@ export function ResumeEditor({
                       hint="Separate them with commas."
                       value={p.keywords}
                       onChange={(e) => change({ keywords: e.target.value })}
+                      error={errors.get(`${p.key}.keywords`)}
                     />
                     <Dates row={p} change={change} errors={errors} open="Still going" />
                   </div>
@@ -282,6 +317,15 @@ export function ResumeEditor({
                     optional
                     value={s.score}
                     onChange={(e) => change({ score: e.target.value })}
+                    error={errors.get(`${s.key}.score`)}
+                  />
+                  <TextField
+                    label="Location"
+                    optional
+                    className="sm:col-span-2"
+                    value={s.location}
+                    onChange={(e) => change({ location: e.target.value })}
+                    error={errors.get(`${s.key}.location`)}
                   />
                   <TextField
                     label="Courses"
@@ -290,6 +334,7 @@ export function ResumeEditor({
                     hint="Separate them with commas."
                     value={s.courses}
                     onChange={(e) => change({ courses: e.target.value })}
+                    error={errors.get(`${s.key}.courses`)}
                   />
                 </div>
               )}
@@ -335,7 +380,9 @@ export function ResumeEditor({
             <TextField
               label="Name"
               name="name"
-              defaultValue={name}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              error={errors.get("title")}
               className="max-w-xs"
               hint="Only you see this. It helps when you keep more than one resume."
             />
@@ -347,7 +394,7 @@ export function ResumeEditor({
           <div className="max-h-[calc(100vh-8.5rem)] overflow-y-auto border border-rule" tabIndex={0}>
             {started ? (
               <div style={{ zoom: 0.6 }}>
-                <ResumeSheet resume={shown} />
+                <ResumeSheet resume={shown} preview />
               </div>
             ) : (
               <p className="bg-sheet px-6 py-20 text-center text-graphite">
@@ -382,7 +429,7 @@ export function ResumeEditor({
             >
               {plural(errors.size, "thing")} to fix before you can save
             </button>
-          ) : masterId !== undefined && draft === initial ? (
+          ) : masterId !== undefined && !dirty ? (
             "No changes yet."
           ) : (
             "Not saved yet."
@@ -560,6 +607,7 @@ function Bullets({
   errors: Errors;
   of: string;
 }) {
+  const id = useId();
   const [fresh, setFresh] = useState<string>();
   const insert = (at: number, added: DraftBullet[], current?: DraftBullet) => {
     const before = items.slice(0, at);
@@ -592,12 +640,14 @@ function Bullets({
       <ul className="space-y-1.5">
         {items.map((b, i) => {
           const error = errors.get(b.key);
+          const note = `${id}-${b.key}`;
           return (
             <li key={b.key} className="flex items-start gap-1.5">
               <div className="min-w-0 flex-1">
                 <textarea
                   aria-label={`Bullet ${i + 1} of ${of}`}
                   aria-invalid={error ? true : undefined}
+                  aria-describedby={error ? note : undefined}
                   rows={2}
                   value={b.text}
                   autoFocus={b.key === fresh}
@@ -609,7 +659,11 @@ function Bullets({
                   onPaste={(e) => onPaste(e, i)}
                   className="field block field-sizing-content min-h-9 resize-none leading-relaxed"
                 />
-                {error && <p className="mt-1 text-sm text-red-pencil">{error}</p>}
+                {error && (
+                  <p id={note} className="mt-1 text-sm text-red-pencil">
+                    {error}
+                  </p>
+                )}
               </div>
               <Tools
                 name={`bullet ${i + 1}`}
@@ -635,9 +689,10 @@ function Bullets({
   );
 }
 
-/** An end that is blank means "still going", so unticking that leaves a dash until it's filled in. */
-const ENDED = "-";
-
+/**
+ * An end that is blank means "still going", so unticking that leaves `ENDED` until it's filled in:
+ * the end is then needed, whatever the row is. Without a start there is nothing to be going on.
+ */
 function Dates({
   row,
   change,
@@ -658,7 +713,7 @@ function Dates({
         label="Started"
         optional={!needed}
         value={row.start}
-        onChange={(start) => change({ start })}
+        onChange={(start) => change(start || needed || row.end !== ENDED ? { start } : { start, end: "" })}
         error={errors.get(`${row.key}.start`)}
       />
       <div>
@@ -667,9 +722,9 @@ function Dates({
         ) : (
           <MonthField
             label="Ended"
-            optional={!needed}
-            value={row.end}
-            onChange={(end) => change({ end: end || (needed ? ENDED : "") })}
+            optional={!needed && row.start === ""}
+            value={row.end === ENDED ? "" : row.end}
+            onChange={(end) => change({ end: end || (needed || row.start ? ENDED : "") })}
             error={errors.get(`${row.key}.end`)}
           />
         )}

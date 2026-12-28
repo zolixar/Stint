@@ -23,7 +23,7 @@ export function applyAccepted(
   if (refused.length === 0) return { resume, diff: proposal.diff };
 
   const summary = refused.find((e) => e.bullet_id === null)?.before;
-  const original = new Map(refused.map((e) => [e.bullet_id, e.before]));
+  const original = new Map(refused.flatMap((e) => (e.bullet_id === null ? [] : [[e.bullet_id, e.before] as const])));
   const restore = <T extends Bulleted>(entries: T[] = []) =>
     entries.map((entry) => ({
       ...entry,
@@ -47,6 +47,7 @@ export function applyAccepted(
       basics: { ...resume.basics, summary: summary ?? resume.basics.summary },
       experience: restore(resume.experience),
       projects: restore(resume.projects),
+      volunteering: restore(resume.volunteering),
     },
     diff: {
       ...proposal.diff,

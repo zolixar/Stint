@@ -1,25 +1,37 @@
 import "server-only";
 
 import createClient from "openapi-fetch";
+import { cache } from "react";
 
 import type { paths } from "./schema";
 
 /** Stint's local FastAPI backend handles all configured model requests. */
-export const API_URL = process.env.STINT_API_URL ?? "http://127.0.0.1:8000";
+const API_URL = process.env.STINT_API_URL ?? "http://127.0.0.1:8000";
 
 export const api = createClient<paths>({ baseUrl: API_URL, cache: "no-store" });
 
-export const getApplication = (id: number) =>
-  api.GET("/api/applications/{application_id}", { params: { path: { application_id: id } } });
+/*
+ * These are asked for by a page and by its title, or by the layout too. `cache` answers the second
+ * time from the first, for as long as one page is being made. After a change, ask `api` itself.
+ */
 
-export const getMaster = (id: number) =>
-  api.GET("/api/master-resumes/{master_id}", { params: { path: { master_id: id } } });
+export const getApplication = cache((id: number) =>
+  api.GET("/api/applications/{application_id}", { params: { path: { application_id: id } } }),
+);
+
+export const getMaster = cache((id: number) =>
+  api.GET("/api/master-resumes/{master_id}", { params: { path: { master_id: id } } }),
+);
 
 /** What there is so far: enough to know whether someone is just starting. */
-export const getWorkspace = () => api.GET("/api/system/workspace");
+export const getWorkspace = cache(() => api.GET("/api/system/workspace"));
 
-export const getBrief = (id: number) =>
-  api.GET("/api/applications/{application_id}/brief", { params: { path: { application_id: id } } });
+/** Against the version made for this job, or against one resume when `masterId` names it. */
+export const getBrief = cache((id: number, masterId?: number) =>
+  api.GET("/api/applications/{application_id}/brief", {
+    params: { path: { application_id: id }, query: { master_id: masterId } },
+  }),
+);
 
 export class BackendUnreachableError extends Error {
   constructor(cause: unknown) {

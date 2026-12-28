@@ -18,10 +18,35 @@ const nextConfig: NextConfig = {
       },
     },
   },
-  // The browser loads compiled PDFs straight from the local backend through this proxy.
-  // Data reads and mutations go through server components and server actions instead.
+  // What the browser loads straight from the local backend. Everything else goes through server
+  // components and server actions, so nothing more of the API is reachable here.
   async rewrites() {
-    return [{ source: "/backend/:path*", destination: `${API_URL}/api/:path*` }];
+    return [
+      "/resumes/:id(\\d+)/pdf",
+      "/applications/:id(\\d+)/brief.pdf",
+      "/applications/:id(\\d+)/snapshots/:snapshot(\\d+)/text",
+      "/library/files/:id(\\d+)/pdf",
+      "/system/health",
+    ].map((path) => ({
+      source: `/backend${path}`,
+      destination: `${API_URL}/api${path.replaceAll("(\\d+)", "")}`,
+    }));
+  },
+  // There is no sign-in, so no other site may show these pages in a frame and trick you into
+  // clicking on them. Stint itself shows its PDFs in one.
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          // Lets the Mac app tell Stint from another server on the same port.
+          { key: "X-Stint", value: "web" },
+        ],
+      },
+    ];
   },
 };
 

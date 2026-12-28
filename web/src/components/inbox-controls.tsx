@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useId, useState, useTransition } from "react";
 
 import { connectEmail, scanLibrary, syncEmail } from "@/app/actions";
 import { ActionForm, SubmitButton } from "@/components/forms";
@@ -58,14 +58,15 @@ export function ConnectButton({ provider, label }: { provider: "gmail" | "outloo
 }
 
 export function SyncForm() {
+  const id = useId();
   return (
     <ActionForm action={syncEmail} aria-label="Check mail">
       <div className="flex flex-wrap items-end gap-3">
         <div>
-          <label className="label" htmlFor="days">
+          <label className="label" htmlFor={id}>
             Look back
           </label>
-          <select id="days" name="days" defaultValue="30" className="field w-auto">
+          <select id={id} name="days" defaultValue="30" className="field w-auto">
             <option value="7">7 days</option>
             <option value="30">30 days</option>
             <option value="90">90 days</option>
