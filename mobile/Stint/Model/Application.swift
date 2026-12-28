@@ -51,6 +51,21 @@ struct HistoryItem: Codable, Hashable, Sendable {
     let changedAt: Date
 }
 
+/// What the Mac worked out for the interview: what the job asks for, and where you have it.
+struct InterviewBrief: Codable, Hashable, Sendable {
+    enum Coverage: String, Codable, Sendable { case missing, cut, shown }
+
+    struct Point: Codable, Hashable, Sendable {
+        let keyword: String
+        let coverage: Coverage
+        /// The line of the resume that shows it.
+        let evidence: String?
+    }
+
+    let points: [Point]
+    let notes: [String]
+}
+
 struct JobApplication: Codable, Hashable, Identifiable, Sendable {
     let id: Int
     let company: String
@@ -64,6 +79,12 @@ struct JobApplication: Codable, Hashable, Identifiable, Sendable {
     let updatedAt: Date
     let documents: [Document]
     var history: [HistoryItem]
+    // Missing from what an older Stint on the Mac sends.
+    var sample: Bool? = nil
+    var brief: InterviewBrief? = nil
+
+    /// Made up, for looking around in Stint.
+    var isSample: Bool { sample == true }
 
     /// Follow-ups stop mattering once an application is closed.
     var activeFollowUp: Date? { status.isClosed ? nil : nextFollowUpAt }

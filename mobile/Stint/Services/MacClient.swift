@@ -33,24 +33,20 @@ protocol MacAPI: Sendable {
     func unpair() async throws(APIError)
 }
 
-/// Trusts exactly one certificate: the one whose fingerprint was in the pairing code.
+/// Trusts exactly one certificate: the one whose fingerprint was in the pairing code. Made for
+/// one request, so it can tell what became of that one while others are under way.
 private final class CertificatePin: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     private let fingerprint: String
     private let lock = NSLock()
-    private var rejectedHosts: Set<String> = []
+    private var rejected = false
 
     init(fingerprint: String) { self.fingerprint = fingerprint }
 
-    func clearRejection(for host: String) {
-        lock.withLock { _ = rejectedHosts.remove(host) }
-    }
-
-    func didReject(host: String) -> Bool {
-        lock.withLock { rejectedHosts.contains(host) }
-    }
+    /// Something answered, with another certificate.
+    var didReject: Bool { lock.withLock { rejected } }
 
     func urlSession(
-        _ session: URLSession, didReceive challenge: URLAuthenticationChallenge
+        _ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge
     ) async -> (URLSession.AuthChallengeDisposition, URLCredential?) {
         guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
               let trust = challenge.protectionSpace.serverTrust,
@@ -61,8 +57,7 @@ private final class CertificatePin: NSObject, URLSessionTaskDelegate, @unchecked
         if SHA256.hash(data: SecCertificateCopyData(leaf) as Data).hex == fingerprint {
             return (.useCredential, URLCredential(trust: trust))
         }
-        let host = challenge.protectionSpace.host
-        lock.withLock { _ = rejectedHosts.insert(host) }
+        lock.withLock { rejected = true }
         return (.cancelAuthenticationChallenge, nil)
     }
 
@@ -77,15 +72,40 @@ private final class HostPreference: @unchecked Sendable {
     private let lock = NSLock()
     private var preferred: String?
 
-    func ordered(_ hosts: [String]) -> [String] {
-        lock.withLock {
-            guard let preferred, hosts.contains(preferred) else { return hosts }
-            return [preferred] + hosts.filter { $0 != preferred }
-        }
-    }
+    var current: String? { lock.withLock { preferred } }
+    func remember(_ host: String?) { lock.withLock { preferred = host } }
+}
 
-    func markWorking(_ host: String) {
-        lock.withLock { preferred = host }
+/// Finds the address that answers without waiting out the ones that don't. On some networks the
+/// `.local` name leads nowhere, and asking one after the other would take many seconds each time.
+enum HostRace {
+    enum Answer: Sendable, Equatable { case right, wrongComputer, none }
+
+    /// The first host that answers rightly. Each starts a moment after the one before it, so the
+    /// first, which is the most lasting one, wins when all of them work.
+    static func winner(
+        of hosts: [String], headStart: Duration = .milliseconds(300),
+        ask: @escaping @Sendable (String) async -> Answer
+    ) async -> Result<String, APIError> {
+        await withTaskGroup(of: (String, Answer).self) { group in
+            for (place, host) in hosts.enumerated() {
+                group.addTask {
+                    do { try await Task.sleep(for: headStart * place) } catch { return (host, .none) }
+                    return (host, await ask(host))
+                }
+            }
+            var failure = APIError.unreachable
+            for await (host, answer) in group {
+                switch answer {
+                case .right:
+                    group.cancelAll()
+                    return .success(host)
+                case .wrongComputer: failure = .wrongComputer
+                case .none: break
+                }
+            }
+            return .failure(failure)
+        }
     }
 }
 
@@ -98,7 +118,7 @@ final class MacClient: MacAPI {
     private let hosts: [String]
     private let port: Int
     private let token: String?
-    private let pin: CertificatePin
+    private let fingerprint: String
     private let session: URLSession
     private let preference = HostPreference()
 
@@ -106,26 +126,28 @@ final class MacClient: MacAPI {
         hosts = connection.hosts
         port = connection.port
         token = connection.token
-        pin = CertificatePin(fingerprint: connection.fingerprint)
-        session = Self.makeSession(pin: pin)
+        fingerprint = connection.fingerprint
+        session = Self.makeSession()
     }
 
     private init(_ link: PairingLink) {
         hosts = link.hosts
         port = link.port
         token = nil
-        pin = CertificatePin(fingerprint: link.fingerprint)
-        session = Self.makeSession(pin: pin)
+        fingerprint = link.fingerprint
+        session = Self.makeSession()
     }
 
     deinit { session.finishTasksAndInvalidate() }
 
-    private static func makeSession(pin: CertificatePin) -> URLSession {
+    /// Has no delegate of its own: every request brings the one that checks the certificate, and
+    /// without it iOS refuses the Mac's self-signed one.
+    private static func makeSession() -> URLSession {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 8
         config.waitsForConnectivity = false
         config.urlCache = nil
-        return URLSession(configuration: config, delegate: pin, delegateQueue: nil)
+        return URLSession(configuration: config)
     }
 
     /// Trade the one-time code for this phone's own token.
@@ -168,42 +190,67 @@ final class MacClient: MacAPI {
 
     // MARK: - Requests
 
-    private func buildURL(host: String, path: String) -> URL? {
+    /// An IPv6 address needs brackets in a URL, or its colons look like the start of the port.
+    static func url(host: String, port: Int, path: String) -> URL? {
         var components = URLComponents()
         components.scheme = "https"
-        components.host = host
+        components.host = host.contains(":") ? "[\(host)]" : host
         components.port = port
         components.path = "/mobile/v1/\(path)"
         return components.url
     }
 
+    private enum Outcome {
+        case answered(Data, HTTPURLResponse)
+        case none(HostRace.Answer)
+    }
+
+    /// One request to one address. Whatever it answers counts, errors included.
+    private func ask(
+        _ host: String, _ method: String, _ path: String, headers: [String: String] = [:],
+        body: Data? = nil, token: String? = nil
+    ) async -> Outcome {
+        guard let url = Self.url(host: host, port: port, path: path) else { return .none(.none) }
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.httpBody = body
+        if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
+        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
+        let pin = CertificatePin(fingerprint: fingerprint)
+        guard let (data, response) = try? await session.data(for: request, delegate: pin),
+              let http = response as? HTTPURLResponse
+        else { return .none(pin.didReject ? .wrongComputer : .none) }
+        return .answered(data, http)
+    }
+
+    /// Sent to the address that worked last. When there is none, or it stopped answering, all of
+    /// them are asked for something harmless first, so a one-time code is only ever sent once.
     private func request(
         _ method: String, _ path: String, headers: [String: String] = [:], body: Data? = nil
     ) async throws(APIError) -> (Data, HTTPURLResponse) {
-        var failure = APIError.unreachable
-        for host in preference.ordered(hosts) {
-            guard let url = buildURL(host: host, path: path) else { continue }
-            var request = URLRequest(url: url)
-            request.httpMethod = method
-            request.httpBody = body
-            if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
-            if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
-            for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
-            pin.clearRejection(for: host)
-            do {
-                let (data, response) = try await session.data(for: request)
-                guard let http = response as? HTTPURLResponse else { throw APIError.server(0) }
-                preference.markWorking(host)
-                try Self.check(http, data)
-                return (data, http)
-            } catch let error as APIError {
-                throw error
-            } catch {
-                if Task.isCancelled { throw .unreachable }
-                if pin.didReject(host: host) { failure = .wrongComputer }
-            }
+        func send(to host: String) async throws(APIError) -> (Data, HTTPURLResponse)? {
+            guard case .answered(let data, let response) = await ask(
+                host, method, path, headers: headers, body: body, token: token)
+            else { return nil }
+            try Self.check(response, data)
+            return (data, response)
         }
-        throw failure
+        if let host = preference.current {
+            if let answer = try await send(to: host) { return answer }
+            if Task.isCancelled { throw .unreachable }
+            preference.remember(nil)
+        }
+        let host = try await HostRace.winner(of: hosts) { [self] host in
+            // Without a token the Mac says no, which is answer enough.
+            switch await ask(host, "GET", "sync") {
+            case .answered: .right
+            case .none(let answer): answer
+            }
+        }.get()
+        guard let answer = try await send(to: host) else { throw .unreachable }
+        preference.remember(host)
+        return answer
     }
 
     private static func check(_ response: HTTPURLResponse, _ data: Data) throws(APIError) {

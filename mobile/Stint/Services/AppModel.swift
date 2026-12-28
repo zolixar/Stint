@@ -18,6 +18,8 @@ final class AppModel {
     private var snapshot: LocalStore.Snapshot
     /// Bumped when a PDF is saved, so views look at the disk again.
     private var pdfRevision = 0
+    /// The day the relative dates on screen are counted from.
+    private(set) var today: Date
 
     /// Applications on the navigation stack.
     var path: [Int] = []
@@ -42,8 +44,12 @@ final class AppModel {
     private let makeAPI: @Sendable (MacConnection) -> any MacAPI
     private let now: @Sendable () -> Date
     private var api: (any MacAPI)?
-    private var isSyncing = false
+    /// The sync under way, and which one it is: an older one may still be ending.
+    private var syncWork: (id: Int, task: Task<Void, Never>)?
+    private var syncCount = 0
     private var syncAgain = false
+    /// The keychain couldn't be read, which isn't the same as not being paired.
+    private var mustLoadAgain = false
     private var reminderWork: Task<Void, Never>?
 
     init(
@@ -58,13 +64,40 @@ final class AppModel {
         self.reminders = reminders
         self.makeAPI = makeAPI
         self.now = now
-        let connection = connections.load()
-        self.connection = connection
-        api = connection.map(makeAPI)
-        // Without a pairing, leftovers on disk belong to nobody.
-        snapshot = connection == nil ? LocalStore.Snapshot() : store.loadSnapshot()
-        pendingChanges = connection == nil ? [] : store.loadOutbox()
+        today = now()
+        snapshot = LocalStore.Snapshot()
+        pendingChanges = []
+        load()
     }
+
+    private func load() {
+        do {
+            connection = try connections.load()
+            mustLoadAgain = false
+        } catch {
+            mustLoadAgain = true
+            return
+        }
+        guard let connection else {
+            store.erase()  // without a pairing, leftovers on disk belong to nobody
+            return
+        }
+        api = makeAPI(connection)
+        snapshot = store.loadSnapshot()
+        pendingChanges = store.loadOutbox()
+    }
+
+    /// The app came to the front. The reminders come from the copy on this phone, so they don't
+    /// wait for a Mac that may not answer.
+    func becameActive() async {
+        if mustLoadAgain { load() }
+        dayMayHaveChanged()
+        async let reminders: Void = refreshReminders()
+        async let copies: Void = sync()
+        _ = await (reminders, copies)
+    }
+
+    func dayMayHaveChanged() { today = now() }
 
     // MARK: - Reading
 
@@ -82,6 +115,12 @@ final class AppModel {
     func pdfURL(_ document: Document) -> URL? {
         _ = pdfRevision
         return store.pdf(document.sha256)
+    }
+
+    /// Forget a PDF that can't be opened, so the next sync downloads it again.
+    func discardPDF(_ document: Document) {
+        store.removePDF(document.sha256)
+        pdfRevision += 1
     }
 
     // MARK: - Changing
@@ -126,14 +165,29 @@ final class AppModel {
     /// Send what changed here, fetch what changed on the Mac, then download missing PDFs.
     func sync() async {
         guard let api, let token = connection?.token else { return }
-        guard !isSyncing else {
+        guard syncWork == nil else {
             syncAgain = true
             return
         }
-        isSyncing = true
+        syncCount += 1
+        let id = syncCount
         syncState = .syncing
-        defer { isSyncing = false }
+        let task = Task {
+            await run(api, token)
+            // Pairing again starts a sync of its own, which this one must not call finished.
+            guard syncWork?.id == id else { return }
+            syncWork = nil
+            // Asked for again while this one was finishing up.
+            if syncAgain {
+                syncAgain = false
+                await sync()
+            }
+        }
+        syncWork = (id, task)
+        await task.value
+    }
 
+    private func run(_ api: any MacAPI, _ token: String) async {
         var failedReason: String?
         repeat {
             syncAgain = false
@@ -221,6 +275,7 @@ final class AppModel {
 
     private func downloadPDFs(_ api: any MacAPI, _ token: String) async throws {
         let wanted = Set(snapshot.applications.flatMap(\.documents).map(\.sha256))
+        store.removePDFs(except: wanted)  // first, to make room for the new ones
         for sha256 in wanted.sorted() where store.pdf(sha256) == nil {
             let generation = store.generation
             do {
@@ -238,7 +293,6 @@ final class AppModel {
                 continue  // never show a file that isn't exactly the one that was sent
             }
         }
-        store.removePDFs(except: wanted)
     }
 
     private static func describe(_ error: any Error) -> String {
@@ -255,13 +309,14 @@ final class AppModel {
 
     func open(_ url: URL) { openPasted(url.absoluteString) }
 
+    static let notALink = "That isn't a Stint pairing link. In Stint on your Mac, open Phone, choose Pair an "
+        + "iPhone and use the link from there."
+
     func openPasted(_ text: String) {
-        let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines))
-        if let link = url.flatMap(PairingLink.init) {
+        if let link = PairingLink(pasted: text) {
             pairingRequest = link
         } else {
-            notice = "That isn't a Stint pairing link. In Stint on your Mac, open Phone, choose Pair an "
-                + "iPhone and use the link from there."
+            notice = Self.notALink
         }
     }
 
@@ -321,6 +376,9 @@ final class AppModel {
 
     /// Start empty with this Mac, or with none.
     private func reset(to new: MacConnection?) {
+        // It may be waiting for a Mac that will never answer, and would hold up the next one.
+        syncWork?.task.cancel()
+        syncWork = nil
         store.erase()
         connection = new
         api = new.map(makeAPI)

@@ -5,6 +5,8 @@ struct ApplicationsView: View {
     @State private var search = ""
     @State private var showsSettings = false
     @State private var showsClosed = false
+    /// A code read in Settings, kept until that sheet is gone: iOS shows one at a time.
+    @State private var toPair: PairingLink?
 
     private var trimmedSearch: String { search.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -19,7 +21,7 @@ struct ApplicationsView: View {
             }
         let due = filtered
             .filter { app in
-                app.activeFollowUp.map { Calendar.current.days(from: .now, to: $0) <= 1 } ?? false
+                app.activeFollowUp.map { Calendar.current.days(from: model.today, to: $0) <= 1 } ?? false
             }
             .sorted { ($0.nextFollowUpAt ?? .now) < ($1.nextFollowUpAt ?? .now) }
 
@@ -69,7 +71,12 @@ struct ApplicationsView: View {
             .toolbar {
                 Button("Settings", systemImage: "gearshape") { showsSettings = true }
             }
-            .sheet(isPresented: $showsSettings) { SettingsView() }
+            .sheet(isPresented: $showsSettings) {
+                if let toPair { model.pairingRequest = toPair }
+                toPair = nil
+            } content: {
+                SettingsView { toPair = $0 }
+            }
         }
     }
 
@@ -165,8 +172,8 @@ private struct FollowUpRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(application.company).font(.system(.headline, design: .serif))
                 if let date = application.nextFollowUpAt {
-                    let late = Calendar.current.days(from: .now, to: date) < 0
-                    Text(DayText.followUp(date))
+                    let late = Calendar.current.days(from: model.today, to: date) < 0
+                    Text(DayText.followUp(date, now: model.today))
                         .font(.subheadline)
                         .foregroundStyle(late ? .redPencil : .graphite)
                 }
@@ -192,6 +199,9 @@ private struct ApplicationRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(application.company).font(.system(.headline, design: .serif))
                 Text(application.role).font(.subheadline).foregroundStyle(.graphite)
+                if application.isSample {
+                    Text("Sample").font(.footnote).foregroundStyle(.graphite)
+                }
                 if model.hasPendingChange(application.id) {
                     Text("Change not sent yet").font(.footnote).foregroundStyle(.graphite)
                 }

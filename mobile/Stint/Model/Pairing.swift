@@ -1,4 +1,5 @@
 import Foundation
+import Network
 
 /// What the QR code on the Mac says: where it is, how to recognise it, and a one-time code.
 struct PairingLink: Equatable, Identifiable, Sendable {
@@ -9,6 +10,12 @@ struct PairingLink: Equatable, Identifiable, Sendable {
     let code: String
 
     var id: String { code }
+
+    /// A link that was copied, with whatever space came along.
+    init?(pasted text: String) {
+        guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)) else { return nil }
+        self.init(url)
+    }
 
     init?(_ url: URL) {
         guard url.scheme?.lowercased() == "stint", url.host() == "pair",
@@ -23,8 +30,10 @@ struct PairingLink: Equatable, Identifiable, Sendable {
               fingerprint.wholeMatch(of: /[0-9a-f]{64}/) != nil,
               let code = values("code").first
         else { return nil }
-        // Accept DNS hostnames, IPv4, and IPv6 literals.
-        let hosts = values("host").filter { $0.wholeMatch(of: /[A-Za-z0-9.\-:]+/) != nil }
+        // Host names, IPv4 and IPv6 addresses. A name with a colon in it is none of these.
+        let hosts = values("host").filter {
+            $0.contains(":") ? IPv6Address($0) != nil : $0.wholeMatch(of: /[A-Za-z0-9.\-]+/) != nil
+        }
         guard !hosts.isEmpty else { return nil }
         self.name = values("name").first ?? "your Mac"
         self.hosts = hosts

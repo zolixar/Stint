@@ -51,13 +51,11 @@ enum ListingText {
             markdown: text,
             options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))
         else { return AttributedString(text) }
-        for run in parsed.runs {
-            if let link = run.link,
-               let scheme = link.scheme?.lowercased(),
-               scheme != "http" && scheme != "https" {
-                parsed[run.range].link = nil
-            }
-        }
+        // "/careers/1" and "//example.com" have no scheme: they only meant something on the page.
+        let unsafe = parsed.runs.filter { run in
+            run.link.map { !["http", "https"].contains($0.scheme?.lowercased()) } ?? false
+        }.map(\.range)
+        for range in unsafe { parsed[range].link = nil }
         return parsed
     }
 }

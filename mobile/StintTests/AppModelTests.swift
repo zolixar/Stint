@@ -64,8 +64,12 @@ final class MemoryConnections: ConnectionStore, @unchecked Sendable {
     struct SaveFailure: Error {}
     var saved: MacConnection?
     var failNextSave = false
+    var isLocked = false
     init(_ saved: MacConnection?) { self.saved = saved }
-    func load() -> MacConnection? { saved }
+    func load() throws -> MacConnection? {
+        if isLocked { throw SaveFailure() }
+        return saved
+    }
     func save(_ connection: MacConnection) throws {
         if failNextSave {
             failNextSave = false
@@ -74,6 +78,21 @@ final class MemoryConnections: ConnectionStore, @unchecked Sendable {
         saved = connection
     }
     func delete() { saved = nil }
+}
+
+/// A Mac that takes a request and never answers, like one that fell asleep.
+struct SilentMac: MacAPI {
+    private func wait() async throws(APIError) {
+        while !Task.isCancelled { try? await Task.sleep(for: .milliseconds(5)) }
+        throw .unreachable
+    }
+    func sync(etag: String?) async throws(APIError) -> SyncPayload? { try await wait(); return nil }
+    func pdf(_ sha256: String) async throws(APIError) -> Data { try await wait(); return Data() }
+    func send(_ change: PendingChange) async throws(APIError) -> JobApplication {
+        try await wait()
+        throw .gone
+    }
+    func unpair() async throws(APIError) { try await wait() }
 }
 
 @MainActor
@@ -287,6 +306,90 @@ final class AppModelTests {
         #expect(model.applications.count == 1)
         #expect(await old.unpaired)
         #expect(await new.unpaired == false)
+    }
+
+    @Test func pairingAgainDoesNotWaitForTheOldMac() async throws {
+        let new = FakeMac([application()])
+        let model = AppModel(
+            store: LocalStore(folder: folder), connections: connections, reminders: reminders,
+            makeAPI: { $0.token == "t2" ? new as any MacAPI : SilentMac() }, now: { [now] in now })
+        let old = Task { await model.sync() }
+        while model.syncState != .syncing { await Task.yield() }
+        #expect(model.adopt(Self.mac(token: "t2")) == nil)
+        for _ in 0..<200 where model.syncedAt == nil { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(model.applications.count == 1)
+        await old.value
+        #expect(model.syncState == .idle)
+        // The one that ended late didn't take the place of a later one.
+        await new.replace([application(), application(2)])
+        await model.sync()
+        for _ in 0..<200 where model.applications.count < 2 { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(model.applications.count == 2)
+    }
+
+    @Test func remindersDoNotWaitForTheMac() async throws {
+        try LocalStore(folder: folder).save(
+            LocalStore.Snapshot(applications: [application(followUp: now.addingTimeInterval(60))]))
+        let model = AppModel(
+            store: LocalStore(folder: folder), connections: connections, reminders: reminders,
+            makeAPI: { _ in SilentMac() }, now: { [now] in now })
+        let active = Task { await model.becameActive() }
+        for _ in 0..<200 where reminders.scheduled.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(reminders.scheduled.count == 1)
+        #expect(model.syncState == .syncing)
+        #expect(model.adopt(Self.mac(token: "t2")) == nil)  // lets go of the sync that hangs
+        active.cancel()
+    }
+
+    @Test func aPDFThatCannotBeOpenedIsDownloadedAgain() async throws {
+        let data = Data("not really a PDF".utf8)
+        let sha = SHA256.hash(data: data).hex
+        let document = Document(sha256: sha, name: "a", kind: .folder, sizeBytes: 3, createdAt: now)
+        let mac = FakeMac([application(documents: [document])])
+        await mac.set(files: [sha: data])
+        let model = model(mac)
+        await model.sync()
+        model.discardPDF(document)
+        #expect(model.pdfURL(document) == nil)
+        await model.sync()
+        #expect(model.pdfURL(document) != nil)
+        #expect(await mac.downloads == 2)
+    }
+
+    @Test func aLockedKeychainIsNotAnUnpairedPhone() async throws {
+        await model(FakeMac([application()])).sync()
+        connections.isLocked = true
+        let model = model(FakeMac([application()]))
+        #expect(model.connection == nil)
+        connections.isLocked = false
+        await model.becameActive()
+        #expect(model.connection != nil)
+        #expect(model.applications.count == 1)
+    }
+
+    @Test func leftoversOfAnEarlierInstallationAreForgotten() async throws {
+        let store = LocalStore(folder: folder)
+        let suite = "stint-tests-\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        // An update from a version that left no mark: its copies are there, so it stays paired.
+        try store.save(LocalStore.Snapshot())
+        FreshInstall.clean(connections, store: store, defaults: defaults)
+        #expect(connections.saved != nil)
+        // Later starts change nothing, even before the first sync has saved anything.
+        store.erase()
+        FreshInstall.clean(connections, store: store, defaults: defaults)
+        #expect(connections.saved != nil)
+        // Installed again: no mark and no copies, only the keychain.
+        defaults.removePersistentDomain(forName: suite)
+        FreshInstall.clean(connections, store: store, defaults: defaults)
+        #expect(connections.saved == nil)
+
+        // Without a pairing, copies on disk belong to nobody.
+        try store.save(LocalStore.Snapshot(applications: [application()]))
+        _ = model(FakeMac([]))
+        #expect(!store.hasFiles)
     }
 
     @Test func unpairingOfflineSaysWhatIsLeftToDo() async {

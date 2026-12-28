@@ -2,7 +2,8 @@ import Foundation
 import Security
 
 protocol ConnectionStore: Sendable {
-    func load() -> MacConnection?
+    /// Nil when there is no pairing. Throws when that can't be told, as before the first unlock.
+    func load() throws -> MacConnection?
     func save(_ connection: MacConnection) throws
     func delete()
 }
@@ -19,11 +20,12 @@ struct KeychainConnectionStore: ConnectionStore {
         ]
     }
 
-    func load() -> MacConnection? {
+    func load() throws -> MacConnection? {
         var result: CFTypeRef?
         let status = SecItemCopyMatching(
             query.merging([kSecReturnData: true]) { $1 } as CFDictionary, &result)
-        guard status == errSecSuccess, let data = result as? Data else { return nil }
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let data = result as? Data else { throw KeychainError(status: status) }
         return try? JSONDecoder().decode(MacConnection.self, from: data)
     }
 
@@ -44,5 +46,21 @@ struct KeychainConnectionStore: ConnectionStore {
 
     func delete() {
         SecItemDelete(query as CFDictionary)
+    }
+}
+
+/// iOS deletes an app's files with it, but not what it left in the keychain. A pairing from an
+/// earlier installation must not come back by itself.
+enum FreshInstall {
+    private static let key = "hasRunBefore"
+
+    /// Call before anything reads the keychain. Copies on disk mean this is an update from a
+    /// version that didn't leave the mark yet.
+    static func clean(
+        _ connections: any ConnectionStore, store: LocalStore, defaults: UserDefaults = .standard
+    ) {
+        guard !defaults.bool(forKey: key) else { return }
+        if !store.hasFiles { connections.delete() }
+        defaults.set(true, forKey: key)
     }
 }

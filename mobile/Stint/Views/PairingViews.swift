@@ -90,7 +90,11 @@ struct ConfirmPairing: View {
                 Group {
                     Section {
                         LabeledContent("Mac", value: link.name)
-                        LabeledContent("Address", value: link.hosts[0])
+                        LabeledContent(link.hosts.count == 1 ? "Address" : "Addresses") {
+                            VStack(alignment: .trailing) {
+                                ForEach(link.hosts, id: \.self) { Text($0) }
+                            }
+                        }
                     } footer: {
                         Text("Only continue if this is your Mac and you just opened its pairing code.")
                     }

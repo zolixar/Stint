@@ -1,10 +1,16 @@
 import SwiftUI
 
 struct SettingsView: View {
+    /// A code was read. The question whether to pair has to wait until this sheet is gone.
+    let onPair: (PairingLink) -> Void
+
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var confirmsUnpair = false
+    @State private var scans = false
+    @State private var scanned: PairingLink?
+    @State private var problem: String?
 
     var body: some View {
         NavigationStack {
@@ -35,6 +41,21 @@ struct SettingsView: View {
                         Text("Reminders go off at 9 am on the day, or at the time set on your Mac, even without a connection. A date you set on your Mac reaches this iPhone the next time you open Stint here.")
                     }
                     Section {
+                        if CodeScanner.isSupported {
+                            Button("Scan a new code") { scans = true }
+                        }
+                        LabeledContent("Paste the link") {
+                            PasteButton(payloadType: String.self) { strings in
+                                Task { @MainActor in paste(strings.first ?? "") }
+                            }
+                        }
+                        if let problem { Text(problem).foregroundStyle(.redPencil) }
+                    } header: {
+                        SectionTitle("Pair again")
+                    } footer: {
+                        Text("If this iPhone stopped finding your Mac. The copies here stay until the new pairing works.")
+                    }
+                    Section {
                         Button("Unpair this iPhone", role: .destructive) { confirmsUnpair = true }
                     } footer: {
                         Text("Erases the applications and PDFs on this iPhone. Nothing on your Mac changes.")
@@ -47,6 +68,11 @@ struct SettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+            .sheet(isPresented: $scans) {
+                if let scanned { pair(scanned) }
+            } content: {
+                CodeScanner { scanned = $0 }
             }
             .confirmationDialog(
                 "Unpair this iPhone?", isPresented: $confirmsUnpair, titleVisibility: .visible
@@ -61,5 +87,14 @@ struct SettingsView: View {
                 }
             }
         }
+    }
+
+    private func paste(_ text: String) {
+        if let link = PairingLink(pasted: text) { pair(link) } else { problem = AppModel.notALink }
+    }
+
+    private func pair(_ link: PairingLink) {
+        onPair(link)
+        dismiss()
     }
 }

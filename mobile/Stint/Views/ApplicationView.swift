@@ -33,6 +33,11 @@ private struct ApplicationDetail: View {
                             .font(.system(.largeTitle, design: .serif, weight: .semibold))
                             .accessibilityAddTraits(.isHeader)
                         Text(application.role).foregroundStyle(.graphite)
+                        if application.isSample {
+                            Text("Sample data from your Mac. Stint won't remind you about it.")
+                                .font(.footnote)
+                                .foregroundStyle(.graphite)
+                        }
                     }
                     .listRowBackground(Color.clear)
                     .listRowInsets(.init(top: 0, leading: 4, bottom: 0, trailing: 4))
@@ -101,8 +106,8 @@ private struct ApplicationDetail: View {
                 }
             } label: {
                 if let date = application.nextFollowUpAt {
-                    let late = calendar.days(from: .now, to: date) < 0
-                    Text("\(date.formatted(.dateTime.month().day())), \(DayText.relative(date))")
+                    let late = calendar.days(from: model.today, to: date) < 0
+                    Text("\(date.formatted(.dateTime.month().day())), \(DayText.relative(date, now: model.today))")
                         .foregroundStyle(late ? .redPencil : .bluePencil)
                 } else {
                     Text("Set a reminder")
@@ -138,6 +143,11 @@ private struct ApplicationDetail: View {
             } else {
                 Text("You haven't made a resume for this job yet. You can do that in Stint on your Mac.")
                     .foregroundStyle(.graphite)
+            }
+            if application.status == .interview, let brief = application.brief {
+                NavigationLink("Interview brief") {
+                    BriefView(company: application.company, brief: brief)
+                }
             }
             if let description = application.description, !description.isEmpty {
                 NavigationLink("Job description") {
@@ -201,20 +211,22 @@ private struct DocumentRow: View {
 
 private struct FollowUpPicker: View {
     let onSave: (Date) -> Void
+    /// Reminders come at 9 am, so today only while that is ahead.
+    private let earliest: Date
     @Environment(\.dismiss) private var dismiss
     @State private var date: Date
 
     init(start: Date?, onSave: @escaping (Date) -> Void) {
         self.onSave = onSave
-        let tomorrow = Calendar.current.morning(inDays: 1, from: .now)
-        _date = State(initialValue: max(start ?? tomorrow, tomorrow))
+        earliest = Calendar.current.nextMorning(after: .now)
+        _date = State(initialValue: max(start ?? earliest, earliest))
     }
 
     var body: some View {
         NavigationStack {
             DatePicker(
                 "Follow up on", selection: $date,
-                in: Calendar.current.morning(inDays: 1, from: .now)..., displayedComponents: .date
+                in: earliest..., displayedComponents: .date
             )
             .datePickerStyle(.graphical)
             .padding(.horizontal)

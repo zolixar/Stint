@@ -38,6 +38,8 @@ struct LocalStore: Sendable {
 
     var generation: Int { gate.generation() }
 
+    var hasFiles: Bool { FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)) }
+
     private var snapshotURL: URL { folder.appending(path: "applications.json") }
     private var outboxURL: URL { folder.appending(path: "outbox.json") }
     private var pdfFolder: URL { folder.appending(path: "pdfs", directoryHint: .isDirectory) }
@@ -85,6 +87,13 @@ struct LocalStore: Sendable {
             try data.write(
                 to: pdfFolder.appending(path: "\(sha256).pdf"),
                 options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        }
+    }
+
+    /// A saved PDF that can't be opened is worth nothing, and would never be fetched again.
+    func removePDF(_ sha256: String) {
+        gate.withLock { _ in
+            try? FileManager.default.removeItem(at: pdfFolder.appending(path: "\(sha256).pdf"))
         }
     }
 

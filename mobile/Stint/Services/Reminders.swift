@@ -18,7 +18,9 @@ enum ReminderPlan {
     ) -> [Reminder] {
         applications
             .compactMap { app -> Reminder? in
-                guard let date = app.activeFollowUp, date > now else { return nil }
+                // Less than a second ahead, the time would round down into the past and never come.
+                guard !app.isSample, let date = app.activeFollowUp, date >= now.addingTimeInterval(1)
+                else { return nil }
                 var body = app.role
                 if let applied = app.appliedAt {
                     let days = calendar.days(from: applied, to: date)
@@ -71,8 +73,14 @@ struct NotificationReminders: ReminderScheduler {
         _ = try? await center.requestAuthorization(options: [.alert, .sound])
     }
 
+    private static func identifier(_ reminder: Reminder) -> String { "follow-up-\(reminder.applicationID)" }
+
+    /// Takes out only what is no longer wanted. Removing everything first isn't finished when it
+    /// returns, and could still take out what is added right after it.
     func schedule(_ reminders: [Reminder]) async {
-        center.removeAllPendingNotificationRequests()
+        let wanted = Set(reminders.map(Self.identifier))
+        let obsolete = await center.pendingNotificationRequests().map(\.identifier).filter { !wanted.contains($0) }
+        if !obsolete.isEmpty { center.removePendingNotificationRequests(withIdentifiers: obsolete) }
         for reminder in reminders {
             let content = UNMutableNotificationContent()
             content.title = reminder.title
@@ -83,7 +91,7 @@ struct NotificationReminders: ReminderScheduler {
                 [.year, .month, .day, .hour, .minute, .second], from: reminder.date)
             try? await center.add(
                 UNNotificationRequest(
-                    identifier: "follow-up-\(reminder.applicationID)", content: content,
+                    identifier: Self.identifier(reminder), content: content,
                     trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false)))
         }
     }

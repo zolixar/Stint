@@ -44,13 +44,17 @@ struct CodeScanner: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             }
         }
-        .task { mayUseCamera = await AVCaptureDevice.requestAccess(for: .video) }
+        .task {
+            // Allowed here, it can still be off for every app, as Screen Time can do.
+            let isAllowed = await AVCaptureDevice.requestAccess(for: .video)
+            mayUseCamera = isAllowed && DataScannerViewController.isAvailable
+        }
     }
 
+    private static let wrongCode = "That isn't a Stint code. On your Mac, open Phone and choose Pair an iPhone."
+
     private var hint: some View {
-        Text(sawAnotherCode
-            ? "That isn't a Stint code. On your Mac, open Phone and choose Pair an iPhone."
-            : "Point this at the code on your Mac.")
+        Text(sawAnotherCode ? Self.wrongCode : "Point this at the code on your Mac.")
             .multilineTextAlignment(.center)
             .padding(.horizontal, 18)
             .padding(.vertical, 12)
@@ -58,43 +62,71 @@ struct CodeScanner: View {
             .padding(24)
     }
 
-    private func read(_ text: String) {
-        guard let link = URL(string: text).flatMap(PairingLink.init) else {
+    private func read(_ text: String) -> Bool {
+        guard let link = PairingLink(pasted: text) else {
+            if !sawAnotherCode { AccessibilityNotification.Announcement(Self.wrongCode).post() }
             sawAnotherCode = true
-            return
+            return false
         }
         onFound(link)
         dismiss()
+        return true
     }
 }
 
 private struct CameraView: UIViewControllerRepresentable {
-    let onRead: @MainActor (String) -> Void
+    /// Returns whether this was the code to find. Nothing is read after that.
+    let onRead: @MainActor (String) -> Bool
     let onFailure: @MainActor () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
-    func makeUIViewController(context: Context) -> DataScannerViewController {
-        let scanner = DataScannerViewController(
-            recognizedDataTypes: [.barcode(symbologies: [.qr])], isHighlightingEnabled: true)
-        scanner.delegate = context.coordinator
-        return scanner
+    func makeUIViewController(context: Context) -> ScannerHost {
+        let host = ScannerHost()
+        host.scanner.delegate = context.coordinator
+        host.onFailure = { [coordinator = context.coordinator] in coordinator.view.onFailure() }
+        return host
     }
 
-    func updateUIViewController(_ scanner: DataScannerViewController, context: Context) {
-        guard !scanner.isScanning else { return }
-        do { try scanner.startScanning() } catch {
-            // Not while SwiftUI is still updating this view.
-            Task { onFailure() }
+    func updateUIViewController(_ host: ScannerHost, context: Context) {
+        context.coordinator.view = self
+    }
+
+    static func dismantleUIViewController(_ host: ScannerHost, coordinator: Coordinator) {
+        host.scanner.stopScanning()
+    }
+
+    /// Starts the camera once the scanner is on screen. Started earlier it fails, which looks the
+    /// same as not being allowed to use it.
+    final class ScannerHost: UIViewController {
+        let scanner = DataScannerViewController(
+            recognizedDataTypes: [.barcode(symbologies: [.qr])], isHighlightingEnabled: true)
+        var onFailure: @MainActor () -> Void = {}
+
+        override func viewDidLoad() {
+            super.viewDidLoad()
+            addChild(scanner)
+            scanner.view.frame = view.bounds
+            scanner.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            view.addSubview(scanner.view)
+            scanner.didMove(toParent: self)
+        }
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            guard !scanner.isScanning else { return }
+            do { try scanner.startScanning() } catch { onFailure() }
+        }
+
+        override func viewWillDisappear(_ animated: Bool) {
+            super.viewWillDisappear(animated)
+            scanner.stopScanning()
         }
     }
 
-    static func dismantleUIViewController(_ scanner: DataScannerViewController, coordinator: Coordinator) {
-        scanner.stopScanning()
-    }
-
     final class Coordinator: NSObject, DataScannerViewControllerDelegate {
-        private let view: CameraView
+        var view: CameraView
+        private var didFind = false
 
         init(_ view: CameraView) { self.view = view }
 
@@ -102,7 +134,11 @@ private struct CameraView: UIViewControllerRepresentable {
             _ scanner: DataScannerViewController, didAdd added: [RecognizedItem], allItems: [RecognizedItem]
         ) {
             for case .barcode(let code) in added {
-                if let text = code.payloadStringValue { view.onRead(text) }
+                guard !didFind, let text = code.payloadStringValue else { continue }
+                if view.onRead(text) {
+                    didFind = true
+                    scanner.stopScanning()
+                }
             }
         }
 
@@ -110,7 +146,7 @@ private struct CameraView: UIViewControllerRepresentable {
             _ scanner: DataScannerViewController,
             becameUnavailableWithError error: DataScannerViewController.ScanningUnavailable
         ) {
-            view.onFailure()
+            if !didFind { view.onFailure() }
         }
     }
 }

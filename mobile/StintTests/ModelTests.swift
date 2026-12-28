@@ -57,6 +57,23 @@ struct JSONTests {
         #expect(body?.keys.contains("next_follow_up_at") == false)
     }
 
+    @Test func readsTheBriefAndTheSampleMark() throws {
+        let json = """
+            {"id": 7, "company": "Quayside", "role": "Engineer", "status": "Interview", "job_url": null,
+             "description": null, "applied_at": null, "next_follow_up_at": null, "last_email_at": null,
+             "updated_at": "2026-12-19T22:29:11Z", "documents": [], "history": [], "sample": true,
+             "brief": {"notes": [], "points": [
+                {"keyword": "Rust", "coverage": "missing", "evidence": null},
+                {"keyword": "Kafka", "coverage": "shown", "evidence": "Built it on Kafka."}]}}
+            """
+        let app = try StintJSON.decoder.decode(JobApplication.self, from: Data(json.utf8))
+        #expect(app.isSample)
+        #expect(app.brief?.points.map(\.coverage) == [.missing, .shown])
+        #expect(app.brief?.points.last?.evidence == "Built it on Kafka.")
+        // An older Stint on the Mac sends neither.
+        #expect(!application().isSample)
+    }
+
     @Test func aResumeFromStintSaysWhatItIs() {
         func document(_ kind: Document.Kind) -> Document {
             Document(sha256: "ab", name: "Jo-Resume.pdf", kind: kind, sizeBytes: 1, createdAt: .now)
@@ -104,8 +121,53 @@ struct PairingLinkTests {
         #expect(link.hosts == ["fe80::1", "2001:db8::1"])
     }
 
+    @Test func aNameWithAPortInItIsNoAddress() {
+        #expect(parseLink("v=1&host=foo:80&port=8010&fp=\(fingerprint)&code=x") == nil)
+        #expect(parseLink("v=1&host=1.2.3.4:80&port=8010&fp=\(fingerprint)&code=x") == nil)
+    }
+
+    @Test func aPastedLinkMayHaveSpaceAroundIt() {
+        let text = "\n stint://pair?v=1&host=a.local&port=8010&fp=\(fingerprint)&code=x \n"
+        #expect(PairingLink(pasted: text)?.hosts == ["a.local"])
+        #expect(PairingLink(pasted: "hello") == nil)
+    }
+
     @Test func refusesOtherAddresses() {
         #expect(PairingLink(URL(string: "https://pair?v=1")!) == nil)
+    }
+}
+
+struct MacAddressTests {
+    @Test func buildsAnAddressForEveryKindOfHost() {
+        func url(_ host: String) -> String? {
+            MacClient.url(host: host, port: 8010, path: "sync")?.absoluteString
+        }
+        #expect(url("Sams-Mac.local") == "https://Sams-Mac.local:8010/mobile/v1/sync")
+        #expect(url("192.168.1.20") == "https://192.168.1.20:8010/mobile/v1/sync")
+        #expect(url("2001:db8::1") == "https://[2001:db8::1]:8010/mobile/v1/sync")
+    }
+
+    @Test func aHostThatHangsDoesNotHoldUpTheOthers() async {
+        let start = ContinuousClock.now
+        let found = await HostRace.winner(of: ["asleep.local", "192.168.1.20"], headStart: .milliseconds(20)) {
+            if $0 == "asleep.local" { try? await Task.sleep(for: .seconds(30)) }
+            return $0 == "asleep.local" ? .none : .right
+        }
+        #expect(found == .success("192.168.1.20"))
+        #expect(ContinuousClock.now - start < .seconds(5))
+    }
+
+    @Test func theFirstHostWinsWhenAllWork() async {
+        let found = await HostRace.winner(of: ["a.local", "192.168.1.20"], headStart: .milliseconds(200)) { _ in .right }
+        #expect(found == .success("a.local"))
+    }
+
+    @Test func anotherComputerIsReportedAsSuch() async {
+        let found = await HostRace.winner(of: ["Sams-Mac.local", "10.0.0.2"], headStart: .zero) {
+            $0 == "Sams-Mac.local" ? .wrongComputer : .none
+        }
+        #expect(found == .failure(.wrongComputer))
+        #expect(await HostRace.winner(of: ["a", "b"], headStart: .zero) { _ in .none } == .failure(.unreachable))
     }
 }
 
@@ -124,6 +186,18 @@ struct ReminderPlanTests {
         #expect(plan.map(\.applicationID) == [2, 1])
         #expect(plan.first?.title == "Follow up with Quayside")
         #expect(plan.first?.body == "Engineer, applied 9 days ago")
+    }
+
+    @Test func leavesOutSamplesAndTimesThatRoundIntoThePast() {
+        var sample = application(1, followUp: now.addingTimeInterval(9000))
+        sample.sample = true
+        let plan = ReminderPlan.make(
+            for: [
+                sample,
+                application(2, followUp: now.addingTimeInterval(0.4)),
+                application(3, followUp: now.addingTimeInterval(1)),
+            ], now: now, calendar: calendar)
+        #expect(plan.map(\.applicationID) == [3])
     }
 
     @Test func staysUnderTheSystemLimit() {
@@ -145,6 +219,12 @@ struct DayTextTests {
 
     @Test func remindersAreAtNine() {
         #expect(calendar.morning(inDays: 3, from: late) == date("2026-12-22T17:00:00Z"))
+    }
+
+    @Test func todayCanBePickedUntilNine() {
+        let early = date("2026-12-22T14:30:00Z")  // 6:30 am in Los Angeles
+        #expect(calendar.nextMorning(after: early) == date("2026-12-22T17:00:00Z"))
+        #expect(calendar.nextMorning(after: late) == date("2026-12-20T17:00:00Z"))
     }
 
     @Test func syncedHonorsExplicitNow() {
@@ -176,5 +256,11 @@ struct ListingTextTests {
         let safe = ListingText.inline("See [docs](https://example.com) and [xss](javascript:alert(1))")
         let links = safe.runs.compactMap(\.link)
         #expect(links == [URL(string: "https://example.com")!])
+    }
+
+    @Test func stripsLinksThatOnlyWorkedOnThePage() {
+        let text = ListingText.inline("[a](/careers/1) [b](//example.com) [c](#top) [d](HTTPS://example.com/d)")
+        #expect(text.runs.compactMap(\.link).map(\.absoluteString) == ["HTTPS://example.com/d"])
+        #expect(String(text.characters) == "a b c d")
     }
 }

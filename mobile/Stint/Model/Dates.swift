@@ -12,6 +12,12 @@ extension Calendar {
         return morning(of: day)
     }
 
+    /// The first day whose 9 am is still ahead: today early in the morning, otherwise tomorrow.
+    func nextMorning(after now: Date) -> Date {
+        let today = morning(of: now)
+        return today > now ? today : morning(inDays: 1, from: now)
+    }
+
     func morning(of day: Date) -> Date {
         date(bySettingHour: 9, minute: 0, second: 0, of: day) ?? day
     }
