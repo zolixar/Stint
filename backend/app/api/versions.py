@@ -7,9 +7,12 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, status
 from fastapi.responses import FileResponse
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm.exc import StaleDataError
 from sqlmodel import Session, col, select
 
-from app.api.deps import SessionDep, SettingsDep, get_or_404
+from app.api.deps import PDF_HEADERS, SessionDep, SettingsDep, get_or_404
+from app.config import Settings
 from app.errors import StintError
 from app.models import JobApplication, MasterResume, ResumeVersion
 from app.schemas.api import (
@@ -41,9 +44,11 @@ class TailoringRejected(StintError):
 router = APIRouter(prefix="/api/resumes", tags=["resume-versions"])
 
 
-def _read(v: ResumeVersion) -> VersionRead:
+def _read(v: ResumeVersion, settings: Settings) -> VersionRead:
+    pdf = v.compiled_pdf_path
     return VersionRead(
-        **v.model_dump(),
+        **v.model_dump(exclude={"compiled_pdf_path"}),
+        compiled_pdf_path=str(settings.locate(pdf)) if pdf else None,
         diff_stats=(v.diff_summary or {}).get("stats"),
         has_ats_report=v.ats_score_json is not None,
         ats_passed=v.ats_score_json.get("passed") if v.ats_score_json else None,
@@ -54,13 +59,13 @@ def _get(session: Session, version_id: int) -> ResumeVersion:
     return get_or_404(session, ResumeVersion, version_id, "resume version")
 
 
-def _compiled_pdf(version: ResumeVersion) -> Path:
+def _compiled_pdf(version: ResumeVersion, settings: Settings) -> Path:
     if not version.compiled_pdf_path or not version.pdf_sha256:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
             "This version has no PDF yet. Build it first.",
         )
-    path = Path(version.compiled_pdf_path)
+    path = settings.locate(version.compiled_pdf_path)
     try:
         actual = sha256_file(path)
     except OSError as exc:
@@ -95,7 +100,7 @@ def preview_tailoring(body: TailoringPreviewRequest, session: SessionDep) -> Tai
 
 
 @router.post("/versions", response_model=VersionRead, status_code=status.HTTP_201_CREATED)
-def create_version(body: VersionCreate, session: SessionDep) -> VersionRead:
+def create_version(body: VersionCreate, session: SessionDep, settings: SettingsDep) -> VersionRead:
     """Snapshot a version. Without ``tailored_json`` it is the master as-is; with it, the
     content must pass the tailoring guardrails or the request fails with every violation."""
     master = _master(session, body.master_id)
@@ -111,26 +116,35 @@ def create_version(body: VersionCreate, session: SessionDep) -> VersionRead:
         diff_summary=preview.diff.model_dump(mode="json"),
     )
     session.add(version)
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError as exc:
+        session.rollback()
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, "The resume or the application was just deleted."
+        ) from exc
     session.refresh(version)
-    return _read(version)
+    return _read(version, settings)
 
 
 @router.get("/versions", response_model=list[VersionRead])
 def list_versions(
-    session: SessionDep, master_id: int | None = None, job_application_id: int | None = None
+    session: SessionDep,
+    settings: SettingsDep,
+    master_id: int | None = None,
+    job_application_id: int | None = None,
 ) -> list[VersionRead]:
     query = select(ResumeVersion).order_by(col(ResumeVersion.created_at).desc())
     if master_id is not None:
         query = query.where(ResumeVersion.master_id == master_id)
     if job_application_id is not None:
         query = query.where(ResumeVersion.job_application_id == job_application_id)
-    return [_read(v) for v in session.exec(query).all()]
+    return [_read(v, settings) for v in session.exec(query).all()]
 
 
 @router.get("/versions/{version_id}", response_model=VersionRead)
-def get_version(version_id: int, session: SessionDep) -> VersionRead:
-    return _read(_get(session, version_id))
+def get_version(version_id: int, session: SessionDep, settings: SettingsDep) -> VersionRead:
+    return _read(_get(session, version_id), settings)
 
 
 @router.get("/versions/{version_id}/diff", response_model=ResumeDiff)
@@ -148,7 +162,14 @@ def compile_version(version_id: int, session: SessionDep, settings: SettingsDep)
     version = _get(session, version_id)
     result = compile_and_record(version, settings)
     session.add(version)
-    session.commit()
+    try:
+        session.commit()
+    except StaleDataError as exc:  # deleted while Typst was running
+        session.rollback()
+        result.pdf_path.unlink(missing_ok=True)
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, f"resume version {version_id} not found"
+        ) from exc
     return CompileResponse(
         version_id=version_id,
         pdf_sha256=result.sha256,
@@ -159,9 +180,9 @@ def compile_version(version_id: int, session: SessionDep, settings: SettingsDep)
 
 
 @router.get("/{version_id}/pdf", response_class=FileResponse)
-def get_pdf(version_id: int, session: SessionDep) -> FileResponse:
+def get_pdf(version_id: int, session: SessionDep, settings: SettingsDep) -> FileResponse:
     version = _get(session, version_id)
-    path = _compiled_pdf(version)
+    path = _compiled_pdf(version, settings)
     application = (
         session.get(JobApplication, version.job_application_id)
         if version.job_application_id is not None
@@ -171,8 +192,11 @@ def get_pdf(version_id: int, session: SessionDep) -> FileResponse:
     return FileResponse(
         path,
         media_type="application/pdf",
-        filename=pdf_name(version, application.company if application else None),
+        filename=pdf_name(
+            version.tailored_json["basics"]["name"], application.company if application else None
+        ),
         content_disposition_type="inline",
+        headers=PDF_HEADERS,
     )
 
 
@@ -185,7 +209,7 @@ def ats_test(
 ) -> ATSReport:
     """Run the compiled PDF through pypdf, pdfplumber and pdftotext and report what each sees."""
     version = _get(session, version_id)
-    pdf = _compiled_pdf(version)
+    pdf = _compiled_pdf(version, settings)
 
     jd_text = (body.jd_text or "").strip() or None if body else None
     jd_source = "request"
@@ -204,7 +228,13 @@ def ats_test(
     stored: dict[str, Any] = report.model_dump(mode="json")
     version.ats_score_json = stored
     session.add(version)
-    session.commit()
+    try:
+        session.commit()
+    except StaleDataError as exc:
+        session.rollback()
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, f"resume version {version_id} not found"
+        ) from exc
     return report
 
 

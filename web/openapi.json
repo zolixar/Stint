@@ -292,16 +292,6 @@
                 }
               }
             }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
           }
         }
       }
@@ -1756,6 +1746,7 @@
           "interview-brief"
         ],
         "summary": "Get Brief",
+        "description": "Compared with the version you made for this job, or else with your full resume. With\n``master_id``, that resume and the versions made from it are the only ones that count.",
         "operationId": "get_brief_api_applications__application_id__brief_get",
         "parameters": [
           {
@@ -1765,6 +1756,22 @@
             "schema": {
               "type": "integer",
               "title": "Application Id"
+            }
+          },
+          {
+            "name": "master_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Master Id"
             }
           }
         ],
@@ -1807,6 +1814,22 @@
             "schema": {
               "type": "integer",
               "title": "Application Id"
+            }
+          },
+          {
+            "name": "if-none-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
             }
           }
         ],
@@ -2305,6 +2328,18 @@
           "setup_hint": {
             "type": "string",
             "title": "Setup Hint"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "Why it isn't known whether this account is connected: a locked keychain"
           }
         },
         "type": "object",
@@ -2314,7 +2349,8 @@
           "connected",
           "account",
           "last_sync_at",
-          "setup_hint"
+          "setup_hint",
+          "error"
         ],
         "title": "AccountRead"
       },

@@ -12,7 +12,10 @@ import html as html_lib
 import ipaddress
 import json
 import re
+import secrets
 import socket
+import ssl
+import time
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -20,6 +23,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin, urlparse
 
+import httpcore
 import httpx
 import trafilatura
 from lxml import html as lxml_html
@@ -35,6 +39,10 @@ USER_AGENT = "Mozilla/5.0 (compatible; Stint/0.1; local job-listing snapshot)"
 MAX_BYTES = 5_000_000
 MAX_REDIRECTS = 5
 FETCH_TIMEOUT_S = 20.0
+"""For one read. A page that keeps sending a little is stopped by the total below."""
+FETCH_DEADLINE_S = 30.0
+MAX_DESCRIPTION = 200_000
+"""The same limit as a description you paste."""
 _PRIVATE = "Stint only opens public web pages, and this address is local or on a private network."
 
 _CLOSED_PHRASES = re.compile(
@@ -69,12 +77,134 @@ class Extracted:
     date_posted: datetime | None
     valid_through: datetime | None
     company: str | None = None
+    job_title: str | None = None
+    """Only what the job posting data says. ``title`` falls back to the title of the page."""
 
 
-def _validate_public_url(url: str, *, check_dns: bool) -> None:
+type _Address = ipaddress.IPv4Address | ipaddress.IPv6Address
+
+# DNS64 on IPv6-only networks wraps every IPv4 address in this prefix.
+_NAT64 = ipaddress.IPv6Network("64:ff9b::/96")
+
+
+def _wrapped_ipv4(ip: _Address) -> list[ipaddress.IPv4Address]:
+    """The IPv4 addresses that an IPv6 one leads to."""
+    if isinstance(ip, ipaddress.IPv4Address):
+        return []
+    if ip in _NAT64:
+        return [ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)]
+    return [v4 for v4 in (ip.ipv4_mapped, ip.sixtofour, *(ip.teredo or ())) if v4]
+
+
+def _is_public(ip: _Address) -> bool:
+    if wrapped := _wrapped_ipv4(ip):
+        return all(_is_public(v4) for v4 in wrapped)
+    return ip.is_global and not ip.is_multicast
+
+
+def _public_addresses(host: str, port: int) -> list[str]:
+    """Where ``host`` leads. One private address among them refuses all of it."""
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except (OSError, UnicodeError) as exc:
+        raise SnapshotError(
+            f"Couldn't find {host}. Check the link and your internet connection."
+        ) from exc
+    addresses = list(dict.fromkeys(str(info[4][0]) for info in infos))
+    if not addresses or not all(_is_public(ipaddress.ip_address(a)) for a in addresses):
+        raise SnapshotError(_PRIVATE)
+    return addresses
+
+
+class _Deadline:
+    def __init__(self, seconds: float) -> None:
+        self._end = time.monotonic() + seconds
+
+    def left(self, timeout: float | None = None) -> float:
+        """Seconds for the next step: ``timeout``, or less when the total runs out first."""
+        rest = self._end - time.monotonic()
+        if rest <= 0:
+            raise httpcore.ReadTimeout("the page took too long")
+        return rest if timeout is None else min(timeout, rest)
+
+
+class _DeadlineStream(httpcore.NetworkStream):
+    """A connection whose every step counts towards one total, so a server can't hold on by
+    sending a byte now and then."""
+
+    def __init__(self, stream: httpcore.NetworkStream, deadline: _Deadline) -> None:
+        self._stream = stream
+        self._deadline = deadline
+
+    def read(self, max_bytes: int, timeout: float | None = None) -> bytes:
+        return self._stream.read(max_bytes, self._deadline.left(timeout))
+
+    def write(self, buffer: bytes, timeout: float | None = None) -> None:
+        self._stream.write(buffer, self._deadline.left(timeout))
+
+    def close(self) -> None:
+        self._stream.close()
+
+    def start_tls(
+        self,
+        ssl_context: ssl.SSLContext,
+        server_hostname: str | None = None,
+        timeout: float | None = None,
+    ) -> httpcore.NetworkStream:
+        secure = self._stream.start_tls(ssl_context, server_hostname, self._deadline.left(timeout))
+        return _DeadlineStream(secure, self._deadline)
+
+    def get_extra_info(self, info: str) -> Any:
+        return self._stream.get_extra_info(info)
+
+
+class _PublicOnly(httpcore.NetworkBackend):
+    """Looks a name up once and connects to exactly the address it checked. Checking first and
+    letting the HTTP client look it up again would let a name change its answer in between."""
+
+    def __init__(self, deadline: _Deadline) -> None:
+        self._deadline = deadline
+        self._backend: httpcore.NetworkBackend = httpcore.SyncBackend()
+
+    def connect_tcp(
+        self,
+        host: str,
+        port: int,
+        timeout: float | None = None,
+        local_address: str | None = None,
+        socket_options: Iterable[Any] | None = None,
+    ) -> httpcore.NetworkStream:
+        addresses = _public_addresses(host, port)
+        for i, address in enumerate(addresses, 1):
+            try:
+                stream = self._backend.connect_tcp(
+                    address, port, self._deadline.left(timeout), local_address, socket_options
+                )
+            except (httpcore.ConnectError, httpcore.ConnectTimeout):
+                if i == len(addresses):
+                    raise
+            else:
+                return _DeadlineStream(stream, self._deadline)
+        raise httpcore.ConnectError("no address")  # unreachable: there is always one
+
+
+class _PublicTransport(httpx.HTTPTransport):
+    """HTTPS still checks the certificate against the name in the link: only the address is
+    chosen here. Proxies from the environment are ignored, since they would do the lookup."""
+
+    def __init__(self, deadline: _Deadline) -> None:
+        super().__init__(trust_env=False)
+        self._pool = httpcore.ConnectionPool(
+            ssl_context=httpx.create_ssl_context(trust_env=False),
+            network_backend=_PublicOnly(deadline),
+        )
+
+
+def _validate_public_url(url: str) -> None:
+    """What the link itself tells. The addresses behind a name are checked on connecting."""
     try:
         parsed = urlparse(url)
-        port = parsed.port or (443 if parsed.scheme.lower() == "https" else 80)
+        _ = parsed.port
     except ValueError as exc:
         raise SnapshotError("This isn't a valid link.") from exc
     if parsed.scheme.lower() not in ("http", "https") or not parsed.hostname:
@@ -86,40 +216,34 @@ def _validate_public_url(url: str, *, check_dns: bool) -> None:
         ip = ipaddress.ip_address(host)
     except ValueError:
         ip = None
-    if ip is not None:
-        if not ip.is_global:
-            raise SnapshotError(_PRIVATE)
-        return
-    if not check_dns:
-        return
+    if ip is not None and not _is_public(ip):
+        raise SnapshotError(_PRIVATE)
+
+
+def _decode(body: bytes, encoding: str | None) -> str:
     try:
-        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-    except OSError as exc:
-        raise SnapshotError(
-            f"Couldn't find {host}. Check the link and your internet connection."
-        ) from exc
-    for _family, _type, _proto, _canon, sockaddr in infos:
-        resolved = ipaddress.ip_address(sockaddr[0])
-        if not resolved.is_global:
-            raise SnapshotError(_PRIVATE)
+        return body.decode(encoding or "utf-8", "replace")
+    except LookupError:  # the site names a character set that doesn't exist
+        return body.decode("utf-8", "replace")
 
 
 def fetch(url: str, *, transport: httpx.BaseTransport | None = None) -> Fetched:
-    check_dns = transport is None
-    _validate_public_url(url, check_dns=check_dns)
+    _validate_public_url(url)
+    deadline = _Deadline(FETCH_DEADLINE_S)
     current = url
     try:
         with httpx.Client(
             timeout=FETCH_TIMEOUT_S,
             follow_redirects=False,
             headers={"User-Agent": USER_AGENT, "Accept": "text/html,*/*;q=0.5"},
-            transport=transport,
+            transport=transport or _PublicTransport(deadline),
+            trust_env=False,
         ) as client:
             for _ in range(MAX_REDIRECTS + 1):
                 with client.stream("GET", current) as res:
                     if res.is_redirect and (location := res.headers.get("location")):
                         current = urljoin(str(res.url), location)
-                        _validate_public_url(current, check_dns=check_dns)
+                        _validate_public_url(current)
                         continue
                     chunks: list[bytes] = []
                     size = 0
@@ -128,16 +252,13 @@ def fetch(url: str, *, transport: httpx.BaseTransport | None = None) -> Fetched:
                         if size > MAX_BYTES:
                             raise SnapshotError("This page is larger than 5 MB, too big to read.")
                         chunks.append(chunk)
-                    body = b"".join(chunks)
-                    encoding = res.encoding or "utf-8"
-                    return Fetched(
-                        url, str(res.url), res.status_code, body.decode(encoding, "replace")
-                    )
+                    body = _decode(b"".join(chunks), res.encoding)
+                    return Fetched(url, str(res.url), res.status_code, body)
             raise SnapshotError("This link redirects too many times.")
     except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:
-        if isinstance(exc, SnapshotError):
-            raise
         host = urlparse(current).hostname
+        if isinstance(exc, httpx.TimeoutException):
+            raise SnapshotError(f"{host} took too long to answer. Try again later.") from exc
         raise SnapshotError(
             f"Couldn't open {host}. Check the link and your internet connection."
         ) from exc
@@ -216,18 +337,21 @@ def extract(html: str, url: str) -> Extracted:
     ld = job_posting_ld(html) or {}
     markdown = _markdown(html, url)
     meta = trafilatura.extract_metadata(html, default_url=url)
-    title = ld.get("title") or (meta.title if meta else None)
+    raw_title = ld.get("title")
+    job_title = html_lib.unescape(raw_title).strip() or None if isinstance(raw_title, str) else None
+    title = job_title or (meta.title if meta else None)
     if isinstance(ld.get("description"), str):
         # Some boards draw the text with JavaScript, so the page itself holds little or none
         # of it, and some HTML-escape the description they embed.
         embedded = _markdown(f"<html><body>{html_lib.unescape(ld['description'])}</body></html>")
         markdown = max(markdown, embedded, key=len)
     return Extracted(
-        title=title if isinstance(title, str) else None,
+        title=title,
         markdown=markdown,
         date_posted=_parse_dt(ld.get("datePosted")),
         valid_through=_parse_dt(ld.get("validThrough"), end_of_day=True),
         company=_organization(ld),
+        job_title=job_title,
     )
 
 
@@ -266,8 +390,7 @@ def read_listing(url: str, *, transport: httpx.BaseTransport | None = None) -> L
         )
     found = extract(fetched.html, fetched.final_url)
     role, company = _role_and_company(fetched.html)
-    if job_posting_ld(fetched.html):
-        role, company = found.title or role, found.company or company
+    role, company = found.job_title or role, found.company or company
     if not found.markdown and not role:
         raise ListingUnreadable(
             "Stint found no job description on this page. Copy it from your browser and paste "
@@ -276,7 +399,7 @@ def read_listing(url: str, *, transport: httpx.BaseTransport | None = None) -> L
     return ListingRead(
         company=company[:200] if company else None,
         role=html_lib.unescape(role).strip()[:200] if role else None,
-        description=found.markdown[:200_000] or None,
+        description=found.markdown[:MAX_DESCRIPTION] or None,
     )
 
 
@@ -315,14 +438,14 @@ def store(
 ) -> tuple[str | None, Path, Path | None]:
     folder = settings.snapshot_dir / f"application-{application_id}"
     folder.mkdir(parents=True, exist_ok=True)
-    ts = now.astimezone(UTC).strftime("%Y%m%dT%H%M%SZ")
+    ts = now.astimezone(UTC).strftime("%Y%m%dT%H%M%S.%fZ")
     digest = (
         hashlib.sha256(normalize(extracted.markdown).encode()).hexdigest()
         if extracted.markdown
         else None
     )
     stem = digest or hashlib.sha256(fetched.html.encode("utf-8", "replace")).hexdigest()
-    stem = f"{ts}-{stem[:10]}"
+    stem = f"{ts}-{stem[:10]}-{secrets.token_hex(3)}"
     md_path = folder / f"{stem}.md" if extracted.markdown else None
     if md_path:
         atomic_write_text(md_path, extracted.markdown)
@@ -360,8 +483,8 @@ def take_snapshot(
         fetched_at=now,
         title=extracted.title,
         content_sha256=digest,
-        html_path=str(html_path) if html_path else None,
-        markdown_path=str(md_path) if md_path else None,
+        html_path=settings.portable(html_path) if html_path else None,
+        markdown_path=settings.portable(md_path) if md_path else None,
         listing_state=state,
         closed_reason=reason,
         date_posted=extracted.date_posted,

@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from urllib.parse import urlsplit
 
+import httpx
 from fastapi import APIRouter, HTTPException, Response, status
 from pydantic import BaseModel, Field, SecretStr
 
@@ -59,13 +60,16 @@ class TailoringSaved(TailoringStatus):
     )
 
 
-def _tailoring(settings: Settings, choice: TailoringChoice) -> TailoringStatus:
+def _tailoring(
+    settings: Settings, choice: TailoringChoice, transport: httpx.BaseTransport | None
+) -> TailoringStatus:
     provider = settings.llm_provider
     ready = True
     if provider == "openai":
         ready = choice.key_source is not None
     elif provider == "ollama":
-        ready = OllamaProvider(settings.ollama_url, settings.ollama_model, 2).is_reachable()
+        local = OllamaProvider(settings.ollama_url, settings.ollama_model, 2, transport)
+        ready = local.is_reachable()
     return TailoringStatus(
         provider=provider,
         chosen="llm_provider" in settings.model_fields_set,
@@ -79,9 +83,11 @@ def _tailoring(settings: Settings, choice: TailoringChoice) -> TailoringStatus:
 
 
 @router.get("/tailoring")
-def tailoring(settings: SettingsDep, choice: TailoringDep) -> TailoringStatus:
+def tailoring(
+    settings: SettingsDep, choice: TailoringDep, transport: TransportDep
+) -> TailoringStatus:
     """How bullets get tailored, without starting a model or contacting the API."""
-    return _tailoring(settings, choice)
+    return _tailoring(settings, choice, transport)
 
 
 @router.put("/tailoring")
@@ -90,6 +96,7 @@ def choose_tailoring(
 ) -> TailoringSaved:
     """Choose how bullets get tailored. It takes effect at once and lasts across restarts."""
     checked: bool | None = None
+    key = ""
     if body.provider == "openai":
         key = body.api_key.get_secret_value().strip() if body.api_key else ""
         if not key and choice.key_source is None:
@@ -101,9 +108,9 @@ def choose_tailoring(
             )
         if key:
             checked = check_key(settings, key, transport=transport)
-            choice.save_key(key)
-    choice.choose(body.provider)
-    return TailoringSaved(**_tailoring(settings, choice).model_dump(), key_checked=checked)
+    choice.choose(body.provider, key or None)
+    now = _tailoring(settings, choice, transport)
+    return TailoringSaved(**now.model_dump(), key_checked=checked)
 
 
 @router.delete("/tailoring/key", status_code=status.HTTP_204_NO_CONTENT)

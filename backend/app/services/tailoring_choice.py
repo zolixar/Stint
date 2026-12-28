@@ -8,6 +8,7 @@ and ``STINT_OPENAI_API_KEY``.
 from __future__ import annotations
 
 import json
+import threading
 from typing import Any, Literal, get_args
 
 import httpx
@@ -37,7 +38,11 @@ class KeychainLocked(StintError):
 
 
 class TailoringChoice:
+    """Requests run on several threads, so every change is made whole under one lock, and
+    tailoring works with a copy of the settings that can't change under it."""
+
     def __init__(self, settings: Settings, keys: TokenStore) -> None:
+        self._lock = threading.RLock()
         self._settings = settings
         self._keys = keys
         self._file = settings.data_dir / "tailoring.json"
@@ -67,40 +72,56 @@ class TailoringChoice:
         return "settings" if self._settings.openai_api_key else None
 
     def settings(self) -> Settings:
-        """The settings to tailor with, including a key saved in the app."""
-        waiting = self._key_saved and not self._key_loaded
-        if waiting and self._settings.llm_provider == "openai":
-            key = (self._keys.load(KEY_NAME) or {}).get("key")
-            if not isinstance(key, str) or not key:
-                raise ProviderUnavailable(
-                    "openai",
-                    "Stint couldn't read your API key from the system keychain.",
-                    "Allow access if your computer asks, or save the key again in Settings.",
-                )
-            self._settings.openai_api_key = SecretStr(key)
-            self._key_loaded = True
-        return self._settings
+        """A copy of the settings to tailor with, including a key saved in the app."""
+        with self._lock:
+            waiting = self._key_saved and not self._key_loaded
+            if waiting and self._settings.llm_provider == "openai":
+                self._load_key()
+            return self._settings.model_copy()
 
-    def choose(self, provider: Provider) -> None:
-        self._settings.llm_provider = provider
-        self._write()
-
-    def save_key(self, key: str) -> None:
+    def _load_key(self) -> None:
+        cause: TokenStoreError | None = None
+        saved: dict[str, Any] = {}
         try:
-            self._keys.save(KEY_NAME, {"key": key})
+            saved = self._keys.load(KEY_NAME) or {}
         except TokenStoreError as exc:
-            raise KeychainLocked(
-                "The key couldn't be saved in the system keychain. Unlock it and try again."
-            ) from exc
+            cause = exc
+        key = saved.get("key")
+        if not isinstance(key, str) or not key:
+            raise ProviderUnavailable(
+                "openai",
+                "Stint couldn't read your API key from the system keychain.",
+                "Allow access if your computer asks, or save the key again in Settings.",
+            ) from cause
         self._settings.openai_api_key = SecretStr(key)
-        self._key_saved = self._key_loaded = True
-        self._write()
+        self._key_loaded = True
+
+    def choose(self, provider: Provider, key: str | None = None) -> None:
+        """Tailor with ``provider`` from now on, with a new API key if there is one."""
+        with self._lock:
+            if key:
+                try:
+                    self._keys.save(KEY_NAME, {"key": key})
+                except TokenStoreError as exc:
+                    raise KeychainLocked(
+                        "The key couldn't be saved in the system keychain. Unlock it and try again."
+                    ) from exc
+                self._settings.openai_api_key = SecretStr(key)
+                self._key_saved = self._key_loaded = True
+            self._settings.llm_provider = provider
+            self._write()
 
     def forget_key(self) -> None:
-        self._keys.delete(KEY_NAME)
-        self._settings.openai_api_key = self._key_from_settings
-        self._key_saved = self._key_loaded = False
-        self._write()
+        with self._lock:
+            try:
+                self._keys.delete(KEY_NAME)
+            except TokenStoreError as exc:
+                raise KeychainLocked(
+                    "The key couldn't be removed from the system keychain. Unlock it and try again."
+                ) from exc
+            self._settings.openai_api_key = self._key_from_settings
+            self._key_saved = self._key_loaded = False
+            self._write()
 
 
 def check_key(

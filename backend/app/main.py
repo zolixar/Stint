@@ -13,7 +13,6 @@ from urllib.parse import urlparse
 from fastapi import FastAPI, Request, Response, status
 from fastapi.responses import JSONResponse
 from sqlmodel import Session
-from starlette.concurrency import run_in_threadpool
 
 from app.api import (
     analytics,
@@ -31,15 +30,36 @@ from app.config import Settings, get_settings
 from app.db import make_engine, run_migrations
 from app.errors import StintError, error_response
 from app.mobile_app import create_mobile_app
+from app.services.email.providers import PendingAuths
 from app.services.email.tokens import KeyringTokenStore, TokenStore
 from app.services.mobile import MobileServer
 from app.services.tailoring_choice import TailoringChoice
+from app.services.threads import run_to_end
 from app.services.watcher import watch_forever
 
 log = logging.getLogger("stint")
 
 # What a browser on this computer sends as Host, with any port.
 _LOCAL_HOST = re.compile(r"(localhost|127\.0\.0\.1|\[::1\])(:\d+)?", re.IGNORECASE)
+# Pages a link on another site may lead to: where mail providers send you back after signing in,
+# and the API docs that the README links to.
+_LINKED_FROM_ELSEWHERE = frozenset({"/api/email/oauth/callback", "/docs"})
+
+
+def _is_local_origin(origin: str) -> bool:
+    try:
+        parsed = urlparse(origin)
+        host = parsed.hostname
+    except ValueError:
+        return False
+    if parsed.scheme == "tauri":
+        return host == "localhost"
+    return parsed.scheme in ("http", "https") and host in (
+        "localhost",
+        "127.0.0.1",
+        "::1",
+        "tauri.localhost",
+    )
 
 
 async def _sync_mail_periodically(app: FastAPI, settings: Settings) -> None:
@@ -48,12 +68,12 @@ async def _sync_mail_periodically(app: FastAPI, settings: Settings) -> None:
 
     def sync_once() -> None:
         with Session(app.state.engine) as session:
-            email.run_sync(session, settings, app.state.token_store, days=7)
+            email.run_sync(session, settings, app.state.token_store)
 
     while True:
         await asyncio.sleep(settings.email_sync_interval_min * 60)
         try:
-            await run_in_threadpool(sync_once)
+            await run_to_end(sync_once)
         except Exception:  # keep the loop alive; the next run retries
             log.exception("background mail sync failed")
 
@@ -70,9 +90,11 @@ def create_app(settings: Settings | None = None, token_store: TokenStore | None 
         app.state.engine = make_engine(url)
         app.state.token_store = token_store or KeyringTokenStore()
         app.state.tailoring = TailoringChoice(settings, app.state.token_store)
-        app.state.oauth_pending = {}
+        app.state.oauth_pending = PendingAuths()
         app.state.mobile = MobileServer(settings)
-        app.state.mobile_app = create_mobile_app(app.state.engine, app.state.mobile.pairings)
+        app.state.mobile_app = create_mobile_app(
+            app.state.engine, app.state.mobile.pairings, settings
+        )
         if app.state.mobile.enabled:
             await app.state.mobile.start(app.state.mobile_app)
         task = (
@@ -116,19 +138,19 @@ def create_app(settings: Settings | None = None, token_store: TokenStore | None 
                 "forbidden_host",
                 "The local Stint API only answers at localhost, 127.0.0.1 or [::1].",
             )
-        # Block cross-site state-changing requests from arbitrary web pages in the user's browser.
-        # A sandboxed frame on any of them sends "null". The web app's server sends no Origin.
-        if request.method not in ("GET", "HEAD", "OPTIONS"):
-            origin = request.headers.get("origin")
-            if origin:
-                parsed = urlparse(origin)
-                allowed_hosts = {"localhost", "127.0.0.1", "::1", "tauri.localhost"}
-                if parsed.hostname not in allowed_hosts and parsed.scheme != "tauri":
-                    return error_response(
-                        status.HTTP_403_FORBIDDEN,
-                        "forbidden_origin",
-                        "Cross-origin requests to the local Stint API are blocked.",
-                    )
+        # Block requests that arbitrary web pages make through the user's browser. Those that only
+        # read are blocked too: some of them do work, such as asking GitHub or building a PDF.
+        # A sandboxed frame on any page sends the origin "null". The web app's server sends none.
+        origin = request.headers.get("origin")
+        changes = request.method not in ("GET", "HEAD", "OPTIONS")
+        cross_site = request.headers.get("sec-fetch-site", "").lower() == "cross-site"
+        linked = request.method == "GET" and request.url.path in _LINKED_FROM_ELSEWHERE
+        if (changes and origin and not _is_local_origin(origin)) or (cross_site and not linked):
+            return error_response(
+                status.HTTP_403_FORBIDDEN,
+                "forbidden_origin",
+                "Cross-origin requests to the local Stint API are blocked.",
+            )
         return await call_next(request)
 
     @app.exception_handler(StintError)

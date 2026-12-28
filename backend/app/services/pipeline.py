@@ -5,6 +5,7 @@ from __future__ import annotations
 import shutil
 from collections.abc import Sequence
 from datetime import datetime
+from pathlib import Path
 
 from sqlmodel import Session, col, delete, update
 
@@ -55,10 +56,19 @@ def erase_applications(session: Session, ids: Sequence[int]) -> None:
     session.exec(delete(JobApplication).where(col(JobApplication.id).in_(ids)))
 
 
+def brief_files(settings: Settings, application_id: int) -> list[Path]:
+    """The saved interview briefs of an application, whichever way they were named."""
+    folder = settings.data_dir / "briefs"
+    return [
+        folder / f"application-{application_id}.pdf",
+        *folder.glob(f"application-{application_id}-*.pdf"),
+    ]
+
+
 def erase_application_files(settings: Settings, ids: Sequence[int]) -> None:
     """The saved listing pages and interview briefs of deleted applications."""
     for application_id in ids:
         folder = settings.snapshot_dir / f"application-{application_id}"
         shutil.rmtree(folder, ignore_errors=True)
-        brief = settings.data_dir / "briefs" / f"application-{application_id}.pdf"
-        brief.unlink(missing_ok=True)
+        for brief in brief_files(settings, application_id):
+            brief.unlink(missing_ok=True)

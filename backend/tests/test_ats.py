@@ -16,8 +16,11 @@ from app.services.ats import (
     _Haystack,
     glyph_issues,
     jd_keywords,
+    keyword_coverage,
+    mentions,
     normalize,
     run_ats_test,
+    term_pattern,
 )
 from app.services.compiler import compile_resume
 from tests.conftest import FIXTURES, requires_pdftotext, requires_typst
@@ -219,3 +222,19 @@ def test_ats_test_uses_linked_application_jd(client: TestClient, seed_json: dict
     kc = report["engines"][0]["keyword_coverage"]
     assert kc["jd_source"] == "job_application"
     assert "Kafka" in kc["matched"] and "GraphQL" in kc["missing"]
+
+
+def test_spellings_of_one_thing_are_one_keyword(seed_resume: ResumeDocument) -> None:
+    jd = "We use Postgres and PostgreSQL, K8s, WebSockets, LLMs and Golang. Go-to-market is ours."
+    keywords = jd_keywords(jd, seed_resume)
+    assert "PostgreSQL" in keywords and "Postgres" not in keywords
+    assert {"K8s", "WebSockets", "LLMs", "Golang"} <= set(keywords)
+    text = "Ran PostgreSQL on Kubernetes, a WebSocket gateway, an LLM service, all in Go."
+    coverage = keyword_coverage(keywords, _Haystack(text), "request")
+    assert coverage.missing == []
+    assert not mentions("Led the Go-to-market plan and the go-live", "Golang")
+    assert not mentions("We go far", "Golang")
+
+
+def test_terms_are_normalized_like_the_text() -> None:
+    assert term_pattern("event‑driven").search(normalize("Event-driven design"))

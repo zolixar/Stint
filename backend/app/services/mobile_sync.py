@@ -7,10 +7,26 @@ import contextlib
 from collections import defaultdict
 from pathlib import Path
 
+from sqlalchemy import select as select_columns
 from sqlmodel import Session, col, select
 
-from app.models import JobApplication, LibraryFile, ResumeVersion, StatusEvent
-from app.schemas.mobile import MobileApplication, MobileDocument, MobileHistoryItem
+from app.config import Settings
+from app.models import (
+    ApplicationStatus,
+    JobApplication,
+    LibraryFile,
+    ResumeVersion,
+    StatusEvent,
+)
+from app.schemas.mobile import (
+    MobileApplication,
+    MobileBrief,
+    MobileDocument,
+    MobileHistoryItem,
+    MobileTalkingPoint,
+)
+from app.schemas.resume import ResumeDocument
+from app.services.brief import build_brief, latest_version
 from app.services.compiler import pdf_name, sha256_file
 
 
@@ -22,16 +38,27 @@ def _size(path: Path) -> int | None:
 
 
 def stored_documents(
-    session: Session, application_id: int | None = None
+    session: Session, settings: Settings, application_id: int | None = None
 ) -> dict[int, dict[str, MobileDocument]]:
     """PDFs linked to an application, by application and then by content hash. The same bytes
     found both as a version and in a watched folder count once, as the version."""
     found: dict[int, dict[str, MobileDocument]] = defaultdict(dict)
 
+    # Every sync asks for this, so not the complete resume: only the name on it.
     versions = (
-        select(ResumeVersion, JobApplication.company)
-        .join(JobApplication)
-        .where(col(ResumeVersion.pdf_sha256).is_not(None))
+        select_columns(
+            col(ResumeVersion.job_application_id),
+            col(ResumeVersion.pdf_sha256),
+            col(ResumeVersion.compiled_pdf_path),
+            col(ResumeVersion.created_at),
+            col(ResumeVersion.tailored_json)["basics"]["name"].as_string(),
+            col(JobApplication.company),
+        )
+        .join(JobApplication, col(JobApplication.id) == col(ResumeVersion.job_application_id))
+        .where(
+            col(ResumeVersion.pdf_sha256).is_not(None),
+            col(ResumeVersion.compiled_pdf_path).is_not(None),
+        )
         .order_by(col(ResumeVersion.created_at), col(ResumeVersion.id))
     )
     files = (
@@ -40,23 +67,26 @@ def stored_documents(
         .order_by(col(LibraryFile.first_seen_at), col(LibraryFile.id))
     )
     if application_id is not None:
-        versions = versions.where(ResumeVersion.job_application_id == application_id)
+        versions = versions.where(col(ResumeVersion.job_application_id) == application_id)
         files = files.where(LibraryFile.job_application_id == application_id)
 
-    for v, company in session.exec(versions).all():
-        if v.job_application_id is None or not v.pdf_sha256 or not v.compiled_pdf_path:
+    for row in session.connection().execute(versions):
+        owner, sha256, stored, created_at, person, company = row
+        if owner is None or sha256 is None or stored is None:
             continue
-        if (size := _size(Path(v.compiled_pdf_path))) is None:
+        if (size := _size(settings.locate(stored))) is None:
             continue
-        found[v.job_application_id][v.pdf_sha256] = MobileDocument(
-            sha256=v.pdf_sha256,
-            name=pdf_name(v, company),
+        found[owner][sha256] = MobileDocument(
+            sha256=sha256,
+            name=pdf_name(person or "", company),
             kind="compiled",
             size_bytes=size,
-            created_at=v.created_at,
+            created_at=created_at,
         )
     for f in session.exec(files).all():
-        if f.job_application_id is None or (size := _size(Path(f.stored_path))) is None:
+        if f.job_application_id is None:
+            continue
+        if (size := _size(settings.locate(f.stored_path))) is None:
             continue
         found[f.job_application_id].setdefault(
             f.sha256,
@@ -71,7 +101,7 @@ def stored_documents(
     return found
 
 
-def find_pdf(session: Session, sha256: str) -> Path | None:
+def find_pdf(session: Session, settings: Settings, sha256: str) -> Path | None:
     """The file with exactly these bytes. Only PDFs linked to an application can be fetched,
     whatever else is on disk."""
     versions = session.exec(
@@ -86,13 +116,34 @@ def find_pdf(session: Session, sha256: str) -> Path | None:
     ).all()
     for stored in [*versions, *files]:
         with contextlib.suppress(OSError):
-            if stored and sha256_file(Path(stored)) == sha256:
-                return Path(stored)
+            if stored and sha256_file(path := settings.locate(stored)) == sha256:
+                return path
     return None
 
 
+def _brief(session: Session, application: JobApplication) -> MobileBrief | None:
+    """What to have in mind in the waiting room, for an application that got to an interview."""
+    if application.status != ApplicationStatus.INTERVIEW or not application.archived_jd_markdown:
+        return None
+    assert application.id is not None
+    version, master_row = latest_version(session, application.id)
+    if master_row is None:
+        return None
+    master = ResumeDocument.model_validate(master_row.structured_json)
+    brief = build_brief(application, master, version, [])
+    points = [
+        MobileTalkingPoint(
+            keyword=r.keyword,
+            coverage=r.coverage,
+            evidence=r.evidence[0].text if r.evidence else None,
+        )
+        for r in brief.requirements
+    ]
+    return MobileBrief(points=points, notes=brief.notes) if points else None
+
+
 def applications_for_phone(
-    session: Session, application_id: int | None = None
+    session: Session, settings: Settings, application_id: int | None = None
 ) -> list[MobileApplication]:
     query = select(JobApplication).order_by(col(JobApplication.id))
     events = select(StatusEvent).order_by(col(StatusEvent.changed_at), col(StatusEvent.id))
@@ -105,7 +156,7 @@ def applications_for_phone(
         history[e.job_application_id].append(
             MobileHistoryItem(to_status=e.to_status, source=e.source, changed_at=e.changed_at)
         )
-    pdfs = stored_documents(session, application_id)
+    pdfs = stored_documents(session, settings, application_id)
 
     rows: list[MobileApplication] = []
     for a in session.exec(query).all():
@@ -125,6 +176,8 @@ def applications_for_phone(
                 updated_at=a.updated_at,
                 documents=sorted(documents, key=lambda d: (d.created_at, d.sha256), reverse=True),
                 history=history.get(a.id, []),
+                sample=a.sample,
+                brief=_brief(session, a),
             )
         )
     return rows

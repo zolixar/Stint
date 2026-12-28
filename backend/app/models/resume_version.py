@@ -21,7 +21,8 @@ class ResumeVersion(SQLModel, table=True):
     tailored_json: dict[str, Any] = Field(sa_column=json_column(nullable=False))
     diff_summary: dict[str, Any] | None = Field(default=None, sa_column=json_column(nullable=True))
     compiled_pdf_path: str | None = None
-    pdf_sha256: str | None = Field(default=None, max_length=64)
+    """See ``Settings.portable``."""
+    pdf_sha256: str | None = Field(default=None, max_length=64, index=True)
     ats_score_json: dict[str, Any] | None = Field(
         default=None, sa_column=json_column(nullable=True)
     )

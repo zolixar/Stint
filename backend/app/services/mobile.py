@@ -45,6 +45,8 @@ if TYPE_CHECKING:
 log = logging.getLogger("stint.mobile")
 
 PAIRING_TTL = timedelta(minutes=10)
+MAX_WRONG_CODES = 5
+"""After this many the code on screen stops working and a new one has to be shown."""
 CERT_LIFETIME = timedelta(days=3650)
 
 
@@ -97,7 +99,7 @@ def ensure_identity(folder: Path) -> Identity:
                 serialization.NoEncryption(),
             ),
         )
-        cert_path.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+        atomic_write_bytes(cert_path, cert.public_bytes(serialization.Encoding.PEM))
     cert = x509.load_pem_x509_certificate(cert_path.read_bytes())
     return Identity(cert_path, key_path, cert.fingerprint(hashes.SHA256()).hex())
 
@@ -161,12 +163,14 @@ class Pairings:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._current: tuple[str, datetime] | None = None
+        self._wrong = 0
 
     def issue(self) -> tuple[str, datetime]:
         code = secrets.token_urlsafe(24)
         expires_at = utcnow() + PAIRING_TTL
         with self._lock:
             self._current = (hash_secret(code), expires_at)
+            self._wrong = 0
         return code, expires_at
 
     def redeem(self, code: str) -> bool:
@@ -179,6 +183,9 @@ class Pairings:
                 self._current = None
                 return False
             if not secrets.compare_digest(expected, digest):
+                self._wrong += 1
+                if self._wrong >= MAX_WRONG_CODES:
+                    self._current = None
                 return False
             self._current = None
             return True
@@ -303,13 +310,21 @@ class MobileServer:
         self._server = self._task = self._identity = None
         if server is not None and task is not None:
             server.should_exit = True
-            with contextlib.suppress(BaseException):
-                await task
+            await asyncio.wait({task})  # however it ended: how it failed no longer matters
+            if not task.cancelled() and (exc := task.exception()):
+                log.warning("the phone server stopped with an error: %s", exc)
 
     def hosts(self) -> list[str]:
         return reachable_hosts(self._settings.mobile_host)
 
-    def new_pairing(self) -> Pairing:
+    async def new_pairing(self) -> Pairing:
+        """Under the same lock as stopping, so no code outlives the server it was made for."""
+        async with self._lock:
+            if not self.running:
+                raise RuntimeError("Turn on phone access first.")
+            return await asyncio.to_thread(self._new_pairing)
+
+    def _new_pairing(self) -> Pairing:
         # Pin to the exact certificate currently loaded by the running TLS listener.
         identity = self._identity or ensure_identity(self._settings.mobile_dir)
         hosts = self.hosts()

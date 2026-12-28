@@ -11,6 +11,13 @@ from app.db import get_session
 from app.models import MasterResume
 from app.services.tailoring_choice import TailoringChoice
 
+PDF_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    # Stint shows PDFs in a frame of its own pages; no other site may.
+    "Content-Security-Policy": "frame-ancestors 'self' http://localhost:* http://127.0.0.1:* "
+    "tauri://localhost",
+}
+
 
 def get_app_settings(request: Request) -> Settings:
     settings: Settings = request.app.state.settings
@@ -32,6 +39,20 @@ SessionDep = Annotated[Session, Depends(get_session)]
 SettingsDep = Annotated[Settings, Depends(get_app_settings)]
 TransportDep = Annotated[httpx.BaseTransport | None, Depends(get_transport)]
 TailoringDep = Annotated[TailoringChoice, Depends(get_tailoring)]
+
+
+def etag_matches(header_value: str | None, etag: str) -> bool:
+    if not header_value:
+        return False
+    for part in header_value.split(","):
+        token = part.strip()
+        if token == "*":
+            return True
+        if token.startswith("W/"):
+            token = token[2:].strip()
+        if token == etag:
+            return True
+    return False
 
 
 def get_or_404[T: SQLModel](session: Session, model: type[T], row_id: int, name: str) -> T:

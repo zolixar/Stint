@@ -59,8 +59,31 @@ class Match:
     reason: str
 
 
+# What companies add to their name to get a free domain: "acmehq.com", "acmejobs.com".
+_DOMAIN_ENDINGS = _GENERIC | {
+    "app",
+    "career",
+    "careers",
+    "email",
+    "global",
+    "hiring",
+    "jobs",
+    "mail",
+    "online",
+    "people",
+    "recruiting",
+    "talent",
+    "team",
+    "tech",
+    "us",
+    "work",
+}
+
+
 def company_tokens(company: str) -> list[str]:
-    return [t for t in re.findall(r"[a-z0-9]+", company.lower()) if t not in _GENERIC]
+    """The words that tell a company apart. A name of only general words keeps all of them."""
+    words = re.findall(r"[a-z0-9]+", company.lower())
+    return [t for t in words if t not in _GENERIC] or words
 
 
 def _second_level(domain: str) -> str:
@@ -68,6 +91,12 @@ def _second_level(domain: str) -> str:
     if len(parts) >= 3 and parts[-2] in {"co", "com", "org", "net", "ac"}:
         return parts[-3]
     return parts[-2] if len(parts) >= 2 else domain
+
+
+def _is_name_with_ending(label: str, compact: str) -> bool:
+    """ "metahq" and "meta-careers" are Meta's, "metabase" is another company's."""
+    ending = label.removeprefix(compact)
+    return ending != label and ending.strip("-") in _DOMAIN_ENDINGS
 
 
 def _domain_matches(domain: str, company: str) -> bool:
@@ -79,7 +108,7 @@ def _domain_matches(domain: str, company: str) -> bool:
     return (
         label == compact
         or (label == tokens[0] and len(tokens[0]) >= 4)
-        or (len(compact) >= 4 and label.startswith(compact))
+        or (len(compact) >= 4 and _is_name_with_ending(label, compact))
     )
 
 
@@ -128,6 +157,7 @@ def match_application(msg: MailMessage, applications: Sequence[JobApplication]) 
     if not candidates:
         return None
     if len(candidates) > 1:
+
         def rank(item: tuple[int, JobApplication, str]) -> tuple[int, int, int, float]:
             strength, app, _ = item
             return (

@@ -193,7 +193,11 @@ def test_analytics_trace_preserves_backdated_email_reply() -> None:
     day3 = datetime(2026, 12, 3, tzinfo=UTC)
     day4 = datetime(2026, 12, 4, tzinfo=UTC)
     app = JobApplication(
-        id=1, company="Quayside", role="Backend", status=ApplicationStatus.INTERVIEW, applied_at=day1
+        id=1,
+        company="Quayside",
+        role="Backend",
+        status=ApplicationStatus.INTERVIEW,
+        applied_at=day1,
     )
     events = [
         StatusEvent(
@@ -302,13 +306,15 @@ def test_api_validation_csrf_oauth_ttl_and_pairing_thread_safety(client: TestCli
 
     # Expired OAuth pending state rejected in callback
     pending = client.app.state.oauth_pending  # type: ignore[attr-defined]
-    pending["stale-state"] = PendingAuth(
-        provider="gmail",
-        verifier="v",
-        redirect_uri="http://127.0.0.1:8000/cb",
-        created=time.monotonic() - 900,
+    stale = pending.add(
+        PendingAuth(
+            provider="gmail",
+            verifier="v",
+            redirect_uri="http://127.0.0.1:8000/cb",
+            created=time.monotonic() - 900,
+        )
     )
-    page = client.get("/api/email/oauth/callback", params={"state": "stale-state", "code": "abc"})
+    page = client.get("/api/email/oauth/callback", params={"state": stale, "code": "abc"})
     assert "expired" in page.text.lower()
 
     # Pairings.redeem() allows only one concurrent winner

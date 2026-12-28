@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import html
 import threading
-import time
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Annotated
@@ -13,6 +12,8 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm.exc import StaleDataError
 from sqlmodel import Session, col, select
 
 from app.api.deps import SessionDep, SettingsDep, TransportDep, get_or_404
@@ -20,22 +21,30 @@ from app.config import Settings
 from app.models import ApplicationStatus, EmailEvent, EmailProvider, JobApplication
 from app.schemas.email import EmailEventRead, SyncReportRead, new_report
 from app.services.email.providers import (
-    OAUTH_TTL_S,
     SPECS,
     MailError,
     NotConfigured,
-    PendingAuth,
+    PendingAuths,
     ProviderName,
     authorize_url,
     client_credentials,
     default_since,
     exchange_code,
     mailbox,
+    since_last_sync,
 )
-from app.services.email.sync import apply_event, apply_messages
+from app.services.email.sync import (
+    OtherMail,
+    apply_event,
+    apply_messages,
+    seen_ids,
+    undo_event,
+)
 from app.services.email.tokens import TokenStore, TokenStoreError
 
 router = APIRouter(tags=["email"])
+# The keychain is shared by everything in this process, so these are too. Whoever changes an
+# account waits for a sync that is still running with it.
 _PROVIDER_LOCKS: dict[str, threading.Lock] = {name: threading.Lock() for name in SPECS}
 
 
@@ -44,13 +53,13 @@ def get_store(request: Request) -> TokenStore:
     return store
 
 
-def get_pending(request: Request) -> dict[str, PendingAuth]:
-    pending: dict[str, PendingAuth] = request.app.state.oauth_pending
+def get_pending(request: Request) -> PendingAuths:
+    pending: PendingAuths = request.app.state.oauth_pending
     return pending
 
 
 StoreDep = Annotated[TokenStore, Depends(get_store)]
-PendingDep = Annotated[dict[str, PendingAuth], Depends(get_pending)]
+PendingDep = Annotated[PendingAuths, Depends(get_pending)]
 
 
 class AccountRead(BaseModel):
@@ -60,6 +69,9 @@ class AccountRead(BaseModel):
     account: str | None
     last_sync_at: datetime | None
     setup_hint: str
+    error: str | None = Field(
+        description="Why it isn't known whether this account is connected: a locked keychain"
+    )
 
 
 class ConnectResponse(BaseModel):
@@ -84,7 +96,11 @@ def accounts(settings: SettingsDep, store: StoreDep) -> list[AccountRead]:
             configured = True
         except NotConfigured:
             configured = False
-        record = store.load(name)
+        record, problem = None, None
+        try:
+            record = store.load(name)
+        except TokenStoreError as exc:
+            problem = str(exc)
         last = record.get("last_sync_at") if record else None
         out.append(
             AccountRead(
@@ -94,6 +110,7 @@ def accounts(settings: SettingsDep, store: StoreDep) -> list[AccountRead]:
                 account=record.get("account") if record else None,
                 last_sync_at=datetime.fromisoformat(last) if last else None,
                 setup_hint=spec.setup_hint,
+                error=problem,
             )
         )
     return out
@@ -135,13 +152,16 @@ def oauth_callback(
     code: str | None = None,
     error: str | None = None,
 ) -> HTMLResponse:
-    attempt = pending.pop(state, None)
-    if attempt is None or time.monotonic() - attempt.created > OAUTH_TTL_S:
+    attempt = pending.take(state)
+    if attempt is None:
         return _page("Sign-in expired", "Start connecting again from Stint.")
     if error or not code:
         return _page("Not connected", f"The provider reported: {error or 'no code'}.")
     try:
-        record = exchange_code(attempt, code, settings, store, transport)
+        record = exchange_code(
+            attempt, code, settings, store, transport, lock=_PROVIDER_LOCKS[attempt.provider]
+        )
+        OtherMail(settings.data_dir, attempt.provider).forget()
     except MailError as exc:
         return _page("Not connected", str(exc))
     return _page(
@@ -151,46 +171,56 @@ def oauth_callback(
 
 
 @router.post("/api/email/{provider}/disconnect", status_code=204)
-def disconnect(provider: ProviderName, store: StoreDep) -> None:
+def disconnect(provider: ProviderName, settings: SettingsDep, store: StoreDep) -> None:
     with _PROVIDER_LOCKS[provider]:
-        store.delete(provider)
+        try:
+            store.delete(provider)
+        except TokenStoreError as exc:
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
+        OtherMail(settings.data_dir, provider).forget()
 
 
 def run_sync(
     session: Session,
     settings: Settings,
     store: TokenStore,
-    days: int,
+    days: int | None = None,
     only: ProviderName | None = None,
     transport: httpx.BaseTransport | None = None,
 ) -> list[SyncReportRead]:
+    """Read mail from the last ``days``, or since the last sync when omitted."""
     results: list[SyncReportRead] = []
     for name in SPECS:
         if only and name != only:
             continue
         with _PROVIDER_LOCKS[name]:
-            record = store.load(name)
-            if record is None:
-                continue
             try:
+                record = store.load(name)
+                if record is None:
+                    continue
                 box = mailbox(name, settings, store, transport, record=record)
                 started = datetime.now(UTC)
                 provider_enum = EmailProvider(name)
-                seen = set(
-                    session.exec(
-                        select(EmailEvent.provider_message_id).where(
-                            EmailEvent.provider == provider_enum
-                        )
-                    ).all()
+                seen = seen_ids(session, provider_enum)
+                other = OtherMail(settings.data_dir, name)
+                since = since_last_sync(record) if days is None else default_since(days)
+                fetched = list(box.messages(since, skip_ids=seen | set(other.load())))
+                not_about_jobs: list[str] = []
+                report = apply_messages(
+                    session,
+                    provider_enum,
+                    fetched,
+                    pre_skipped=box.skipped,
+                    seen=seen,
+                    not_about_jobs=not_about_jobs,
                 )
-                fetched = list(box.messages(default_since(days), skip_ids=seen))
-                report = apply_messages(session, provider_enum, fetched, pre_skipped=box.skipped)
-                # Only persist updated tokens/timestamp if the account is still connected.
-                if store.load(name) is not None:
-                    record = box.record
-                    record["last_sync_at"] = started.isoformat()
-                    store.save(name, record)
                 results.append(report)
+                if report.error is None:  # otherwise the next sync has to start here again
+                    other.add(not_about_jobs)
+                    try:
+                        store.save(name, {**box.record, "last_sync_at": started.isoformat()})
+                    except TokenStoreError as exc:
+                        report.error = str(exc)
             except (MailError, NotConfigured, TokenStoreError) as exc:
                 results.append(new_report(name, error=str(exc)))
     return results
@@ -227,8 +257,14 @@ def assign(event_id: int, body: AssignRequest, session: SessionDep) -> EmailEven
     application = get_or_404(session, JobApplication, body.job_application_id, "application")
     if event.job_application_id == application.id:
         return event
+    previous = (
+        session.get(JobApplication, event.job_application_id) if event.job_application_id else None
+    )
     event.job_application_id = application.id
     event.match_reason = "assigned by you"
+    if previous is not None:
+        undo_event(session, previous, event)
+        session.add(previous)
     if event.detected_status:
         apply_event(
             session,
@@ -238,7 +274,13 @@ def assign(event_id: int, body: AssignRequest, session: SessionDep) -> EmailEven
             event.subject,
         )
     session.add_all([event, application])
-    session.commit()
+    try:
+        session.commit()
+    except (IntegrityError, StaleDataError) as exc:
+        session.rollback()
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, "This application was just deleted."
+        ) from exc
     session.refresh(event)
     return event
 

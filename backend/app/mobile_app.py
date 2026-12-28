@@ -7,17 +7,27 @@ API can never become reachable from the network by accident.
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import secrets
+import threading
+import time
+from collections import deque
+from datetime import timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Path, Response, status
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import Engine
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm.exc import StaleDataError
 from sqlmodel import Session, select
+from starlette.datastructures import Headers
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from app.api.deps import SessionDep
+from app.api.deps import SessionDep, SettingsDep, etag_matches
+from app.config import Settings
+from app.db import begin_write
 from app.errors import error_response
 from app.models import JobApplication, MobileDevice, utcnow
 from app.schemas.api import ErrorBody
@@ -33,6 +43,88 @@ from app.services.mobile_sync import applications_for_phone, find_pdf
 from app.services.pipeline import change_status
 
 bearer = HTTPBearer(auto_error=False)
+
+MAX_BODY_BYTES = 64 * 1024
+PAIR_ATTEMPTS = 10
+PAIR_WINDOW_S = 60.0
+LAST_SEEN_EVERY = timedelta(seconds=60)
+"""Often enough for "last synced", without a write for every request."""
+
+
+class PhoneOnly:
+    """Turns away what the Stint app on a phone never sends, before anything reads it.
+
+    The app sends no ``Origin``, a browser on the same Wi-Fi does. The app also asks for this
+    computer by the address in the QR code, so any other name means a website is pointing its
+    own name here."""
+
+    def __init__(self, app: ASGIApp, bind_host: str) -> None:
+        self.app = app
+        self.bind_host = bind_host.lower()
+
+    def _knows(self, host: str) -> bool:
+        name = host.rsplit(":", 1)[0] if host.count(":") == 1 else host
+        if host.startswith("["):
+            name = host[1:].split("]", 1)[0]
+        name = name.lower().rstrip(".")
+        if name == "localhost" or name.endswith(".local") or name == self.bind_host:
+            return True
+        try:
+            ipaddress.ip_address(name)
+        except ValueError:
+            return False
+        return True
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        headers = Headers(scope=scope)
+
+        if "origin" in headers or not self._knows(headers.get("host", "")):
+            refusal = error_response(
+                status.HTTP_403_FORBIDDEN, "forbidden_origin", "Only the Stint app can connect."
+            )
+            await refusal(scope, receive, send)
+            return
+        too_large = "This request is too large."
+        declared = headers.get("content-length", "")
+        if declared.isdecimal() and int(declared) > MAX_BODY_BYTES:
+            refusal = error_response(status.HTTP_413_CONTENT_TOO_LARGE, "too_large", too_large)
+            await refusal(scope, receive, send)
+            return
+
+        size = 0
+
+        async def limited() -> Message:
+            nonlocal size
+            message = await receive()
+            size += len(message.get("body", b""))
+            if size > MAX_BODY_BYTES:  # sent in pieces, without saying how much it would be
+                raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, too_large)
+            return message
+
+        await self.app(scope, limited, send)
+
+
+class _Rate:
+    """At most so many calls in a sliding window, whoever makes them."""
+
+    def __init__(self, limit: int, window_s: float) -> None:
+        self._limit = limit
+        self._window = window_s
+        self._calls: deque[float] = deque()
+        self._lock = threading.Lock()
+
+    def allows(self) -> bool:
+        now = time.monotonic()
+        with self._lock:
+            while self._calls and now - self._calls[0] >= self._window:
+                self._calls.popleft()
+            if len(self._calls) >= self._limit:
+                return False
+            self._calls.append(now)
+            return True
 
 
 def current_device(
@@ -62,52 +154,44 @@ DeviceDep = Annotated[MobileDevice, Depends(current_device)]
 router = APIRouter(prefix="/mobile/v1", dependencies=[Depends(current_device)])
 
 
-def _etag_matches(header_value: str | None, etag: str) -> bool:
-    if not header_value:
-        return False
-    for part in header_value.split(","):
-        token = part.strip()
-        if token == "*":
-            return True
-        if token.startswith("W/"):
-            token = token[2:].strip()
-        if token == etag:
-            return True
-    return False
-
-
 @router.get("/sync", response_model=SyncResponse)
 def sync(
     session: SessionDep,
+    settings: SettingsDep,
     device: DeviceDep,
     if_none_match: Annotated[str | None, Header()] = None,
 ) -> Response:
     """Everything the phone keeps offline except the PDFs, which it fetches by hash. Answers
     304 when nothing has changed since the ETag it sends."""
-    body = SyncResponse(applications=applications_for_phone(session)).model_dump_json().encode()
+    rows = applications_for_phone(session, settings)
+    body = SyncResponse(applications=rows).model_dump_json().encode()
     etag = f'"{hashlib.sha256(body).hexdigest()}"'
-    device.last_seen_at = utcnow()
-    session.add(device)
-    try:
-        session.commit()
-    except StaleDataError as exc:
-        session.rollback()
-        raise HTTPException(
-            status.HTTP_401_UNAUTHORIZED,
-            "This phone isn't paired with Stint.",
-            headers={"WWW-Authenticate": "Bearer"},
-        ) from exc
+    now = utcnow()
+    if device.last_seen_at is None or now - device.last_seen_at >= LAST_SEEN_EVERY:
+        device.last_seen_at = now
+        session.add(device)
+        try:
+            session.commit()
+        except StaleDataError as exc:
+            session.rollback()
+            raise HTTPException(
+                status.HTTP_401_UNAUTHORIZED,
+                "This phone isn't paired with Stint.",
+                headers={"WWW-Authenticate": "Bearer"},
+            ) from exc
     headers = {"ETag": etag, "Cache-Control": "no-store"}
-    if _etag_matches(if_none_match, etag):
+    if etag_matches(if_none_match, etag):
         return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
     return Response(body, media_type="application/json", headers=headers)
 
 
 @router.get("/pdfs/{sha256}", response_class=FileResponse)
 def pdf(
-    sha256: Annotated[str, Path(pattern=r"^[0-9a-f]{64}$")], session: SessionDep
+    sha256: Annotated[str, Path(pattern=r"^[0-9a-f]{64}$")],
+    session: SessionDep,
+    settings: SettingsDep,
 ) -> FileResponse:
-    path = find_pdf(session, sha256)
+    path = find_pdf(session, settings, sha256)
     if path is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "That exact PDF is no longer on this Mac.")
     return FileResponse(path, media_type="application/pdf", headers={"Cache-Control": "no-store"})
@@ -119,13 +203,16 @@ def pdf(
     responses={409: {"model": ErrorBody}},
 )
 def update(
-    application_id: int, body: MobileUpdate, session: SessionDep
+    application_id: int, body: MobileUpdate, session: SessionDep, settings: SettingsDep
 ) -> MobileApplication | JSONResponse:
     """Apply a change made on the phone. Sending the same change twice is harmless, so the
     phone can retry when it never saw the answer."""
+    gone = HTTPException(status.HTTP_404_NOT_FOUND, "This application was deleted.")
+    # The status is compared and set under one lock, so a change made here in between counts.
+    begin_write(session)
     application = session.get(JobApplication, application_id)
     if application is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "This application was deleted.")
+        raise gone
     now = utcnow()
     changed = False
     if body.status is not None and body.status != application.status:
@@ -149,10 +236,16 @@ def update(
     if changed:
         application.updated_at = now
         session.add(application)
-        session.commit()
-    rows = applications_for_phone(session, application_id)
+        try:
+            session.commit()
+        except (StaleDataError, IntegrityError) as exc:
+            session.rollback()
+            raise gone from exc
+    else:
+        session.rollback()  # nothing to write: let go of the lock
+    rows = applications_for_phone(session, settings, application_id)
     if not rows:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "This application was deleted.")
+        raise gone
     return rows[0]
 
 
@@ -166,13 +259,22 @@ def unpair(session: SessionDep, device: DeviceDep) -> Response:
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-def create_mobile_app(engine: Engine, pairings: Pairings) -> FastAPI:
+def create_mobile_app(engine: Engine, pairings: Pairings, settings: Settings) -> FastAPI:
     app = FastAPI(title="Stint phone API", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.engine = engine
+    app.state.settings = settings
+    app.add_middleware(PhoneOnly, bind_host=settings.mobile_host)
+    pair_rate = _Rate(PAIR_ATTEMPTS, PAIR_WINDOW_S)
 
     @app.post("/mobile/v1/pair", response_model=PairResponse)
     def pair(body: PairRequest) -> PairResponse:
         """The only request without a token: trades a one-time code for one."""
+        if not pair_rate.allows():
+            raise HTTPException(
+                status.HTTP_429_TOO_MANY_REQUESTS,
+                "Too many tries. Wait a minute, then show a new code on your Mac.",
+                headers={"Retry-After": str(int(PAIR_WINDOW_S))},
+            )
         if not pairings.redeem(body.code):
             raise HTTPException(
                 status.HTTP_403_FORBIDDEN,

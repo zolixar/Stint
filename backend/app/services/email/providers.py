@@ -7,17 +7,20 @@ labels or marks mail as read.
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import html
 import json
+import logging
 import re
 import secrets
+import threading
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 import httpx
 
@@ -25,8 +28,14 @@ from app.config import Settings
 from app.services.email.classify import MailMessage
 from app.services.email.tokens import TokenStore, TokenStoreError
 
+log = logging.getLogger("stint.mail")
+
 ProviderName = Literal["gmail", "outlook"]
 MAX_MESSAGES = 200
+"""How many new messages one sync reads. Those it has seen before cost nothing."""
+MAX_PAGES = 20
+GRAPH = "https://graph.microsoft.com/v1.0"
+MAX_PENDING = 32
 OAUTH_TTL_S = 600.0
 
 
@@ -36,6 +45,10 @@ class MailError(RuntimeError):
 
 class NotConfigured(MailError):
     pass
+
+
+class MessageGone(MailError):
+    """Deleted between being listed and being read."""
 
 
 @dataclass(frozen=True)
@@ -96,6 +109,34 @@ class PendingAuth:
     created: float = field(default_factory=time.monotonic)
 
 
+class PendingAuths:
+    """Sign-ins that were started, by their one-time state. Requests run on several threads."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._by_state: dict[str, PendingAuth] = {}
+
+    def add(self, attempt: PendingAuth) -> str:
+        state = secrets.token_urlsafe(24)
+        with self._lock:
+            # Oldest first, as dicts keep the order things were added in.
+            for key, old in list(self._by_state.items()):
+                if attempt.created - old.created > OAUTH_TTL_S:
+                    del self._by_state[key]
+            while len(self._by_state) >= MAX_PENDING:
+                del self._by_state[next(iter(self._by_state))]
+            self._by_state[state] = attempt
+        return state
+
+    def take(self, state: str) -> PendingAuth | None:
+        """The attempt, once. None when it is unknown or older than ten minutes."""
+        with self._lock:
+            attempt = self._by_state.pop(state, None)
+        if attempt is None or time.monotonic() - attempt.created > OAUTH_TTL_S:
+            return None
+        return attempt
+
+
 def pkce_pair() -> tuple[str, str]:
     verifier = secrets.token_urlsafe(64)[:96]
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=")
@@ -103,16 +144,12 @@ def pkce_pair() -> tuple[str, str]:
 
 
 def authorize_url(
-    provider: ProviderName, settings: Settings, redirect_uri: str, pending: dict[str, PendingAuth]
+    provider: ProviderName, settings: Settings, redirect_uri: str, pending: PendingAuths
 ) -> str:
     client_id, _ = client_credentials(provider, settings)
     spec = SPECS[provider]
     verifier, challenge = pkce_pair()
-    state = secrets.token_urlsafe(24)
-    # Drop abandoned attempts after ten minutes.
-    for key in [k for k, v in pending.items() if time.monotonic() - v.created > OAUTH_TTL_S]:
-        pending.pop(key, None)
-    pending[state] = PendingAuth(provider, verifier, redirect_uri)
+    state = pending.add(PendingAuth(provider, verifier, redirect_uri))
     params = {
         "client_id": client_id,
         "response_type": "code",
@@ -170,7 +207,10 @@ def exchange_code(
     settings: Settings,
     store: TokenStore,
     transport: httpx.BaseTransport | None = None,
+    lock: contextlib.AbstractContextManager[Any] | None = None,
 ) -> dict[str, Any]:
+    """Finish signing in and save the account. ``lock`` is held only while saving, so that a
+    sync still running with the old account can't write over the new one."""
     tokens = _token_request(
         pending.provider,
         settings,
@@ -195,7 +235,8 @@ def exchange_code(
         pending.provider, settings, store, transport, record=record
     ).account()
     try:
-        store.save(pending.provider, record)
+        with lock or contextlib.nullcontext():
+            store.save(pending.provider, record)
     except TokenStoreError as exc:
         raise MailError(str(exc)) from exc
     return record
@@ -237,6 +278,9 @@ class Mailbox:
             and time.time() < float(self.record.get("expires_at", 0))
         ):
             return str(self.record["access_token"])
+        # Microsoft replaces the refresh token each time and forgets the old one, so make sure
+        # the new one can be kept before asking for it.
+        saved = bool(self.record.get("account")) and self._stored()
         tokens = _token_request(
             self.provider,
             self.settings,
@@ -247,12 +291,18 @@ class Mailbox:
         self.record["expires_at"] = tokens["expires_at"]
         if tokens.get("refresh_token"):  # Microsoft rotates refresh tokens
             self.record["refresh_token"] = tokens["refresh_token"]
-        if self.record.get("account") and self.store.load(self.provider) is not None:
+        if saved:
             try:
                 self.store.save(self.provider, self.record)
             except TokenStoreError as exc:
                 raise MailError(str(exc)) from exc
         return str(tokens["access_token"])
+
+    def _stored(self) -> bool:
+        try:
+            return self.store.load(self.provider) is not None
+        except TokenStoreError as exc:
+            raise MailError(str(exc)) from exc
 
     def _get(
         self, url: str, params: dict[str, Any] | None = None, headers: dict[str, str] | None = None
@@ -273,25 +323,33 @@ class Mailbox:
         if res.status_code == 401:
             raise MailError(f"{self.provider} access was revoked; connect it again.")
         if res.is_error:
-            raise MailError(f"{self.provider} returned {res.status_code}: {res.text[:200]}")
+            kind = MessageGone if res.status_code == 404 else MailError
+            raise kind(f"{self.provider} returned {res.status_code}: {res.text[:200]}")
         try:
-            data: dict[str, Any] = res.json()
-        except json.JSONDecodeError as exc:
+            data = res.json()
+        except ValueError as exc:
             raise MailError(f"{self.provider} returned non-JSON data.") from exc
+        if not isinstance(data, dict):
+            raise MailError(f"{self.provider} returned something unexpected.")
         return data
+
+    @contextlib.contextmanager
+    def _expecting(self, what: str) -> Iterator[None]:
+        """A field that is missing or of the wrong kind is the provider's mistake to report,
+        not a crash."""
+        try:
+            yield
+        except (KeyError, TypeError, ValueError, AttributeError, OverflowError) as exc:
+            raise MailError(f"{self.provider} returned {what} Stint can't read.") from exc
 
     def account(self) -> str:
         try:
-            if self.provider == "gmail":
-                return str(
-                    self._get("https://gmail.googleapis.com/gmail/v1/users/me/profile")[
-                        "emailAddress"
-                    ]
-                )
-            me = self._get(
-                "https://graph.microsoft.com/v1.0/me", {"$select": "mail,userPrincipalName"}
-            )
-            return str(me.get("mail") or me.get("userPrincipalName"))
+            with self._expecting("an account"):
+                if self.provider == "gmail":
+                    profile = self._get("https://gmail.googleapis.com/gmail/v1/users/me/profile")
+                    return str(profile["emailAddress"])
+                me = self._get(f"{GRAPH}/me", {"$select": "mail,userPrincipalName"})
+                return str(me.get("mail") or me["userPrincipalName"])
         finally:
             self.close()
 
@@ -316,32 +374,43 @@ class Mailbox:
         )
         ids: list[str] = []
         page: str | None = None
-        while len(ids) < MAX_MESSAGES:
+        for _ in range(MAX_PAGES):
             params: dict[str, Any] = {"q": query, "maxResults": 100}
             if page:
                 params["pageToken"] = page
             data = self._get(base, params)
-            ids += [m["id"] for m in data.get("messages", [])]
+            with self._expecting("a list of messages"):
+                listed = [str(m["id"]) for m in data.get("messages") or []]
+            new = [mid for mid in listed if mid not in (skip_ids or ())]
+            self.skipped += len(listed) - len(new)
+            ids += new
             page = data.get("nextPageToken")
-            if not page:
+            if not page or len(ids) >= MAX_MESSAGES:
                 break
         for mid in ids[:MAX_MESSAGES]:
-            if skip_ids and mid in skip_ids:
-                self.skipped += 1
+            try:
+                msg = self._get(f"{base}/{mid}", {"format": "full"})
+            except MessageGone:
                 continue
-            msg = self._get(f"{base}/{mid}", {"format": "full"})
-            headers = {
-                h["name"].lower(): h["value"] for h in msg.get("payload", {}).get("headers", [])
-            }
-            received = datetime.fromtimestamp(int(msg.get("internalDate", "0")) / 1000, UTC)
-            yield MailMessage(
-                provider_message_id=mid,
-                sender=headers.get("from", ""),
-                reply_to=headers.get("reply-to", ""),
-                subject=headers.get("subject", ""),
-                body=self._gmail_text(msg.get("payload", {})) or msg.get("snippet", ""),
-                received_at=received,
-            )
+            try:
+                with self._expecting("a message"):
+                    message = self._gmail_message(mid, msg)
+            except MailError as exc:
+                log.warning("skipped one: %s", exc)  # it must not hold up the others
+                continue
+            yield message
+
+    def _gmail_message(self, mid: str, msg: dict[str, Any]) -> MailMessage:
+        payload = msg.get("payload") or {}
+        headers = {h["name"].lower(): h["value"] for h in payload.get("headers") or []}
+        return MailMessage(
+            provider_message_id=mid,
+            sender=headers.get("from", ""),
+            reply_to=headers.get("reply-to", ""),
+            subject=headers.get("subject", ""),
+            body=self._gmail_text(payload) or msg.get("snippet") or "",
+            received_at=datetime.fromtimestamp(int(msg["internalDate"]) / 1000, UTC),
+        )
 
     def _gmail_text(self, part: dict[str, Any]) -> str:
         mime = part.get("mimeType", "")
@@ -364,47 +433,54 @@ class Mailbox:
         self, since: datetime, *, skip_ids: set[str] | None = None
     ) -> Iterator[MailMessage]:
         since_utc = since.astimezone(UTC) if since.tzinfo else since.replace(tzinfo=UTC)
-        url: str | None = "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages"
+        url: str | None = f"{GRAPH}/me/mailFolders/inbox/messages"
         params: dict[str, Any] | None = {
             "$select": "id,subject,from,replyTo,receivedDateTime,body",
             "$filter": f"receivedDateTime ge {since_utc.strftime('%Y-%m-%dT%H:%M:%SZ')}",
             "$orderby": "receivedDateTime desc",
             "$top": 50,
         }
-        seen = 0
-        while url and seen < MAX_MESSAGES:
+        read = 0
+        for _ in range(MAX_PAGES):
+            if not url or read >= MAX_MESSAGES:
+                break
             data = self._get(url, params, {"Prefer": 'outlook.body-content-type="text"'})
-            for m in data.get("value", []):
-                seen += 1
-                mid = m.get("id")
-                if not mid:
+            for m in data.get("value") or []:
+                try:
+                    with self._expecting("a message"):
+                        if m["id"] in (skip_ids or ()):
+                            self.skipped += 1
+                            continue
+                        message = self._outlook_message(m)
+                except MailError as exc:
+                    log.warning("skipped one: %s", exc)
                     continue
-                if skip_ids and mid in skip_ids:
-                    self.skipped += 1
-                    continue
-                sender = (m.get("from") or {}).get("emailAddress") or {}
-                name = sender.get("name") or ""
-                addr = sender.get("address") or ""
-                sender_line = f"{name} <{addr}>".strip() if addr else name
-                reply_entries = m.get("replyTo") or []
-                reply_addr = (
-                    ((reply_entries[0] or {}).get("emailAddress") or {}).get("address") or ""
-                    if reply_entries
-                    else ""
-                )
-                body_obj = m.get("body") or {}
-                raw_body = body_obj.get("content") or ""
-                if str(body_obj.get("contentType", "")).lower() == "html":
-                    raw_body = _strip_html(raw_body)
-                yield MailMessage(
-                    provider_message_id=mid,
-                    sender=sender_line,
-                    reply_to=reply_addr,
-                    subject=m.get("subject") or "",
-                    body=raw_body,
-                    received_at=datetime.fromisoformat(m["receivedDateTime"]),
-                )
+                read += 1
+                yield message
             url, params = data.get("@odata.nextLink"), None
+            if url:
+                # The access token goes along with this request, so only ever to Microsoft.
+                with self._expecting("a next page"):
+                    link = urlsplit(url)
+                    if (link.scheme, link.netloc) != ("https", urlsplit(GRAPH).netloc):
+                        raise ValueError(url)
+
+    def _outlook_message(self, m: dict[str, Any]) -> MailMessage:
+        sender = (m.get("from") or {}).get("emailAddress") or {}
+        name = sender.get("name") or ""
+        addr = sender.get("address") or ""
+        reply_to = m.get("replyTo") or [{}]
+        body = m.get("body") or {}
+        text = body.get("content") or ""
+        received = datetime.fromisoformat(m["receivedDateTime"])
+        return MailMessage(
+            provider_message_id=m["id"],
+            sender=f"{name} <{addr}>".strip() if addr else name,
+            reply_to=((reply_to[0] or {}).get("emailAddress") or {}).get("address") or "",
+            subject=m.get("subject") or "",
+            body=_strip_html(text) if str(body.get("contentType")).lower() == "html" else text,
+            received_at=received if received.tzinfo else received.replace(tzinfo=UTC),
+        )
 
 
 def mailbox(
@@ -423,3 +499,14 @@ def mailbox(
 
 def default_since(days: int) -> datetime:
     return datetime.now(UTC) - timedelta(days=days)
+
+
+def since_last_sync(record: dict[str, Any]) -> datetime:
+    """A day before the last sync, however long ago that was. An account that never synced
+    starts with the last month, as the button in the app does."""
+    try:
+        last = datetime.fromisoformat(record["last_sync_at"])
+    except (KeyError, TypeError, ValueError):
+        return default_since(30)
+    last = last if last.tzinfo else last.replace(tzinfo=UTC)
+    return max(min(last, datetime.now(UTC)) - timedelta(days=1), default_since(365))

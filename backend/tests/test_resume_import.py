@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -13,7 +14,18 @@ from pypdf import PdfReader, PdfWriter
 from app.config import Settings
 from app.schemas.resume import ResumeDocument
 from app.services.compiler import compile_resume, compile_typst
-from app.services.resume_import import _Dates, _dates, _languages, read_resume_pdf
+from app.services.resume_import import (
+    _basics,
+    _Dates,
+    _dates,
+    _entries,
+    _languages,
+    _Line,
+    _marks,
+    _read,
+    _Run,
+    read_resume_pdf,
+)
 
 from .conftest import FIXTURES, requires_typst
 
@@ -205,3 +217,116 @@ def test_unreadable_files_say_what_to_do(client: TestClient, tmp_path: Path) -> 
     locked.encrypt("secret", algorithm="RC4-128")
     locked.write(tmp_path / "locked.pdf")
     assert "locked with a password" in post((tmp_path / "locked.pdf").read_bytes())
+
+
+# --------------------------------------------------------------------------- one line at a time
+
+
+def _ln(text: str, x: float = 50, *, font: str = "Body", size: float = 10, end: float = 300) -> Any:
+    """A line of text; " >> " is a wide gap."""
+    first, *rest = text.split(" >> ")
+    runs = [_Run(first, font, size, ""), *(_Run(r, font, size, "wide") for r in rest)]
+    return _Line(tuple(runs), x, end, 0, ())
+
+
+def _job(*bullets: Any) -> list[Any]:
+    return [_ln("Engineer, Acme >> Jan 2020 – Mar 2021", font="Bold", end=500), *bullets]
+
+
+@pytest.mark.parametrize("wrapped", ["for the 2024 launch", "from 2019 to 2021 in three regions"])
+def test_a_year_in_a_wrapped_bullet_stays_in_the_bullet(wrapped: str) -> None:
+    lines = _job(_ln("• Rebuilt the billing service", 60, end=490), _ln(wrapped, 70))
+    [entry] = _entries(lines, "Body")
+    assert entry.bullets == [f"Rebuilt the billing service {wrapped}"]
+
+
+@pytest.mark.parametrize("header", ["Analyst, Corvid 2018 – 2019", "Analyst, Corvid >> 2018"])
+def test_a_date_still_opens_the_next_job(header: str) -> None:
+    lines = _job(_ln("• Rebuilt the billing service", 60, end=490), _ln(header, 50, end=490))
+    assert len(_entries(lines, "Body")) == 2
+
+
+@pytest.mark.parametrize(
+    ("line", "score", "courses", "left"),
+    [
+        ("GPA: 3.8/4.0 | Relevant Coursework: OS, DB", "GPA: 3.8/4.0", ["OS", "DB"], ""),
+        ("Relevant Coursework: OS, DB | GPA: 3.8", "GPA: 3.8", ["OS", "DB"], ""),
+        ("Cumulative GPA: 3.8 out of 4.0", "GPA: 3.8 out of 4.0", [], ""),
+        ("GPA 3.8, Dean's List", "GPA 3.8", [], "Dean's List"),
+        ("Courses: OS, DB | Dean's List", None, ["OS", "DB"], "Dean's List"),
+        ("Dean's List | Courses: OS, DB", None, ["OS", "DB"], "Dean's List"),
+        ("Captain of the chess team", None, [], "Captain of the chess team"),
+    ],
+)
+def test_everything_beside_a_grade_is_kept(
+    line: str, score: str | None, courses: list[str], left: str
+) -> None:
+    assert _marks(line) == (score, courses, left)
+
+
+def test_headings_inside_a_section_do_not_end_it() -> None:
+    def title(text: str) -> Any:
+        return _ln(text.upper(), font="Bold", size=13)
+
+    def label(text: str) -> Any:
+        return _ln(text, font="Bold")
+
+    lines = [
+        title("Experience"),
+        *_job(_ln("• Built it", 60)),
+        label("Internships"),
+        *_job(_ln("• Fixed it", 60)),
+        title("Skills"),
+        label("Languages"),
+        _ln("Python, Go"),
+        label("Tools"),
+        _ln("Docker, Git"),
+        title("Languages"),
+        _ln("French (B2)"),
+    ]
+    resume = _read(lines, 1).resume
+    assert [len(j["highlights"]) for j in resume["experience"]] == [1, 1]
+    assert [(g["name"], g["keywords"]) for g in resume["skills"]] == [
+        ("Languages", ["Python", "Go"]),
+        ("Tools", ["Docker", "Git"]),
+        ("Languages", ["French (B2)"]),
+    ]
+
+
+def test_empty_labels_and_broken_links_are_ignored() -> None:
+    header = [_ln("Jordan Rivera", size=20), _ln("Email:"), _ln("Backend engineer")]
+    header.append(replace(_ln("Website"), links=("https://[::1", "https://jordan.example")))
+    basics, _ = _basics(header, [])
+    assert basics["label"] == "Backend engineer" and basics["url"] == "https://jordan.example"
+
+
+@requires_typst
+def test_a_company_link_is_kept_and_unread_pages_are_mentioned(
+    volunteer_json: dict[str, Any], settings: Settings, tmp_path: Path
+) -> None:
+    volunteer_json["experience"][0]["url"] = "https://ledgerline.example"
+    volunteer_json["volunteering"][0]["url"] = "https://library.example"
+    pdf = tmp_path / "resume.pdf"
+    compile_resume(ResumeDocument.model_validate(volunteer_json), pdf, settings)
+    imported = read_resume_pdf(pdf.read_bytes())
+    assert imported.resume["experience"][0]["url"] == "https://ledgerline.example"
+    assert imported.resume["volunteering"][0]["url"] == "https://library.example"
+
+    writer = PdfWriter(clone_from=PdfReader(pdf))
+    while len(writer.pages) < 10:
+        writer.add_blank_page(width=612, height=792)
+    writer.write(pdf)
+    unread = read_resume_pdf(pdf.read_bytes()).unplaced
+    assert unread == ["Only the first 8 pages were read: pages 9 to 10 weren't."]
+
+
+def test_a_large_upload_is_stopped_early(client: TestClient) -> None:
+    sent: list[int] = []
+
+    def body() -> Any:
+        for i in range(100):
+            sent.append(i)
+            yield b"%PDF-" + b"0" * 1_000_000
+
+    res = client.post("/api/master-resumes/import", content=body())
+    assert res.status_code == 422 and "10 MB" in res.json()["message"]

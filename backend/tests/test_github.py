@@ -1,14 +1,23 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.demo import DEMO_JD
-from app.services.github import Repo, fetch_repos, match_repos
+from app.schemas.resume import Profile
+from app.services.github import (
+    GitHubError,
+    Repo,
+    fetch_repos,
+    github_username_from_profiles,
+    match_repos,
+    pushed_at,
+)
 
 NOW = datetime(2026, 12, 17, tzinfo=UTC)
 
@@ -89,10 +98,6 @@ def test_fetch_skips_forks_and_caches(tmp_path: Any) -> None:
 
 
 def test_rate_limit_explains_the_token(tmp_path: Any) -> None:
-    import pytest
-
-    from app.services.github import GitHubError
-
     with pytest.raises(GitHubError, match="STINT_GITHUB_TOKEN"):
         fetch_repos(
             "jrivera--stint-demo",
@@ -150,3 +155,40 @@ def test_api_needs_a_job_description(client: TestClient, seed_json: dict[str, An
     client.post("/api/master-resumes", json={"name": "M", "structured_json": seed_json})
     aid = client.post("/api/applications", json={"company": "Q", "role": "R"}).json()["id"]
     assert client.get(f"/api/applications/{aid}/github-matches").status_code == 422
+
+
+def test_an_older_answer_beats_none_unless_a_fresh_one_was_asked_for(tmp_path: Any) -> None:
+    settings = Settings(data_dir=tmp_path)
+    name = "jrivera--stint-demo"
+    fetch_repos(name, settings, transport=gh_transport([]), now=NOW)
+    later = NOW + timedelta(days=3)
+
+    def offline(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("offline", request=request)
+
+    for transport in (gh_transport([], rate_limited=True), httpx.MockTransport(offline)):
+        repos, fetched_at, cached = fetch_repos(name, settings, transport=transport, now=later)
+        assert cached and fetched_at == NOW and len(repos) == 3
+        with pytest.raises(GitHubError):
+            fetch_repos(name, settings, transport=transport, now=later, refresh=True)
+
+
+def test_odd_answers_are_explained(tmp_path: Any) -> None:
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, json=[{"name": "x"}]))
+    with pytest.raises(GitHubError, match="unexpected"):
+        fetch_repos("someone", Settings(data_dir=tmp_path), transport=transport)
+    repo = Repo("n", "f", "u", None, [], None, 0, "2026-01-01T00:00:00", False, False)
+    assert pushed_at(repo) == datetime(2026, 1, 1, tzinfo=UTC)
+
+
+@pytest.mark.parametrize(
+    ("username", "url"),
+    [
+        ("@jordan", "https://github.com/jordan"),
+        ("github.com/jordan", "https://github.com/jordan/"),
+        ("https://github.com/jordan", "https://github.com/jordan/repo"),
+    ],
+)
+def test_the_username_is_found_however_it_was_typed(username: str, url: str) -> None:
+    profile = Profile(network="GitHub", username=username, url=url)
+    assert github_username_from_profiles([profile]) == "jordan"

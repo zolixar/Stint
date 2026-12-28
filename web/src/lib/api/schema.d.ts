@@ -654,7 +654,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Brief */
+        /**
+         * Get Brief
+         * @description Compared with the version you made for this job, or else with your full resume. With
+         *     ``master_id``, that resume and the versions made from it are the only ones that count.
+         */
         get: operations["get_brief_api_applications__application_id__brief_get"];
         put?: never;
         post?: never;
@@ -902,6 +906,11 @@ export interface components {
             last_sync_at: string | null;
             /** Setup Hint */
             setup_hint: string;
+            /**
+             * Error
+             * @description Why it isn't known whether this account is connected: a locked keychain
+             */
+            error: string | null;
         };
         /** AnalyticsRead */
         AnalyticsRead: {
@@ -2424,15 +2433,6 @@ export interface operations {
                     "application/json": components["schemas"]["ImportedResume"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     get_master_resume_api_master_resumes__master_id__get: {
@@ -3419,7 +3419,9 @@ export interface operations {
     };
     get_brief_api_applications__application_id__brief_get: {
         parameters: {
-            query?: never;
+            query?: {
+                master_id?: number | null;
+            };
             header?: never;
             path: {
                 application_id: number;
@@ -3451,7 +3453,9 @@ export interface operations {
     brief_pdf_api_applications__application_id__brief_pdf_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "if-none-match"?: string | null;
+            };
             path: {
                 application_id: number;
             };

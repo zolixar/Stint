@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +13,8 @@ from sqlmodel import Session, select
 from app import cli
 from app.config import Settings, get_settings
 from app.models import EmailEvent, EmailProvider, LibraryFile, StatusEvent, utcnow
+from app.services import sample
+from app.services.compiler import CompileError
 from tests.conftest import local_client, requires_typst
 
 EMPTY = {"resumes": 0, "applications": 0, "versions": 0, "sample": False}
@@ -146,3 +149,40 @@ def test_seed_demo_command_marks_only_the_sample(
             assert _counts(client.delete("/api/system/sample").json()) == EMPTY
     finally:
         get_settings.cache_clear()
+
+
+def test_a_failed_pdf_leaves_a_complete_sample(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*_: object) -> None:
+        raise CompileError("out of memory")
+
+    monkeypatch.setattr(sample, "compile_and_record", broken)
+    res = client.post("/api/system/sample")
+    assert res.status_code == 201
+    assert _counts(res.json()) == {
+        "resumes": 1,
+        "applications": 7,
+        "versions": 2,
+        "sample": True,
+    }
+
+
+def test_a_failure_halfway_saves_nothing(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*_: object) -> None:
+        raise RuntimeError("halfway")
+
+    monkeypatch.setattr(sample, "demo_history", broken)
+    with pytest.raises(RuntimeError, match="halfway"):
+        client.post("/api/system/sample")
+    assert _counts(_workspace(client)) == EMPTY
+
+
+def test_pressing_the_button_twice_loads_it_once(client: TestClient, settings: Settings) -> None:
+    settings.typst_bin = "no-such-typst"
+    with ThreadPoolExecutor(4) as pool:
+        codes = list(pool.map(lambda _: client.post("/api/system/sample").status_code, range(4)))
+    assert sorted(codes) == [201, 409, 409, 409]
+    assert _workspace(client)["applications"] == 7

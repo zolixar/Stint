@@ -11,7 +11,9 @@ Coverage = Literal["shown", "cut", "missing"]
 
 
 class EvidenceRead(BaseModel):
-    where: str  # "summary", "bullet", "skills", "project tech" or "courses"
+    where: str
+    """A label to show: "summary", "headline", "bullet", "project", "job title", "volunteer role",
+    "field of study", "skills", "project tech" or "courses"."""
     ref: str  # the id of that line in the resume
     text: str
 

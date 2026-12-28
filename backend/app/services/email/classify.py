@@ -30,7 +30,7 @@ class MailMessage:
 
     @property
     def domain(self) -> str:
-        return self.address.rsplit("@", 1)[-1]
+        return self.address.rsplit("@", 1)[-1] if "@" in self.address else ""
 
     @property
     def reply_to_domain(self) -> str:
@@ -63,7 +63,17 @@ RULES: list[tuple[ApplicationStatus, str, re.Pattern[str]]] = [
         ApplicationStatus.REJECTED,
         "rejection",
         re.compile(
-            r"unfortunately,? (?:we|after|at this time|the (?:position|role|team))|"
+            # "Unfortunately" alone decides nothing: interviews are rescheduled with it too.
+            r"unfortunately\b[^.!?]{0,160}?\b(?:"
+            r"not (?:be )?(?:moving|proceeding|advancing|progressing|going) forward|"
+            r"(?:not|won't|unable to|cannot|can't) (?:be able to )?"
+            r"(?:move forward|proceed with your|advance your|continue with your (?:app|cand))|"
+            r"(?:not|won't be|unable) (?:able )?to (?:offer|extend|make) (?:you|an offer)|"
+            r"not (?:been |be )?(?:selected|successful|shortlisted)|unsuccessful|"
+            r"decided (?:not to|to (?:go|move|proceed|pursue)\b[^.!?]{0,20} "
+            r"(?:a different|another|other)\b)|other (?:candidates|applicants)|"
+            r"(?:position|role|job|opening|vacancy)\b[^.!?]{0,60}\b"
+            r"(?:filled|closed|cancell?ed|on hold|no longer (?:available|open)))|"
             r"(?:not|won't|will not) be (?:moving|proceeding) forward|"
             r"unable to (?:extend|make) (?:an |you an )?offer|"
             r"decided (?:not to (?:move|proceed)|to (?:move forward|proceed|pursue|go) with other)|"
@@ -115,7 +125,9 @@ RULES: list[tuple[ApplicationStatus, str, re.Pattern[str]]] = [
             r"(?:we(?:'ve| have)|your application has been) received (?:your )?application|"
             r"application (?:was |has been )?(?:received|submitted)|"
             r"we(?:'ve| have) received your (?:application|resume|interest)|"
-            r"your application (?:to|for)",
+            # Reminders to finish an application also say "your application to".
+            r"your application (?:to|for|at|with) [^.!?\n]{1,120}? (?:was|has been) "
+            r"(?:successfully )?(?:sent|received|submitted)",
             _I,
         ),
     ),

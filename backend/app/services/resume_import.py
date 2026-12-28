@@ -131,8 +131,12 @@ def _columns(words: list[_Word], width: float) -> list[list[_Word]]:
     gutter = _gutter(words, width)
     if gutter is None:
         return [words]
-    across = [w for w in words if w.x0 < gutter < w.x1]
-    bands = sorted({(w.top, w.bottom) for w in across})
+    bands: list[tuple[float, float]] = []
+    for top, bottom in sorted((w.top, w.bottom) for w in words if w.x0 < gutter < w.x1):
+        if bands and top <= bands[-1][1]:  # words of one line, set in different sizes
+            bands[-1] = (bands[-1][0], max(bands[-1][1], bottom))
+        else:
+            bands.append((top, bottom))
     blocks: list[list[_Word]] = [[] for _ in range(3 * len(bands) + 2)]
     for w in words:
         above = sum(bottom < w.middle for _, bottom in bands)
@@ -174,11 +178,14 @@ def _lines(page: Page, number: int) -> list[_Line]:
     lines: list[_Line] = []
     for block in _columns(_words(page), float(page.width)):
         rows: list[list[_Word]] = []
+        top = bottom = 0.0
         for w in sorted(block, key=lambda w: w.top):
-            if rows and rows[-1][0].top <= w.middle <= rows[-1][0].bottom:
+            if rows and top <= w.middle <= bottom:
                 rows[-1].append(w)
+                top, bottom = min(top, w.top), max(bottom, w.bottom)
             else:
                 rows.append([w])
+                top, bottom = w.top, w.bottom
         lines += [_line(row, number, page.hyperlinks) for row in rows]
     return lines
 
@@ -402,6 +409,14 @@ def _plain(text: str) -> str:
     return "".join(c for c in folded if not unicodedata.combining(c))
 
 
+def _host(url: str) -> str | None:
+    """The site a link leads to, or None for one so broken that it leads nowhere."""
+    try:
+        return urlsplit(url).hostname
+    except ValueError:
+        return None
+
+
 def _same_url(a: str, b: str) -> bool:
     def bare(url: str) -> str:
         return re.sub(r"^(?:https?://)?(?:www\.)?|/$", "", url.lower())
@@ -411,13 +426,14 @@ def _same_url(a: str, b: str) -> bool:
 
 def _urls(text: str, links: Iterable[str] = ()) -> tuple[list[str], str]:
     """Web addresses behind or written in ``text``, and the text without the written ones."""
-    urls = [u for u in links if re.match(r"(?i)https?://\S+$", u)]
+    urls = [u for u in links if re.match(r"(?i)https?://\S+$", u) and _host(u)]
     for raw in _URL.findall(text):
         url = raw.rstrip(".")
         if _NOT_DOMAINS.search(url.split("/")[0] if "//" not in url else ""):
             continue
-        if not any(_same_url(url, u) for u in urls):
-            urls.append(url if "//" in url else f"https://{url}")
+        url = url if "//" in url else f"https://{url}"
+        if _host(url) and not any(_same_url(url, u) for u in urls):
+            urls.append(url)
         text = text.replace(raw, " ")
     return urls, _clean(text)
 
@@ -469,6 +485,18 @@ class _Head:
     urls: list[str] = field(default_factory=list)
 
 
+def _dates_an_entry(line: _Line, marker: float) -> bool:
+    """Whether a line after a bullet opens the next entry because of its date. A year in a
+    wrapped sentence ("for the 2024 launch") doesn't: the date has to be a range where entries
+    start, or stand apart on the right."""
+    found = _RANGE.search(line.text)
+    if not found or _is_prose(_dates(line.text)[1]):
+        return False
+    if len(line.cells) > 1 and _dates(line.cells[-1])[0] is not None:
+        return True
+    return not found["only"] and line.x0 <= marker + 2
+
+
 def _entries(lines: Sequence[_Line], body_font: str) -> list[_Entry]:
     right_edge = max((line.x1 for line in lines), default=0)
     entries: list[_Entry] = []
@@ -491,7 +519,7 @@ def _entries(lines: Sequence[_Line], body_font: str) -> list[_Entry]:
         elif (
             entry.bullets
             and before
-            and not dated
+            and not _dates_an_entry(line, marker)
             and not stands_out(line)
             and (line.x0 > marker + 2 or before.x1 > right_edge - 60)
         ):
@@ -587,6 +615,7 @@ def _role(entry: _Entry, organization: str) -> dict[str, Any]:
         organization: company,
         "position": position,
         "location": place,
+        "url": head.urls[0] if head.urls else None,
         # One date alone, such as "Summer 2022", is both the start and the end.
         "start_date": dates.start or dates.end or "",
         "end_date": dates.end,
@@ -639,14 +668,41 @@ def _study(text: str) -> tuple[str, str]:
     return (text, "") if _DEGREE.search(text) else ("", text)
 
 
+_NUMBER = r"\d+(?:[.,]\d+)?(?:\s*(?:/|out of)\s*\d+(?:[.,]\d+)?)?"
 _SCORE = re.compile(
-    r"(?:c?gpa|grade|average)\s*:?\s*\d[\d.,]*(?:\s*/\s*\d[\d.,]*)?|\d[\d.,]*(?:\s*/\s*\d[\d.,]*)?\s*c?gpa|"
+    rf"(?:c?gpa|grade|average)\s*:?\s*{_NUMBER}|{_NUMBER}\s*c?gpa|"
     r"(?:summa |magna )?cum laude|(?:first|second|upper second)[- ]class(?: honou?rs)?",
     re.I,
 )
 _COURSES = re.compile(
-    r"(?i)(?:relevant |selected |key )?(?:courses?|coursework|modules)\s*:\s*(.+)"
+    r"(?i)(?:^|(?<=[|•;.])\s*)(?:relevant |selected |key )?"
+    r"(?:courses?|coursework|modules)\s*:\s*(.+)"
 )
+_SCORE_WORDS = re.compile(r"(?i)\b(?:cumulative|overall|final|major|graduated|with|an?|of)\b")
+
+
+def _marks(text: str) -> tuple[str | None, list[str], str]:
+    """The grade and the courses in a line about a school, and whatever else it says."""
+    score: str | None = None
+    if found := _SCORE.search(text):
+        score = found.group()
+        before, after = text[: found.start()], text[found.end() :]
+        text = f"{before.rstrip(_EDGES + '(')} | {after.lstrip(_EDGES + ')')}"
+        if not _SCORE_WORDS.sub("", text).strip(_EDGES + "."):
+            text = ""
+    courses: list[str] = []
+    text = text.strip(_EDGES)
+    if found := _COURSES.search(text):
+        listed, before = found[1], text[: found.start()]
+        # "Courses: OS, Databases | Dean's List" lists two courses and something else.
+        inside, bar, after = listed.partition("|")
+        if bar and "," in inside:
+            listed = inside
+        else:
+            after = ""
+        courses = _split_list(listed)
+        text = " | ".join(p for raw in (before, after) if (p := raw.strip(_EDGES)))
+    return score, courses, text
 
 
 def _school(entry: _Entry) -> tuple[dict[str, Any], list[str]]:
@@ -655,16 +711,17 @@ def _school(entry: _Entry) -> tuple[dict[str, Any], list[str]]:
     courses: list[str] = []
     left: list[str] = []
     for text in [*head.details, *entry.bullets]:
-        if found := _COURSES.match(text):
-            courses += _split_list(found[1])
-        elif found := _SCORE.search(text):
-            score = score or found.group()
-        else:
-            left.append(text)
+        found, listed, rest = _marks(text)
+        if found and score:
+            rest = text  # a second grade: there is one place for it, so hand it back
+        score = score or found
+        courses += listed
+        if rest:
+            left.append(rest)
     names: list[str] = []
     for name in head.names:
-        if found := _SCORE.search(name):
-            score = score or found.group()
+        if graded := _SCORE.search(name):
+            score = score or graded.group()
             name = _SCORE.sub("", name).strip(_EDGES + "()")
         if name:
             names.append(name)
@@ -713,6 +770,9 @@ def _skills(lines: Sequence[_Line], default: str) -> list[tuple[str, list[str]]]
     groups: list[tuple[str, list[str]]] = []
     for line in [part for whole in lines for part in _side_by_side(whole)]:
         text = _BULLET.sub("", line.text)
+        if _key(text) in _SECTION_OF:  # a label on a line of its own, such as "Languages"
+            groups.append((text.strip(_EDGES), []))
+            continue
         label, colon, listed = text.partition(":")
         first, *rest = line.runs
         if colon and len(label.split()) <= 5:
@@ -794,6 +854,8 @@ def _basics(header: list[_Line], contact: list[_Line]) -> tuple[dict[str, Any], 
             phone = None
         is_contact = bool(email or found or phone) or line in contact
         if not is_contact and not _is_place(rest, sure=True):
+            if not rest.strip(_EDGES):
+                continue  # "Email:" with nothing after it
             if basics["label"] is None and not paragraph and not rest.endswith("."):
                 basics["label"] = rest
             else:
@@ -817,6 +879,17 @@ def _basics(header: list[_Line], contact: list[_Line]) -> tuple[dict[str, Any], 
     return basics, _paragraph(paragraph)
 
 
+# Headings that also name a part of another section: spoken or programming languages among the
+# skills, internships among the jobs.
+_PARTS_OF = {
+    "skills": {"skills", "languages"},
+    "experience": {"experience"},
+    "projects": {"projects"},
+    "education": {"education"},
+    "volunteering": {"volunteering"},
+}
+
+
 def _sections(lines: list[_Line], body_size: float) -> list[tuple[str, str, list[_Line]]]:
     """``(section, heading, lines)`` in reading order, starting with the header."""
     found: list[tuple[str, str, list[_Line]]] = [("header", "", [])]
@@ -825,6 +898,14 @@ def _sections(lines: list[_Line], body_size: float) -> list[tuple[str, str, list
     styles = {s for s, _ in known.most_common(1) if s[2] or s[1] >= body_size + 0.5}
     for line in lines:
         section = _SECTION_OF.get(_key(line.text))
+        current = found[-1][0]
+        if section in _PARTS_OF.get(current, ()) and (
+            section == current or (styles and line.style not in styles)
+        ):
+            # Still the same section. Skills keep the line as the label of a group.
+            if current == "skills":
+                found[-1][2].append(line)
+            continue
         if section is None and len(found) > 1 and line.style in styles:
             short = len(line.text.split()) <= 6 and not _BULLET.match(line.text)
             section = "other" if short and not _dates(line.text)[0] else None
@@ -890,7 +971,7 @@ def _read(lines: list[_Line], pages: int) -> ImportedResume:
                 role = _role(entry, organization)
                 role_id = ids.new(prefix, role[organization] or role["position"])
                 role["highlights"] = _bullets(role_id, role["highlights"])
-                resume[kind].append({"id": role_id, "url": None, **role})
+                resume[kind].append({"id": role_id, **role})
         elif kind == "projects":
             for entry in _entries(body, body_font):
                 project = _project(entry)
@@ -931,4 +1012,12 @@ def read_resume_pdf(data: bytes) -> ImportedResume:
             "This PDF has no text in it, only pictures of text. Export it again from the app you "
             "wrote it in, or type your resume in."
         )
-    return _read(lines, pages)
+    draft = _read(lines, pages)
+    if pages > MAX_PAGES:
+        rest = (
+            f"page {pages} wasn't"
+            if pages == MAX_PAGES + 1
+            else (f"pages {MAX_PAGES + 1} to {pages} weren't")
+        )
+        draft.unplaced.append(f"Only the first {MAX_PAGES} pages were read: {rest}.")
+    return draft

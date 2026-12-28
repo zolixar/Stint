@@ -9,6 +9,8 @@ from typing import Literal
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+_DATA_FOLDERS = frozenset({"pdfs", "library", "snapshots"})
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="STINT_", env_file=".env", extra="ignore")
@@ -80,6 +82,27 @@ class Settings(BaseSettings):
     def mobile_dir(self) -> Path:
         """Holds the phone server's certificate, private key and on/off switch."""
         return self.data_dir / "mobile"
+
+    def portable(self, path: Path) -> str:
+        """How the database remembers a file: relative to the data folder, so moving the folder
+        or renaming the home folder loses nothing."""
+        if path.is_relative_to(self.data_dir):
+            return path.relative_to(self.data_dir).as_posix()
+        return str(path)
+
+    def locate(self, stored: str) -> Path:
+        """The file behind a path from the database. Rows from before :meth:`portable` hold the
+        complete path, which is looked up again in the current data folder if it is gone."""
+        path = Path(stored)
+        if not path.is_absolute():
+            return self.data_dir / path
+        if not path.exists():
+            for i, part in enumerate(path.parts):
+                if part in _DATA_FOLDERS:
+                    moved = self.data_dir.joinpath(*path.parts[i:])
+                    if moved.exists():
+                        return moved
+        return path
 
     def ensure_dirs(self) -> None:
         self.data_dir.mkdir(parents=True, exist_ok=True)

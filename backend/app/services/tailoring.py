@@ -46,11 +46,17 @@ _LOCKED_BASICS = ("name", "email")
 _REMOVABLE_BASICS = ("label", "phone", "location", "url")
 MIN_SIMILARITY = 0.5
 MAX_EDIT_LENGTH = 500
+MAX_SUMMARY_LENGTH = 1000
+"""Both are the limits of the resume schema."""
 
-# Capture optional currency prefix, digits, and multiplier/unit suffix (%, x, k/m/b, ms/s/m/h)
-# so turning "300 requests" into "300x" or "300%" is caught as an invented quantity.
+# A number with its currency sign and its unit, so turning "300 requests" into "300%" or
+# "120 ms" into "120 s" is caught as an invented quantity. "%" and "×" end a word by themselves,
+# so no \b can follow them. A unit may stand apart from its number, except the ones that are also
+# words: "3 US offices" and "5 HR teams" are plain counts.
 _QUANTITY = re.compile(
-    r"(?P<prefix>[$€£¥+-])?(?P<num>\d+(?:[.,]\d+)*)(?P<suffix>%|x|×|k|m|b|ms|ns|us|µs|s|h|min|hr|hrs|kb|mb|gb|tb|pb)?\b",
+    r"(?P<prefix>[$€£¥+-])?(?P<num>\d+(?:[.,]\d+)*)"
+    r"(?:\s?(?P<percent>%)|(?P<times>×)"
+    r"|(?:\s?(?P<apart>ms|ns|[µμ]s|min|hrs|kb|mb|gb|tb|pb)|(?P<joined>us|hr|x|k|m|b|s|h))\b)?",
     re.IGNORECASE,
 )
 _WORD = re.compile(r"[\w'+#./-]+")
@@ -64,7 +70,8 @@ def _quantities(text: str) -> Counter[str]:
     for m in _QUANTITY.finditer(text):
         prefix = m.group("prefix") or ""
         num = m.group("num").replace(",", "")
-        suffix = (m.group("suffix") or "").lower().replace("×", "x")
+        unit = m["percent"] or m["times"] or m["apart"] or m["joined"] or ""
+        suffix = unit.lower().replace("×", "x").replace("µ", "μ")
         out[f"{prefix}{num}{suffix}"] += 1
     return out
 
@@ -77,6 +84,8 @@ def _phrases_in(text: str, vocabulary: frozenset[str] | set[str]) -> set[str]:
 def word_similarity(before: str, after: str) -> float:
     a = _WORD.findall(normalize(before))
     b = _WORD.findall(normalize(after))
+    if not a and not b:  # only punctuation on both sides: there are no words to compare
+        return float(normalize(before) == normalize(after))
     return round(SequenceMatcher(None, a, b, autojunk=False).ratio(), 3)
 
 
@@ -86,16 +95,19 @@ def check_edit(
     path: str,
     *,
     extra_terms: frozenset[str] | set[str] | None = None,
+    max_length: int = MAX_EDIT_LENGTH,
 ) -> list[Violation]:
     if normalize(before) == normalize(after):
         return []
+    if not after.strip():
+        return [Violation(code="rewrite_too_large", path=path, message="Leaves nothing to read.")]
     out: list[Violation] = []
-    if len(after.strip()) > MAX_EDIT_LENGTH:
+    if len(after.strip()) > max_length:
         out.append(
             Violation(
                 code="too_long",
                 path=path,
-                message=f"Longer than {MAX_EDIT_LENGTH} characters.",
+                message=f"Longer than {max_length} characters.",
             )
         )
     if new_q := sorted((_quantities(after) - _quantities(before)).keys()):
@@ -196,7 +208,13 @@ def check_tailoring(master: ResumeDocument, tailored: ResumeDocument) -> list[Vi
             out.append(Violation(code="new_item", path="basics.summary", message="Adds a summary."))
         else:
             out.extend(
-                check_edit(mb.summary, tb.summary, "basics.summary", extra_terms=extra_terms)
+                check_edit(
+                    mb.summary,
+                    tb.summary,
+                    "basics.summary",
+                    extra_terms=extra_terms,
+                    max_length=MAX_SUMMARY_LENGTH,
+                )
             )
 
     master_profiles_by_url = {p.url: p for p in mb.profiles}
@@ -296,17 +314,18 @@ def _title(section: SectionName, entry: Any) -> str:
 
 
 def _item_diffs(master: Sequence[str], tailored: Sequence[str]) -> list[ItemDiff]:
-    kept_from = [master.index(v) for v in tailored if v in master]
-    moved_positions = set(range(len(kept_from))) - longest_increasing_positions(kept_from)
+    # A master can list the same word twice, so each use takes the next place it has there.
+    places: dict[str, list[int]] = {}
+    for i, v in enumerate(master):
+        places.setdefault(v, []).append(i)
+    matched = [(places[v].pop(0), v) for v in tailored if places.get(v)]
+    in_place = longest_increasing_positions([i for i, _ in matched])
     kept = [
-        (master.index(v), ItemDiff(value=v, status="kept", moved=i in moved_positions))
-        for i, v in enumerate(v for v in tailored if v in master)
+        (i, ItemDiff(value=v, status="kept", moved=n not in in_place))
+        for n, (i, v) in enumerate(matched)
     ]
-    removed = [
-        (i, ItemDiff(value=v, status="removed", moved=False))
-        for i, v in enumerate(master)
-        if v not in tailored
-    ]
+    left = sorted((i, v) for v, unused in places.items() for i in unused)
+    removed = [(i, ItemDiff(value=v, status="removed", moved=False)) for i, v in left]
     return [d for _, d in merge_removed(kept, removed, lambda t: t[0])]
 
 

@@ -23,7 +23,7 @@ def _replacing(dest: Path, mode: int | None = None) -> Iterator[IO[bytes]]:
     tmp = Path(tmp_name)
     try:
         with os.fdopen(fd, "wb") as fh:
-            if mode is not None:
+            if mode is not None and hasattr(os, "fchmod"):  # Windows has none
                 os.fchmod(fh.fileno(), mode)
             yield fh
             fh.flush()

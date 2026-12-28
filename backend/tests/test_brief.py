@@ -1,11 +1,17 @@
 from __future__ import annotations
 
+import copy
+import io
+from pathlib import Path
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 from pypdf import PdfReader
 
+from app.api import brief as brief_api
 from app.demo import demo_tailoring
+from app.services import compiler
 from tests.conftest import requires_typst
 
 JD = """Senior Platform Engineer. You'll build Python services that consume Kafka, write Bash
@@ -78,9 +84,79 @@ def test_brief_pdf_is_one_page_plus_the_archived_jd(
     res = client.get(f"/api/applications/{aid}/brief.pdf")
     assert res.status_code == 200 and res.content.startswith(b"%PDF-")
     assert res.headers["content-disposition"].startswith("inline")
-    path = client.app.state.settings.data_dir / "briefs" / f"application-{aid}.pdf"  # type: ignore[attr-defined]
-    pages = PdfReader(path).pages
+    pages = PdfReader(io.BytesIO(res.content)).pages
     assert len(pages) == 2
     first = pages[0].extract_text()
     assert "Gaps" in first and "Rust" in first and "Kafka" in first
     assert "Job description, as you saved it" in pages[1].extract_text()
+
+
+def test_titles_descriptions_and_degrees_count_as_evidence(
+    client: TestClient, volunteer_json: dict[str, Any]
+) -> None:
+    volunteer_json["basics"]["label"] = "Kotlin engineer"
+    volunteer_json["projects"][0]["description"] = "A parser for Elixir projects"
+    volunteer_json["experience"][0]["position"] = "Scala developer"
+    volunteer_json["volunteering"][0]["position"] = "Haskell tutor"
+    volunteer_json["education"][0]["area"] = "Machine learning"
+    client.post("/api/master-resumes", json={"name": "M", "structured_json": volunteer_json})
+    jd = "Kotlin, Elixir, Scala, Haskell and machine learning. Zig is a plus."
+    aid = client.post(
+        "/api/applications", json={"company": "Q", "role": "R", "archived_jd_markdown": jd}
+    ).json()["id"]
+    requirements = client.get(f"/api/applications/{aid}/brief").json()["requirements"]
+    where = {r["keyword"]: [e["where"] for e in r["evidence"]] for r in requirements}
+    assert where == {
+        "Kotlin": ["headline"],
+        "Elixir": ["project"],
+        "Scala": ["job title"],
+        "Haskell": ["volunteer role"],
+        "machine learning": ["field of study"],
+        "Zig": [],
+    }
+
+
+def test_the_brief_can_be_asked_for_another_resume(
+    client: TestClient, seed_json: dict[str, Any]
+) -> None:
+    aid = _setup(client, seed_json)
+    other = copy.deepcopy(seed_json)
+    other["skills"].append({"id": "skill.extra", "name": "Extra", "keywords": ["Rust"]})
+    mid = client.post(
+        "/api/master-resumes", json={"name": "Other", "structured_json": other}
+    ).json()["id"]
+
+    def rust(**params: Any) -> tuple[Any, str]:
+        brief = client.get(f"/api/applications/{aid}/brief", params=params).json()
+        found = next(r for r in brief["requirements"] if r["keyword"] == "Rust")
+        return brief["version_id"], found["coverage"]
+
+    assert rust()[1] == "missing"
+    # The version for this job was made from the first resume, so it says nothing about this one.
+    assert rust(master_id=mid) == (None, "shown")
+    missing = client.get(f"/api/applications/{aid}/brief", params={"master_id": 999})
+    assert missing.status_code == 404
+
+
+@requires_typst
+def test_the_brief_pdf_is_built_once(
+    client: TestClient, seed_json: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    aid = _setup(client, seed_json)
+    built: list[Path] = []
+
+    def compile_typst(data: Any, out: Path, *args: Any, **kwargs: Any) -> Any:
+        built.append(out)
+        return compiler.compile_typst(data, out, *args, **kwargs)
+
+    monkeypatch.setattr(brief_api, "compile_typst", compile_typst)
+    url = f"/api/applications/{aid}/brief.pdf"
+    first = client.get(url)
+    assert client.get(url).content == first.content and len(built) == 1
+    cached = client.get(url, headers={"If-None-Match": first.headers["etag"]})
+    assert cached.status_code == 304 and cached.content == b""
+    assert "frame-ancestors" in first.headers["content-security-policy"]
+
+    client.patch(f"/api/applications/{aid}", json={"role": "Another role"})
+    assert client.get(url).headers["etag"] != first.headers["etag"]
+    assert len(built) == 2 and [p.exists() for p in built] == [False, True]

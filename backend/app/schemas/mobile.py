@@ -8,6 +8,7 @@ from typing import Literal, Self
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 from app.models import ApplicationStatus, StatusSource
+from app.schemas.brief import Coverage
 
 
 class PairRequest(BaseModel):
@@ -37,6 +38,19 @@ class MobileHistoryItem(BaseModel):
     changed_at: datetime
 
 
+class MobileTalkingPoint(BaseModel):
+    keyword: str
+    coverage: Coverage
+    evidence: str | None
+    """The line of the resume that shows it. None when it is missing."""
+
+
+class MobileBrief(BaseModel):
+    points: list[MobileTalkingPoint]
+    """Gaps first, then what was cut from the version that was sent, then what is on it."""
+    notes: list[str]
+
+
 class MobileApplication(BaseModel):
     id: int
     company: str
@@ -52,6 +66,10 @@ class MobileApplication(BaseModel):
     """Newest first."""
     history: list[MobileHistoryItem]
     """Oldest first."""
+    sample: bool
+    """Made up, for looking around: the phone never sets a reminder for it."""
+    brief: MobileBrief | None
+    """Only while the application is at the interview stage."""
 
 
 class SyncResponse(BaseModel):

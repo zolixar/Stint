@@ -10,6 +10,7 @@ from pypdf import PdfReader
 from app.config import Settings
 from app.main import create_app
 from app.schemas.resume import ResumeDocument
+from app.services import compiler
 from app.services.ats import normalize
 from app.services.compiler import CompileError, compile_resume
 from app.services.email.tokens import MemoryTokenStore
@@ -106,3 +107,40 @@ def test_template_errors_surface_typst_diagnostics(
         compile_resume(seed_resume, tmp_path / "out.pdf", settings, template=broken)
     assert "main.typ" in info.value.diagnostics
     assert "stint-typst-" not in info.value.diagnostics  # temp root is stripped from paths
+
+
+@requires_typst
+def test_a_failed_build_keeps_the_pdf_that_was_there(
+    seed_resume: ResumeDocument, settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out = tmp_path / "resume.pdf"
+    compile_resume(seed_resume, out, settings)
+    before = out.read_bytes()
+
+    def unreadable(_: Path) -> None:
+        raise ValueError("damaged")
+
+    monkeypatch.setattr(compiler, "PdfReader", unreadable)
+    with pytest.raises(CompileError, match="could not compile"):
+        compile_resume(seed_resume, out, settings)
+
+    def cannot_start(*_: Any, **__: Any) -> None:
+        raise OSError("bad CPU type")
+
+    monkeypatch.setattr(compiler.subprocess, "run", cannot_start)
+    with pytest.raises(CompileError):
+        compile_resume(seed_resume, out, settings)
+    assert out.read_bytes() == before
+
+
+@requires_typst
+def test_one_year_is_printed_once_and_old_versions_still_build(
+    seed_json: dict[str, Any], settings: Settings, tmp_path: Path
+) -> None:
+    seed_json["education"][0] |= {"start_date": "2022", "end_date": "2022"}
+    del seed_json["basics"]["summary"]
+    data = ResumeDocument.model_validate(seed_json).model_dump(mode="json")
+    del data["volunteering"]  # as saved before the section existed
+    out = tmp_path / "resume.pdf"
+    compiler.compile_typst(data, out, settings, template=compiler.DEFAULT_TEMPLATE)
+    assert PdfReader(out).pages[0].extract_text().count("2022") == str(seed_json).count("2022") - 1

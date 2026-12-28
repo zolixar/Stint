@@ -75,9 +75,9 @@ def compile_resume(
     )
 
 
-def pdf_name(version: ResumeVersion, company: str | None) -> str:
+def pdf_name(person: str, company: str | None) -> str:
     """What a recruiter sees, such as ``Jordan-Rivera-Resume-Quayside-Payments.pdf``."""
-    title = f"{version.tailored_json['basics']['name']} Resume {company or ''}"
+    title = f"{person} Resume {company or ''}"
     return "-".join(re.findall(r"[^\W_]+", re.sub(r"['’]", "", title)))[:120] + ".pdf"
 
 
@@ -92,7 +92,7 @@ def compile_and_record(version: ResumeVersion, settings: Settings) -> CompileRes
     )
     if result.sha256 != version.pdf_sha256:
         version.ats_score_json = None
-    version.compiled_pdf_path = str(result.pdf_path)
+    version.compiled_pdf_path = settings.portable(result.pdf_path)
     version.pdf_sha256 = result.sha256
     return result
 
@@ -143,14 +143,22 @@ def compile_typst(
             )
         except subprocess.TimeoutExpired as exc:
             raise CompileError(f"typst timed out after {settings.compile_timeout_s}s") from exc
+        except OSError as exc:
+            raise CompileError(f"typst could not be started: {exc}") from exc
         if proc.returncode != 0 or not tmp_pdf.is_file():
             diagnostics = (proc.stderr or proc.stdout).replace(str(root) + "/", "")
             raise CompileError(diagnostics.strip() or f"typst exited with {proc.returncode}")
+        # Checked before it takes the place of the PDF that was there.
+        try:
+            page_count = len(PdfReader(tmp_pdf).pages)
+        except Exception as exc:  # pypdf raises many kinds of errors on a damaged file
+            raise CompileError(f"typst wrote a PDF that can't be read: {exc}") from exc
+        sha256 = sha256_file(tmp_pdf)
         atomic_move_file(tmp_pdf, out_pdf)
 
     return CompileResult(
         pdf_path=out_pdf,
-        sha256=sha256_file(out_pdf),
-        page_count=len(PdfReader(out_pdf).pages),
+        sha256=sha256,
+        page_count=page_count,
         duration_ms=round((time.perf_counter() - started) * 1000),
     )

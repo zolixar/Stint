@@ -14,7 +14,7 @@ from app.config import Settings
 from app.main import create_app
 from app.services.email.tokens import MemoryTokenStore, TokenStoreError
 from app.services.llm import OpenAICompatibleProvider
-from app.services.tailoring_choice import KEY_NAME
+from app.services.tailoring_choice import KEY_NAME, TailoringChoice
 from tests.conftest import local_client
 from tests.test_tailor import _plan, _setup
 
@@ -166,7 +166,11 @@ def test_keyword_ranking_is_always_ready_and_remembered(
 ) -> None:
     settings.ollama_url = "http://127.0.0.1:9"
     untouched = client.get(URL).json()
-    assert (untouched["provider"], untouched["chosen"], untouched["ready"]) == ("ollama", False, False)
+    assert (untouched["provider"], untouched["chosen"], untouched["ready"]) == (
+        "ollama",
+        False,
+        False,
+    )
     chosen = client.put(URL, json={"provider": "keywords"}).json()
     assert (chosen["chosen"], chosen["ready"]) == (True, True)
     fresh = Settings(data_dir=settings.data_dir, email_sync_interval_min=0)
@@ -177,3 +181,40 @@ def test_keyword_ranking_is_always_ready_and_remembered(
     fresh = Settings(data_dir=settings.data_dir, email_sync_interval_min=0)
     with local_client(create_app(fresh, token_store)) as later:
         assert later.get(URL).json()["provider"] == "ollama"
+
+
+def test_ollama_without_the_model_is_not_ready(client: TestClient, settings: Settings) -> None:
+    def ready(*names: str) -> bool:
+        _answer(client, httpx.Response(200, json={"models": [{"name": n} for n in names]}))
+        return bool(client.get(URL).json()["ready"])
+
+    assert not ready()  # a fresh install
+    assert not ready("mistral:7b")
+    assert ready("mistral:7b", settings.ollama_model)
+
+
+def test_a_key_that_cannot_be_removed_is_still_there(
+    client: TestClient, token_store: MemoryTokenStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _answer(client, httpx.Response(200))
+    client.put(URL, json={"provider": "openai", "api_key": "sk-test"})
+
+    def locked(*_: Any) -> None:
+        raise TokenStoreError("locked")
+
+    monkeypatch.setattr(token_store, "delete", locked)
+    assert client.delete(f"{URL}/key").status_code == 503
+    assert client.get(URL).json()["openai_key"] == "app"
+
+
+def test_settings_in_use_do_not_change_underneath(
+    settings: Settings, token_store: MemoryTokenStore
+) -> None:
+    choice = TailoringChoice(settings, token_store)
+    settings.ensure_dirs()
+    choice.choose("openai", "sk-test")
+    used = choice.settings()
+    choice.forget_key()
+    choice.choose("keywords")
+    assert used.llm_provider == "openai" and used.openai_api_key is not None
+    assert choice.settings().openai_api_key is None

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
@@ -11,9 +11,11 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query, Response, status
 from fastapi.responses import PlainTextResponse
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm.exc import StaleDataError
 from sqlmodel import Session, col, func, select
 
 from app.api.deps import SessionDep, SettingsDep, TransportDep, first_master, get_or_404
+from app.config import Settings
 from app.models import (
     ApplicationStatus,
     JobApplication,
@@ -39,15 +41,21 @@ from app.schemas.resume import ResumeDocument
 from app.services.ats import jd_keywords
 from app.services.github import (
     GitHubError,
+    clean_username,
     fetch_repos,
     github_username_from_profiles,
     match_repos,
+    pushed_at,
 )
 from app.services.pipeline import change_status, erase_application_files, erase_applications
 from app.services.snapshot import (
+    MAX_DESCRIPTION,
+    REPOST_SIMILARITY,
+    Extracted,
     SnapshotError,
     assess_ghost,
     find_reposts,
+    jd_similarity,
     read_listing,
     reposts_across_snapshots,
     take_snapshot,
@@ -101,34 +109,68 @@ def _read(session: Session, application: JobApplication) -> ApplicationRead:
     return _read_all(session, [application])[0]
 
 
-def _refresh_one(
-    session: Session, target: JobApplication, all_apps: list[JobApplication]
+def _own_first_seen(
+    application: JobApplication, snapshots: Sequence[JobSnapshot]
+) -> datetime | None:
+    """When this listing was first seen going by this application alone: its saved pages, or
+    else when it was added with its text."""
+    dates = [
+        d
+        for s in snapshots
+        if s.http_status < 400 and (s.has_text or s.date_posted)
+        for d in (s.date_posted, s.fetched_at)
+        if d
+    ]
+    if dates:
+        return min(dates)
+    return application.created_at if application.archived_jd_markdown else None
+
+
+def _refresh_signals(
+    session: Session,
+    targets: Sequence[JobApplication],
+    all_apps: list[JobApplication],
+    borrowed: datetime | None = None,
+    source: JobApplication | None = None,
 ) -> None:
-    assert target.id is not None
-    reposts = find_reposts(target, all_apps)
-    target.repost_count = len(reposts) + reposts_across_snapshots(_snapshots(session, target.id))
-    seen = [d for d in [target.jd_first_seen_at, *(o.jd_first_seen_at for o in reposts)] if d]
-    if seen:
-        target.jd_first_seen_at = min(seen)
-    session.add(target)
+    """Recount reposts and take the earliest first-seen date among matching applications.
+    ``borrowed`` is the date that ``source`` had, which may not match any more: any other target
+    that took its date from there goes back to its own."""
+    snapshots: dict[int, list[JobSnapshot]] = defaultdict(list)
+    for s in session.exec(
+        select(JobSnapshot)
+        .where(col(JobSnapshot.job_application_id).in_([t.id for t in targets]))
+        .order_by(col(JobSnapshot.fetched_at))
+    ).all():
+        snapshots[s.job_application_id].append(s)
+    own: dict[int, datetime | None] = {}
+    for target in targets:
+        assert target.id is not None
+        if borrowed and target is not source and target.jd_first_seen_at == borrowed:
+            first = _own_first_seen(target, snapshots[target.id])
+            own[target.id] = max(first, borrowed) if first else None
+        else:
+            own[target.id] = target.jd_first_seen_at
+    for target in targets:
+        assert target.id is not None
+        reposts = find_reposts(target, all_apps)
+        target.repost_count = len(reposts) + reposts_across_snapshots(snapshots[target.id])
+        others = (own.get(o.id or 0, o.jd_first_seen_at) for o in reposts)
+        target.jd_first_seen_at = min((d for d in (own[target.id], *others) if d), default=None)
+        session.add(target)
 
 
 def refresh_listing_signals(
     session: Session,
     application: JobApplication,
     *,
-    also_refresh: list[JobApplication] | None = None,
+    also_refresh: Sequence[JobApplication] = (),
+    borrowed: datetime | None = None,
 ) -> None:
-    """Recount reposts and carry the earliest first-seen date across matching applications."""
-    assert application.id is not None
+    """After ``application`` changed: update it, what matches it now, and what matched before."""
     all_apps = list(session.exec(select(JobApplication)).all())
-    reposts = find_reposts(application, all_apps)
-    targets: dict[int, JobApplication] = {application.id: application}
-    for peer in [*reposts, *(also_refresh or [])]:
-        if peer.id is not None:
-            targets[peer.id] = peer
-    for target in targets.values():
-        _refresh_one(session, target, all_apps)
+    targets = {a.id: a for a in (application, *find_reposts(application, all_apps), *also_refresh)}
+    _refresh_signals(session, list(targets.values()), all_apps, borrowed, application)
 
 
 @router.get("", response_model=list[ApplicationRead])
@@ -185,6 +227,26 @@ def get_application(application_id: int, session: SessionDep) -> ApplicationRead
     return _read(session, _get(session, application_id))
 
 
+def _change_status(
+    session: Session,
+    application: JobApplication,
+    to: ApplicationStatus,
+    applied_at: datetime | None,
+    now: datetime,
+) -> None:
+    """Record the step when it happened. "I applied last Tuesday" is a step from last Tuesday,
+    even when you say so today, so mail that arrived since then still counts after it."""
+    sent_earlier = (
+        application.status == ApplicationStatus.SAVED
+        and to != ApplicationStatus.SAVED
+        and applied_at is not None
+        and applied_at < now
+    )
+    if sent_earlier and applied_at is not None:
+        change_status(session, application, ApplicationStatus.APPLIED, applied_at)
+    change_status(session, application, to, now)
+
+
 @router.patch("/{application_id}", response_model=ApplicationRead)
 def update_application(
     application_id: int, body: ApplicationUpdate, session: SessionDep
@@ -192,20 +254,36 @@ def update_application(
     application = _get(session, application_id)
     changes = body.model_dump(exclude_unset=True)
     now = utcnow()
+    listing_changed = "archived_jd_markdown" in changes or "company" in changes
     old_peers = (
         find_reposts(application, session.exec(select(JobApplication)).all())
-        if "archived_jd_markdown" in changes or "company" in changes
+        if listing_changed
         else []
     )
+    old_text, old_first_seen = application.archived_jd_markdown, application.jd_first_seen_at
     new_status = changes.pop("status", None)
     for key, value in changes.items():
         setattr(application, key, value)
     if new_status is not None:
-        change_status(session, application, new_status, now)
-    if changes.get("archived_jd_markdown") and application.jd_first_seen_at is None:
-        application.jd_first_seen_at = now
-    if "archived_jd_markdown" in changes or "company" in changes:
-        refresh_listing_signals(session, application, also_refresh=old_peers)
+        _change_status(session, application, new_status, changes.get("applied_at"), now)
+    if "archived_jd_markdown" in changes:
+        text = application.archived_jd_markdown
+        if not text:
+            application.jd_first_seen_at = _own_first_seen(
+                application, _snapshots(session, application_id)
+            )
+        elif application.jd_first_seen_at is None or (
+            old_text and jd_similarity(old_text, text) < REPOST_SIMILARITY
+        ):
+            application.jd_first_seen_at = now  # another listing, first seen today
+    elif "company" in changes and any(p.jd_first_seen_at == old_first_seen for p in old_peers):
+        application.jd_first_seen_at = _own_first_seen(
+            application, _snapshots(session, application_id)
+        )
+    if listing_changed:
+        refresh_listing_signals(
+            session, application, also_refresh=old_peers, borrowed=old_first_seen
+        )
     application.updated_at = now
     session.add(application)
     session.commit()
@@ -229,12 +307,11 @@ def delete_application(application_id: int, session: SessionDep, settings: Setti
             "This application can't be deleted: it's your record of the resume you made for it.",
         )
     peers = find_reposts(application, session.exec(select(JobApplication)).all())
+    first_seen = application.jd_first_seen_at
     try:
         erase_applications(session, [application_id])
         remaining = list(session.exec(select(JobApplication)).all())
-        for peer in peers:
-            if peer.id is not None:
-                _refresh_one(session, peer, remaining)
+        _refresh_signals(session, peers, remaining, borrowed=first_seen)
         session.commit()
     except IntegrityError as exc:
         session.rollback()
@@ -268,25 +345,49 @@ def snapshot_listing(
         snapshot, extracted = take_snapshot(settings, application, url, transport=transport)
     except SnapshotError as exc:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from exc
-    session.add(snapshot)
+    files = [settings.locate(p) for p in (snapshot.html_path, snapshot.markdown_path) if p]
+    try:
+        _record_snapshot(session, application, snapshot, extracted, url, body.use_as_description)
+    except Exception as exc:
+        session.rollback()
+        for path in files:
+            path.unlink(missing_ok=True)
+        if isinstance(exc, (IntegrityError, StaleDataError)):
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND, "This application was just deleted."
+            ) from exc
+        raise
+    session.refresh(snapshot)
+    return snapshot
 
+
+def _record_snapshot(
+    session: Session,
+    application: JobApplication,
+    snapshot: JobSnapshot,
+    extracted: Extracted,
+    url: str,
+    use_text: bool | None,
+) -> None:
+    session.add(snapshot)
     now = utcnow()
+    old_peers = find_reposts(application, session.exec(select(JobApplication)).all())
+    old_text, old_first_seen = application.archived_jd_markdown, application.jd_first_seen_at
     application.job_url = application.job_url or url
-    use_text = body.use_as_description
     if use_text is None:
         use_text = not application.archived_jd_markdown
     if use_text and extracted.markdown:
-        application.archived_jd_markdown = extracted.markdown
+        application.archived_jd_markdown = extracted.markdown[:MAX_DESCRIPTION]
+        if old_text and jd_similarity(old_text, extracted.markdown) < REPOST_SIMILARITY:
+            application.jd_first_seen_at = None  # that date was for another text
     if snapshot.http_status < 400 and (extracted.markdown or extracted.date_posted):
         first_seen = [d for d in (application.jd_first_seen_at, extracted.date_posted, now) if d]
         application.jd_first_seen_at = min(first_seen)
     session.flush()
-    refresh_listing_signals(session, application)
+    refresh_listing_signals(session, application, also_refresh=old_peers, borrowed=old_first_seen)
     application.updated_at = now
     session.add(application)
     session.commit()
-    session.refresh(snapshot)
-    return snapshot
 
 
 @router.get("/{application_id}/snapshots", response_model=list[SnapshotRead])
@@ -295,26 +396,34 @@ def list_snapshots(application_id: int, session: SessionDep) -> list[JobSnapshot
     return _snapshots(session, application_id)[::-1]
 
 
-def _snapshot_file(session: Session, application_id: int, snapshot_id: int, kind: str) -> Path:
+def _snapshot_file(
+    session: Session, settings: Settings, application_id: int, snapshot_id: int, kind: str
+) -> Path:
     snapshot = session.get(JobSnapshot, snapshot_id)
     if snapshot is None or snapshot.job_application_id != application_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"snapshot {snapshot_id} not found")
     raw = snapshot.markdown_path if kind == "markdown" else snapshot.html_path
-    if not raw or not Path(raw).is_file():
+    path = settings.locate(raw) if raw else None
+    if path is None or not path.is_file():
         raise HTTPException(status.HTTP_404_NOT_FOUND, "this snapshot has no saved file")
-    return Path(raw)
+    return path
 
 
 @router.get("/{application_id}/snapshots/{snapshot_id}/text", response_class=PlainTextResponse)
-def snapshot_text(application_id: int, snapshot_id: int, session: SessionDep) -> str:
-    return _snapshot_file(session, application_id, snapshot_id, "markdown").read_text("utf-8")
+def snapshot_text(
+    application_id: int, snapshot_id: int, session: SessionDep, settings: SettingsDep
+) -> str:
+    path = _snapshot_file(session, settings, application_id, snapshot_id, "markdown")
+    return path.read_text("utf-8")
 
 
 @router.get("/{application_id}/snapshots/{snapshot_id}/html")
-def snapshot_html(application_id: int, snapshot_id: int, session: SessionDep) -> Response:
+def snapshot_html(
+    application_id: int, snapshot_id: int, session: SessionDep, settings: SettingsDep
+) -> Response:
     """The raw page, as plain text. Served as HTML it would run the job board's scripts on
     Stint's own origin, so it is never rendered."""
-    path = _snapshot_file(session, application_id, snapshot_id, "html")
+    path = _snapshot_file(session, settings, application_id, snapshot_id, "html")
     return Response(
         path.read_bytes(),
         media_type="text/plain; charset=utf-8",
@@ -347,9 +456,7 @@ def github_matches(
             "Save the job description first. Your projects are matched against it.",
         )
     master_row = (
-        session.get(MasterResume, master_id)
-        if master_id is not None
-        else first_master(session)
+        session.get(MasterResume, master_id) if master_id is not None else first_master(session)
     )
     if master_row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Add your resume first.")
@@ -368,7 +475,7 @@ def github_matches(
         raise HTTPException(exc.status_code, str(exc)) from exc
     keywords = jd_keywords(application.archived_jd_markdown, master)
     return GitHubMatchesRead(
-        username=username,
+        username=clean_username(username),
         fetched_at=fetched_at,
         cached=cached,
         jd_keywords=keywords,
@@ -378,7 +485,7 @@ def github_matches(
                 url=m.repo.url,
                 description=m.repo.description,
                 stars=m.repo.stars,
-                pushed_at=datetime.fromisoformat(m.repo.pushed_at),
+                pushed_at=pushed_at(m.repo),
                 languages=sorted(m.repo.languages, key=m.repo.languages.__getitem__, reverse=True),
                 score=m.score,
                 matched=m.matched,

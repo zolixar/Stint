@@ -7,6 +7,7 @@ from datetime import datetime
 import segno
 from fastapi import APIRouter, HTTPException, Request, Response, status
 from pydantic import BaseModel
+from sqlalchemy.orm.exc import StaleDataError
 from sqlmodel import col, select
 from starlette.concurrency import run_in_threadpool
 
@@ -75,13 +76,10 @@ async def switch(body: MobileSwitch, request: Request, session: SessionDep) -> M
 
 
 @router.post("/pairing", response_model=PairingRead)
-def new_pairing(request: Request) -> PairingRead:
+async def new_pairing(request: Request) -> PairingRead:
     """A one-time code for one phone, valid for ten minutes. Replaces any earlier code."""
-    server = _server(request)
-    if not server.running:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Turn on phone access first.")
     try:
-        pairing = server.new_pairing()
+        pairing = await _server(request).new_pairing()
     except RuntimeError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     matrix = segno.make(pairing.link, error="m", micro=False).matrix
@@ -96,5 +94,8 @@ def new_pairing(request: Request) -> PairingRead:
 def remove_device(device_id: int, session: SessionDep) -> Response:
     """Revoke a phone. It erases its copies the next time it tries to sync."""
     session.delete(get_or_404(session, MobileDevice, device_id, "device"))
-    session.commit()
+    try:
+        session.commit()
+    except StaleDataError:  # the phone unpaired itself at the same moment
+        session.rollback()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

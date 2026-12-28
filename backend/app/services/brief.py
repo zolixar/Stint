@@ -11,29 +11,76 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
-from app.models import EmailEvent, JobApplication, ResumeVersion
+from sqlmodel import Session, col, select
+
+from app.models import EmailEvent, JobApplication, MasterResume, ResumeVersion
 from app.schemas.brief import BriefRead, Coverage, EvidenceRead, RequirementRead, TimelineRead
 from app.schemas.resume import ResumeDocument
-from app.services.ats import jd_keywords, normalize, term_pattern
+from app.services.ats import jd_keywords, mentions, normalize
 from app.services.lexicon import normalize_tag
 
 
-def _evidence(doc: ResumeDocument, keyword: str) -> list[EvidenceRead]:
-    pattern = term_pattern(keyword)
+def latest_version(
+    session: Session, application_id: int, master_id: int | None = None
+) -> tuple[ResumeVersion | None, MasterResume | None]:
+    """The version that was sent and the resume it came from, or the oldest resume when there
+    is no version. "Sent" means the newest one with a PDF; drafts come last. ``master_id``
+    leaves only that resume and the versions made from it."""
+    query = (
+        select(ResumeVersion)
+        .where(ResumeVersion.job_application_id == application_id)
+        .order_by(
+            col(ResumeVersion.pdf_sha256).is_(None),
+            col(ResumeVersion.created_at).desc(),
+            col(ResumeVersion.id).desc(),
+        )
+    )
+    if master_id is not None:
+        query = query.where(ResumeVersion.master_id == master_id)
+    version = session.exec(query).first()
+    if master_id is None and version is not None:
+        master_id = version.master_id
+    if master_id is not None:
+        return version, session.get(MasterResume, master_id)
+    return None, session.exec(select(MasterResume).order_by(col(MasterResume.id))).first()
 
+
+def _evidence(doc: ResumeDocument, keyword: str) -> list[EvidenceRead]:
     def says(text: str) -> bool:
-        return pattern.search(normalize(text, lower=False)) is not None
+        return mentions(normalize(text, lower=False), keyword)
 
     def lists(words: Iterable[str]) -> bool:
         return any(w.lower() == keyword.lower() or says(w) for w in words)
 
     found: list[EvidenceRead] = []
+    if doc.basics.label and says(doc.basics.label):
+        found.append(EvidenceRead(where="headline", ref="basics.label", text=doc.basics.label))
     if doc.basics.summary and says(doc.basics.summary):
         found.append(EvidenceRead(where="summary", ref="basics.summary", text=doc.basics.summary))
     found += [
         EvidenceRead(where="bullet", ref=b.id, text=b.text)
         for _parent, b in doc.iter_bullets()
         if says(b.text) or lists([*b.tags, *map(normalize_tag, b.tags)])
+    ]
+    found += [
+        EvidenceRead(where="project", ref=p.id, text=f"{p.name}: {p.description}")
+        for p in doc.projects
+        if p.description and says(p.description)
+    ]
+    found += [
+        EvidenceRead(where="job title", ref=j.id, text=f"{j.position}, {j.company}")
+        for j in doc.experience
+        if says(j.position)
+    ]
+    found += [
+        EvidenceRead(where="volunteer role", ref=v.id, text=f"{v.position}, {v.organization}")
+        for v in doc.volunteering
+        if says(v.position)
+    ]
+    found += [
+        EvidenceRead(where="field of study", ref=e.id, text=f"{e.area}, {e.institution}")
+        for e in doc.education
+        if says(e.area)
     ]
     word_lists = [
         *(("skills", g.id, g.name, g.keywords) for g in doc.skills),

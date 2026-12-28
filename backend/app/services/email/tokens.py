@@ -3,12 +3,11 @@ Secret Service on Linux). Never in the database, never in a plain file."""
 
 from __future__ import annotations
 
-import contextlib
 import json
 from typing import Any, Protocol
 
 import keyring
-from keyring.errors import KeyringError, PasswordDeleteError
+from keyring.errors import KeyringError, NoKeyringError, PasswordDeleteError
 
 SERVICE = "stint-mail"
 
@@ -20,15 +19,19 @@ class TokenStore(Protocol):
 
 
 class TokenStoreError(RuntimeError):
-    pass
+    """The keychain is locked or refused access. That isn't the same as holding nothing."""
 
 
 class KeyringTokenStore:
     def load(self, provider: str) -> dict[str, Any] | None:
         try:
             raw = keyring.get_password(SERVICE, provider)
-        except KeyringError:
-            return None
+        except NoKeyringError:
+            return None  # this computer has no keychain, so nothing was ever saved
+        except KeyringError as exc:
+            raise TokenStoreError(
+                "The system keychain couldn't be opened. Unlock it and try again."
+            ) from exc
         if not raw:
             return None
         try:
@@ -46,8 +49,19 @@ class KeyringTokenStore:
             ) from exc
 
     def delete(self, provider: str) -> None:
-        with contextlib.suppress(PasswordDeleteError, KeyringError):
+        try:
             keyring.delete_password(SERVICE, provider)
+        except (NoKeyringError, PasswordDeleteError):
+            # Most keychains say this when there is nothing to delete, some when they refuse.
+            if self.load(provider) is None:
+                return
+            raise TokenStoreError(
+                f"Could not remove {provider} from the system keychain."
+            ) from None
+        except KeyringError as exc:
+            raise TokenStoreError(
+                f"Could not remove {provider} from the system keychain. Unlock it and try again."
+            ) from exc
 
 
 class MemoryTokenStore:

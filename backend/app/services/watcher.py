@@ -13,14 +13,15 @@ import contextlib
 import logging
 import os
 import re
+import stat
 import tempfile
 import threading
 from collections.abc import Iterable
 from pathlib import Path
 
 from pypdf import PdfReader
-from pypdf.errors import PdfReadError
 from sqlalchemy import Engine
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, func, select
 from watchfiles import Change, awatch
 
@@ -29,9 +30,12 @@ from app.models import ApplicationStatus, JobApplication, ResumeVersion
 from app.models.library_file import LibraryFile
 from app.services.compiler import sha256_file
 from app.services.email.match import company_tokens
+from app.services.threads import run_to_end
 
 log = logging.getLogger("stint.watcher")
 MAX_PDF_BYTES = 50_000_000
+RECHECK_FOLDERS_S = 15.0
+"""How often to look whether a watched folder was created or removed."""
 _INGEST_LOCK = threading.Lock()
 _CLOSED_STATUSES = {ApplicationStatus.REJECTED, ApplicationStatus.GHOSTED}
 
@@ -63,25 +67,48 @@ def _is_pdf(path: Path, *, root: Path | None = None) -> bool:
     )
 
 
-def _page_count(path: Path) -> int | None:
+def _read_pages(path: Path) -> tuple[bool, int | None]:
+    """Whether this is a whole PDF, and its pages. A file that is still being written, or is
+    damaged, isn't. One with a password is, but its pages can't be counted."""
     try:
-        return len(PdfReader(path).pages)
-    except (PdfReadError, OSError, ValueError):
-        return None
+        reader = PdfReader(path)
+        if reader.is_encrypted and not reader.decrypt(""):
+            return True, None
+        pages = len(reader.pages)
+    except Exception:  # pypdf raises many kinds of errors on damaged files
+        return False, None
+    return pages > 0, pages
+
+
+def _name_words(text: str) -> list[str]:
+    """The words of a file name. "QuaysidePayments-resume2.pdf" has three before "pdf"."""
+    spaced = re.sub(r"(?i)resume", " resume ", text)
+    return [w.lower() for w in re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+", spaced)]
+
+
+def _run_together(words: list[str]) -> set[str]:
+    """Every run of up to six neighbouring words written as one, so "Open AI" finds "OpenAI"
+    while "metadata" still doesn't find "Meta"."""
+    return {
+        "".join(words[i:j])
+        for i in range(len(words))
+        for j in range(i + 1, min(i + 6, len(words)) + 1)
+    }
 
 
 def _match_application(
     path: Path, applications: Iterable[JobApplication], *, root: Path | None = None
 ) -> tuple[int, str] | None:
-    haystack = " ".join(_relative(path, root).parts[-3:]).lower()
-    words = set(re.findall(r"[a-z0-9]+", haystack))
-    collapsed = re.sub(r"[^a-z0-9]", "", haystack)
+    haystack = " ".join(_relative(path, root).parts[-3:])
+    words = set(re.findall(r"[a-z0-9]+", haystack.lower()))
+    joined = _run_together(_name_words(haystack))
 
     def named(app: JobApplication) -> bool:
         tokens = company_tokens(app.company)
         compact = "".join(tokens)
-        run_together = len(compact) >= 4 and compact in collapsed
-        return bool(tokens) and (words.issuperset(tokens) or run_together)
+        return bool(tokens) and (
+            words.issuperset(tokens) or (len(compact) >= 4 and compact in joined)
+        )
 
     # The longest name wins, then an application that is still open, then the latest one.
     best = max(
@@ -99,38 +126,63 @@ def _match_application(
     return best.id, f"file name mentions {best.company}"
 
 
-def _watch_root_for(path: Path, settings: Settings) -> Path | None:
-    resolved = path.resolve()
+def _watch_root_for(resolved: Path, settings: Settings) -> Path | None:
     for folder in settings.watch_dirs:
         with contextlib.suppress(OSError, ValueError):
-            resolved.relative_to(folder.resolve())
-            return folder.resolve()
+            root = folder.resolve()
+            resolved.relative_to(root)
+            return root
+    return None
+
+
+def _open_regular(path: Path) -> int | None:
+    """A descriptor for a regular file of a sensible size. The checks are made on what was
+    opened, so swapping the path for a link or a pipe in between gains nothing."""
+    flags = os.O_RDONLY
+    for name in ("O_NOFOLLOW", "O_NONBLOCK", "O_BINARY", "O_CLOEXEC"):
+        flags |= getattr(os, name, 0)
+    try:
+        fd = os.open(path, flags)
+    except OSError:
+        return None
+    info = os.fstat(fd)
+    if stat.S_ISREG(info.st_mode) and 0 < info.st_size <= MAX_PDF_BYTES:
+        return fd
+    os.close(fd)
     return None
 
 
 def ingest(session: Session, settings: Settings, path: Path) -> LibraryFile | None:
-    """Record ``path`` if its current content is new. Returns the new row, or None."""
-    root = _watch_root_for(path, settings)
-    if not _is_pdf(path, root=root):
-        return None
+    """Record ``path`` if its current content is new. Returns the new row, or None.
+
+    Only files that really are inside a watched folder count. A link could otherwise bring in
+    any PDF on this computer, and from there onto a paired phone."""
     try:
-        if not path.is_file():
+        if path.is_symlink():
             return None
-        stat = path.stat()
-    except OSError:
+        resolved = path.resolve()
+    except (OSError, RuntimeError):
         return None
-    if stat.st_size <= 0 or stat.st_size > MAX_PDF_BYTES:
+    root = _watch_root_for(resolved, settings)
+    if root is None or not _is_pdf(resolved, root=root):
+        return None
+    source_fd = _open_regular(resolved)
+    if source_fd is None:
         return None
 
     # Copy once to a temp file beside the content-addressed store, then verify and hash that
     # exact snapshot so a concurrent editor write can never poison library/{sha}.pdf.
     lib = library_dir(settings)
-    lib.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(prefix=".ingest-", suffix=".pdf", dir=lib)
+    try:
+        lib.mkdir(parents=True, exist_ok=True)
+        fd, tmp_name = tempfile.mkstemp(prefix=".ingest-", suffix=".pdf", dir=lib)
+    except OSError:
+        os.close(source_fd)
+        raise
     tmp = Path(tmp_name)
     try:
         try:
-            with os.fdopen(fd, "wb") as out_fh, path.open("rb") as in_fh:
+            with os.fdopen(fd, "wb") as out_fh, os.fdopen(source_fd, "rb") as in_fh:
                 copied = 0
                 for chunk in iter(lambda: in_fh.read(1 << 16), b""):
                     copied += len(chunk)
@@ -138,6 +190,7 @@ def ingest(session: Session, settings: Settings, path: Path) -> LibraryFile | No
                         return None
                     out_fh.write(chunk)
                 out_fh.flush()
+                os.fsync(out_fh.fileno())
         except OSError:
             return None
         if copied == 0:
@@ -147,8 +200,10 @@ def ingest(session: Session, settings: Settings, path: Path) -> LibraryFile | No
                 return None
 
         sha = sha256_file(tmp)
-        pages = _page_count(tmp)
-        source = str(path.resolve())
+        whole, pages = _read_pages(tmp)
+        if not whole:
+            return None  # saving it again, or finishing the export, brings it back here
+        source = str(resolved)
         with _INGEST_LOCK:
             if session.exec(
                 select(LibraryFile).where(
@@ -165,15 +220,14 @@ def ingest(session: Session, settings: Settings, path: Path) -> LibraryFile | No
                 + 1
             )
             store = lib / f"{sha}.pdf"
-            if not store.exists():
-                os.replace(tmp, store)
+            is_new = not store.exists()
             row = LibraryFile(
                 source_path=source,
                 sha256=sha,
                 revision=revision,
                 size_bytes=copied,
                 page_count=pages,
-                stored_path=str(store),
+                stored_path=settings.portable(store),
             )
             version = session.exec(
                 select(ResumeVersion).where(ResumeVersion.pdf_sha256 == sha)
@@ -184,14 +238,24 @@ def ingest(session: Session, settings: Settings, path: Path) -> LibraryFile | No
                 row.match_reason = f"identical to compiled version {version.id}"
             if row.job_application_id is None:
                 found = _match_application(
-                    path, session.exec(select(JobApplication)).all(), root=root
+                    resolved, session.exec(select(JobApplication)).all(), root=root
                 )
                 if found:
                     row.job_application_id = found[0]
                     if row.match_reason is None:
                         row.match_reason = found[1]
             session.add(row)
-            session.commit()
+            try:
+                if is_new:
+                    os.replace(tmp, store)
+                session.commit()
+            except Exception as exc:
+                session.rollback()
+                if is_new:
+                    store.unlink(missing_ok=True)
+                if isinstance(exc, IntegrityError):
+                    return None  # another copy of Stint was first, or the application is gone
+                raise
             session.refresh(row)
             log.info("versioned %s (revision %d)", source, revision)
             return row
@@ -221,7 +285,6 @@ def scan(session: Session, settings: Settings) -> list[LibraryFile]:
 
 async def watch_forever(engine: Engine, settings: Settings, stop: asyncio.Event) -> None:
     """Initial scan, then react to changes until ``stop`` is set."""
-    from starlette.concurrency import run_in_threadpool
 
     def run_scan() -> None:
         with Session(engine) as session:
@@ -232,22 +295,42 @@ async def watch_forever(engine: Engine, settings: Settings, stop: asyncio.Event)
             for p in paths:
                 ingest(session, settings, p)
 
-    try:
-        await run_in_threadpool(run_scan)
-    except Exception:
-        log.exception("initial library scan failed")
+    async def pause(seconds: float) -> None:
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(stop.wait(), timeout=seconds)
 
+    retry_in = 1.0
     while not stop.is_set():
+        # Every round starts with a scan: it finds what a folder already holds when it is
+        # created, and what was missed while watching had failed.
+        try:
+            await run_to_end(run_scan)
+        except Exception:
+            log.exception("library scan failed")
         folders = existing_dirs(settings)
         if not folders:
-            # Keep waiting until one of the configured watch folders is created.
-            with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(stop.wait(), timeout=15.0)
+            await pause(RECHECK_FOLDERS_S)
             continue
-        async for changes in awatch(*folders, stop_event=stop, debounce=800):
-            paths = [Path(p) for kind, p in changes if kind != Change.deleted]
-            if paths:
-                try:
-                    await run_in_threadpool(ingest_paths, paths)
-                except Exception:
-                    log.exception("failed to version %s", paths)
+        try:
+            watching = awatch(
+                *folders,
+                stop_event=stop,
+                debounce=800,
+                rust_timeout=int(RECHECK_FOLDERS_S * 1000),
+                yield_on_timeout=True,
+            )
+            async with contextlib.aclosing(watching):
+                async for changes in watching:
+                    retry_in = 1.0
+                    paths = [Path(p) for kind, p in changes if kind != Change.deleted]
+                    if paths:
+                        try:
+                            await run_to_end(ingest_paths, paths)
+                        except Exception:
+                            log.exception("failed to version %s", paths)
+                    if existing_dirs(settings) != folders:
+                        break
+        except Exception:
+            log.exception("watching the folders failed; trying again in %.0f s", retry_in)
+            await pause(retry_in)
+            retry_in = min(retry_in * 2, 300.0)

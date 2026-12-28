@@ -8,6 +8,7 @@ import socket
 import ssl
 import stat
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -39,7 +40,8 @@ def settings(settings: Settings) -> Settings:
 
 @pytest.fixture
 def phone(client: TestClient) -> Iterator[TestClient]:
-    with TestClient(client.app.state.mobile_app) as c:  # type: ignore[attr-defined]
+    app = client.app.state.mobile_app  # type: ignore[attr-defined]
+    with TestClient(app, base_url="https://my-mac.local:8010") as c:
         yield c
 
 
@@ -391,3 +393,86 @@ def test_hosts_prefer_the_stable_name(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_stop_without_start_is_harmless(settings: Settings) -> None:
     asyncio.run(mobile_service.MobileServer(settings).stop())
+
+
+# --------------------------------------------------------------------------- who may connect
+
+
+def test_browsers_and_other_names_are_turned_away(client: TestClient, phone: TestClient) -> None:
+    auth = pair(client, phone)
+
+    def sync(**headers: str) -> int:
+        return phone.get("/mobile/v1/sync", headers={**auth, **headers}).status_code
+
+    for host in ("my-mac.local:8010", "192.168.1.20:8010", "[2001:db8::1]:8010", "127.0.0.1:8010"):
+        assert sync(Host=host) == 200, host
+    for host in ("evil.example", "192.168.1.20.evil.example:8010", "local", ""):
+        assert sync(Host=host) == 403, host
+    assert sync(Origin="https://my-mac.local:8010") == 403
+
+
+def test_large_bodies_are_refused(client: TestClient, phone: TestClient) -> None:
+    pair(client, phone)
+    big = b'{"code": "' + b"x" * 70_000 + b'"}'
+    json_type = {"Content-Type": "application/json"}
+    assert phone.post("/mobile/v1/pair", content=big, headers=json_type).status_code == 413
+    pieces = (big[i : i + 1000] for i in range(0, len(big), 1000))
+    assert phone.post("/mobile/v1/pair", content=pieces, headers=json_type).status_code == 413
+
+
+def test_guessing_ends_the_code_and_then_the_tries(client: TestClient, phone: TestClient) -> None:
+    code, _ = client.app.state.mobile.pairings.issue()  # type: ignore[attr-defined]
+
+    def attempt(value: str) -> int:
+        body = {"code": value, "device_name": "A"}
+        return phone.post("/mobile/v1/pair", json=body).status_code
+
+    assert [attempt(f"guess-{i}") for i in range(5)] == [403] * 5
+    assert attempt(code) == 403
+    assert [attempt("guess") for _ in range(5)][-1] == 429
+    # A new code starts over, once the minute has passed.
+    fresh, _ = client.app.state.mobile.pairings.issue()  # type: ignore[attr-defined]
+    assert client.app.state.mobile.pairings.redeem(fresh)  # type: ignore[attr-defined]
+
+
+def test_simultaneous_changes_have_one_winner(client: TestClient, phone: TestClient) -> None:
+    app_id, auth = add_application(client), pair(client, phone)
+
+    def move(to: str) -> int:
+        return int(change(phone, auth, app_id, status=to, expected_status="Applied").status_code)
+
+    with ThreadPoolExecutor(4) as pool:
+        codes = list(pool.map(move, ["OA", "Interview", "Offer", "Rejected"]))
+    assert sorted(codes) == [200, 409, 409, 409]
+    assert len(events(client)) == 2
+
+
+def test_last_seen_is_not_written_every_time(client: TestClient, phone: TestClient) -> None:
+    auth = pair(client, phone)
+
+    def seen() -> Any:
+        phone.get("/mobile/v1/sync", headers=auth)
+        return client.get("/api/mobile").json()["devices"][0]["last_seen_at"]
+
+    assert seen() == seen()
+
+
+def test_interviews_carry_their_talking_points(
+    client: TestClient, phone: TestClient, seed_json: dict[str, Any]
+) -> None:
+    client.post("/api/master-resumes", json={"name": "M", "structured_json": seed_json})
+    jd = "Python, Kafka and Rust."
+    add_application(client, status="Interview", archived_jd_markdown=jd)
+    add_application(client, status="Applied", archived_jd_markdown=jd)
+    rows = phone.get("/mobile/v1/sync", headers=pair(client, phone)).json()["applications"]
+    points = {p["keyword"]: p for p in rows[0]["brief"]["points"]}
+    assert points["Rust"] == {"keyword": "Rust", "coverage": "missing", "evidence": None}
+    assert points["Kafka"]["coverage"] == "shown" and "Kafka" in points["Kafka"]["evidence"]
+    assert rows[1]["brief"] is None and rows[1]["sample"] is False
+
+
+def test_sample_applications_are_marked(client: TestClient, phone: TestClient) -> None:
+    client.app.state.settings.typst_bin = "no-such-typst"  # type: ignore[attr-defined]
+    client.post("/api/system/sample")
+    rows = phone.get("/mobile/v1/sync", headers=pair(client, phone)).json()["applications"]
+    assert len(rows) == 7 and all(r["sample"] for r in rows)

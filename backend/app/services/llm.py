@@ -114,7 +114,7 @@ class OllamaProvider:
                 for m in models
                 if isinstance(m, dict) and isinstance((name := m.get("name")), str)
             }
-            return not available or bool(wanted & available)
+            return bool(wanted & available)
         except (httpx.HTTPError, ValueError):
             return False
 

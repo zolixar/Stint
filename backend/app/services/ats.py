@@ -16,6 +16,7 @@ import unicodedata
 from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from difflib import SequenceMatcher
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -41,7 +42,7 @@ from app.schemas.ats import (
 )
 from app.schemas.resume import ResumeDocument
 from app.services.compiler import sha256_file
-from app.services.lexicon import CASE_SENSITIVE_TERMS, TECH_TERMS
+from app.services.lexicon import CASE_SENSITIVE_TERMS, TECH_TERMS, canonical, spellings
 from app.services.sequence import longest_increasing_positions
 from app.services.toolchain import ToolMissingError, resolve
 
@@ -219,9 +220,19 @@ def _needs_exact_case(term: str) -> bool:
     return len(term) <= 2 and term.isalpha()
 
 
+@lru_cache(maxsize=4096)
 def term_pattern(term: str, *, case_insensitive: bool = False) -> re.Pattern[str]:
+    """Finds ``term`` as a whole word in text that went through :func:`normalize`."""
+    term = normalize(term, lower=False)
     flags = re.IGNORECASE if (case_insensitive or not _needs_exact_case(term)) else 0
-    return re.compile(rf"(?<![\w+#.]){re.escape(term)}(?![\w+#])", flags)
+    # "Go-to-market" and "Go-live" aren't the language.
+    prose = r"(?!-(?:to|live|getter)\b)" if term == "Go" else ""
+    return re.compile(rf"(?<![\w+#.]){re.escape(term)}(?![\w+#]){prose}", flags)
+
+
+def mentions(text: str, term: str) -> bool:
+    """Whether normalized ``text`` has ``term`` in any of its spellings."""
+    return any(term_pattern(name).search(text) for name in spellings(term))
 
 
 def jd_keywords(jd_text: str, resume: ResumeDocument) -> list[str]:
@@ -231,8 +242,12 @@ def jd_keywords(jd_text: str, resume: ResumeDocument) -> list[str]:
     # on exact string makes the result deterministic across PYTHONHASHSEED values.
     candidates: dict[str, str] = {}
     for term in sorted(resume.keyword_vocabulary(), key=lambda s: (s.lower(), s)):
-        candidates.setdefault(term.lower(), term)
+        for name in spellings(term):
+            candidates.setdefault(name.lower(), name)
     for term in sorted(TECH_TERMS, key=lambda s: (s.lower(), s)):
+        for name in spellings(term):
+            if name != "Go":  # too common a word, unless it is one of your skills
+                candidates.setdefault(name.lower(), name)
         candidates[term.lower()] = term
 
     found = [
@@ -240,11 +255,15 @@ def jd_keywords(jd_text: str, resume: ResumeDocument) -> list[str]:
         for term in sorted(candidates.values(), key=lambda s: (s.lower(), s))
         if term_pattern(term).search(jd)
     ]
-    return found
+    # "Postgres" and "PostgreSQL" are one requirement, shown the way this job writes it first.
+    by_meaning: dict[str, str] = {}
+    for term in sorted(found, key=lambda t: t.lower() != canonical(t)):
+        by_meaning.setdefault(canonical(term), term)
+    return [term for term in found if by_meaning[canonical(term)] == term]
 
 
 def keyword_coverage(keywords: list[str], hay: _Haystack, source: str) -> KeywordCoverage:
-    matched = [k for k in keywords if term_pattern(k).search(hay.cased)]
+    matched = [k for k in keywords if mentions(hay.cased, k)]
     missing = [k for k in keywords if k not in matched]
     return KeywordCoverage(
         jd_source=source,
@@ -267,9 +286,7 @@ def _font_embedded(font: DictionaryObject) -> bool:
     descendants = _resolve(font.get("/DescendantFonts"))
     if isinstance(descendants, ArrayObject):
         candidates.extend(
-            resolved
-            for d in descendants
-            if isinstance((resolved := _resolve(d)), DictionaryObject)
+            resolved for d in descendants if isinstance((resolved := _resolve(d)), DictionaryObject)
         )
     for f in candidates:
         desc = _resolve(f.get("/FontDescriptor"))

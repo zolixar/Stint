@@ -41,10 +41,13 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
+    url = config.get_main_option("sqlalchemy.url") or ""
     connectable = engine_from_config(
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        # Another copy of Stint may be writing.
+        connect_args={"timeout": 15.0} if url.startswith("sqlite") else {},
     )
     with connectable.connect() as connection:
         context.configure(

@@ -91,7 +91,7 @@ def test_counts_waits_and_weeks() -> None:
         app_(6, S.REJECTED, 16),
     ]
     events = [ev(5, S.INTERVIEW, 12), ev(5, S.OFFER, 4), ev(6, S.REJECTED, 10)]
-    a = build_analytics(applications, events, [], [], NOW)
+    a = build_analytics(applications, events, [], {}, NOW)
     assert vars(a.funnel) == {
         "sent": 5,
         "replied": 2,
@@ -105,12 +105,12 @@ def test_counts_waits_and_weeks() -> None:
     assert a.weeks[0].starts_on == date(2026, 5, 18) and a.weeks[-1].starts_on == date(2026, 6, 15)
     assert [(w.sent, w.replied) for w in a.weeks] == [(1, 0), (0, 0), (2, 2), (1, 0), (1, 0)]
 
-    recent = build_analytics(applications, events, [], [], NOW, days=14)
+    recent = build_analytics(applications, events, [], {}, NOW, days=14)
     assert [r.application_id for r in recent.applications] == [2, 4]
 
 
 def test_applied_date_after_the_reply_is_not_a_wait() -> None:
-    a = build_analytics([app_(1, S.OA, 1)], [ev(1, S.OA, 5)], [], [], NOW)
+    a = build_analytics([app_(1, S.OA, 1)], [ev(1, S.OA, 5)], [], {}, NOW)
     assert a.funnel.replied == 1
     assert a.median_days_to_reply is None and a.reply_times_known == 0
 
@@ -256,7 +256,7 @@ def test_demo_history_matches_demo_applications(days: int | None) -> None:
     for a in applications:
         last = [e for e in events if e.job_application_id == a.id][-1:]
         assert not last or last[0].to_status == a.status
-    result = build_analytics(applications, events, [], [], now, days)
+    result = build_analytics(applications, events, [], {}, now, days)
     assert vars(result.funnel) == {
         "sent": 6,
         "replied": 3,
@@ -264,3 +264,37 @@ def test_demo_history_matches_demo_applications(days: int | None) -> None:
         "interviewed": 1,
         "offers": 0,
     }
+
+
+def test_ungiving_up_by_hand_is_a_correction_too() -> None:
+    events = [
+        ev(1, S.OFFER, 6, frm=S.APPLIED),
+        ev(1, S.GHOSTED, 5, frm=S.OFFER),
+        ev(1, S.APPLIED, 4, frm=S.GHOSTED),
+    ]
+    journey = trace(app_(1, S.APPLIED), events)
+    assert (journey.furthest, journey.replied) == (S.APPLIED, False)
+
+
+def test_a_date_in_the_future_counts_this_week() -> None:
+    a = build_analytics([app_(1, S.APPLIED, -40), app_(2, S.APPLIED, 1)], [], [], {}, NOW)
+    assert [(w.starts_on, w.sent) for w in a.weeks] == [(date(2026, 6, 15), 2)]
+
+
+def test_results_by_resume_come_from_the_recorded_changes(
+    client: TestClient, seed_json: dict[str, Any]
+) -> None:
+    mid = client.post(
+        "/api/master-resumes", json={"name": "Main", "structured_json": seed_json}
+    ).json()["id"]
+    for company, tailored in (("A", demo_tailoring(seed_json)), ("B", None), ("C", False)):
+        aid = client.post(
+            "/api/applications", json={"company": company, "role": "R", "status": "Applied"}
+        ).json()["id"]
+        if tailored is not False:
+            body = {"master_id": mid, "job_application_id": aid, "tailored_json": tailored}
+            assert client.post("/api/resumes/versions", json=body).status_code == 201
+    for days in (None, 30):
+        res = client.get("/api/analytics", params={"days": days} if days else {}).json()
+        kinds = {r["company"]: (r["resume_kind"], r["master_name"]) for r in res["applications"]}
+        assert kinds == {"A": ("tailored", "Main"), "B": ("as_is", "Main"), "C": ("none", None)}

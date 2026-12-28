@@ -33,3 +33,28 @@ def test_every_local_name_is_answered(client: TestClient) -> None:
     for host in ("127.0.0.1:8000", "localhost:8000", "LOCALHOST:8000", "[::1]:8000", "localhost"):
         res = client.get("/api/applications", headers={"Host": host})
         assert res.status_code == 200, host
+
+
+def test_origins_are_read_strictly(client: TestClient) -> None:
+    def post(origin: str) -> int:
+        body = {"company": "A", "role": "B"}
+        res = client.post("/api/applications", json=body, headers={"Origin": origin})
+        return res.status_code
+
+    for origin in ("http://127.0.0.1:3000", "http://localhost:3000", "tauri://localhost"):
+        assert post(origin) == 201, origin
+    for origin in ("http://[::1", "tauri://evil.example", "ftp://localhost", "https://a.example"):
+        assert post(origin) == 403, origin
+
+
+def test_other_sites_cannot_make_the_browser_read_either(client: TestClient) -> None:
+    elsewhere = {"Sec-Fetch-Site": "cross-site"}
+    for path in ("/api/applications", "/api/applications/1/brief.pdf", "/openapi.json"):
+        assert client.get(path, headers=elsewhere).status_code == 403, path
+    # Signing in to a mailbox ends with the provider sending the browser back here.
+    back = client.get("/api/email/oauth/callback", headers=elsewhere)
+    assert back.status_code == 200 and "expired" in back.text
+    assert client.get("/docs", headers=elsewhere).status_code == 200
+    for site in ("same-origin", "same-site", "none"):
+        res = client.get("/api/applications", headers={"Sec-Fetch-Site": site})
+        assert res.status_code == 200, site

@@ -19,7 +19,7 @@
 }
 #let date-range(start, end) = {
   if start == none and end == none { "" }
-  else if start == none { fmt-date(end) }
+  else if start == none or start == end { fmt-date(end) }
   else { fmt-date(start) + " – " + fmt-date(end) }
 }
 #let bare(u) = u.replace(regex("^https?://"), "").trim("/", at: end)
@@ -109,9 +109,10 @@
 }
 
 // ---------------------------------------------------------------- volunteering
-#if data.volunteering.len() > 0 {
+#let volunteering = data.at("volunteering", default: ()) // versions from before the section
+#if volunteering.len() > 0 {
   section("Volunteering")
-  for v in data.volunteering {
+  for v in volunteering {
     let head = if opt(v, "url") != none [*#v.position*, #link(v.url)[#v.organization]] else [*#v.position*, #v.organization]
     entry-head(head, date-range(v.start_date, opt(v, "end_date")))
     if opt(v, "location") != none {

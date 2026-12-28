@@ -2,40 +2,39 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from datetime import datetime
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Header, Response, status
 from fastapi.responses import FileResponse
-from sqlmodel import Session, col, select
+from sqlmodel import Session, select
 
-from app.api.deps import SessionDep, SettingsDep, first_master, get_or_404
-from app.models import EmailEvent, JobApplication, MasterResume, ResumeVersion, utcnow
+from app.api.deps import (
+    PDF_HEADERS,
+    SessionDep,
+    SettingsDep,
+    etag_matches,
+    get_or_404,
+)
+from app.config import Settings
+from app.models import EmailEvent, JobApplication, MasterResume, utcnow
 from app.schemas.brief import BriefRead
 from app.schemas.resume import ResumeDocument
-from app.services.brief import build_brief
+from app.services.brief import build_brief, latest_version
 from app.services.compiler import BRIEF_TEMPLATE, compile_typst
+from app.services.pipeline import brief_files
 
 router = APIRouter(prefix="/api/applications", tags=["interview-brief"])
 
 
-def _brief(session: Session, application_id: int) -> BriefRead:
+def _brief(session: Session, application_id: int, master_id: int | None = None) -> BriefRead:
     application = get_or_404(session, JobApplication, application_id, "application")
-    # "Sent" means the newest version that was compiled to a PDF; drafts come last.
-    version = session.exec(
-        select(ResumeVersion)
-        .where(ResumeVersion.job_application_id == application_id)
-        .order_by(
-            col(ResumeVersion.pdf_sha256).is_(None),
-            col(ResumeVersion.created_at).desc(),
-        )
-    ).first()
-    master_row = (
-        session.get(MasterResume, version.master_id)
-        if version
-        else first_master(session)
-    )
+    if master_id is not None:
+        get_or_404(session, MasterResume, master_id, "master resume")
+    version, master_row = latest_version(session, application_id, master_id)
     master = ResumeDocument.model_validate(master_row.structured_json) if master_row else None
     events = session.exec(
         select(EmailEvent).where(EmailEvent.job_application_id == application_id)
@@ -44,12 +43,17 @@ def _brief(session: Session, application_id: int) -> BriefRead:
 
 
 @router.get("/{application_id}/brief", response_model=BriefRead)
-def get_brief(application_id: int, session: SessionDep) -> BriefRead:
-    return _brief(session, application_id)
+def get_brief(application_id: int, session: SessionDep, master_id: int | None = None) -> BriefRead:
+    """Compared with the version you made for this job, or else with your full resume. With
+    ``master_id``, that resume and the versions made from it are the only ones that count."""
+    return _brief(session, application_id, master_id)
 
 
 def _day(dt: datetime | None) -> str | None:
-    return f"{dt.strftime('%b')} {dt.day}, {dt.year}" if dt else None
+    if dt is None:
+        return None
+    local = dt.astimezone()  # the day it was here, as the dates on screen are
+    return f"{local.strftime('%b')} {local.day}, {local.year}"
 
 
 def _safe_filename(company: str) -> str:
@@ -57,8 +61,32 @@ def _safe_filename(company: str) -> str:
     return f"brief-{slug or 'application'}.pdf"
 
 
+def _built(settings: Settings, application_id: int, data: dict[str, Any]) -> tuple[str, bytes]:
+    """The PDF for this content and its fingerprint. Built once and kept until the content or
+    the template changes."""
+    digest = hashlib.sha256(BRIEF_TEMPLATE.read_bytes())
+    digest.update(json.dumps(data, sort_keys=True).encode())
+    key = digest.hexdigest()
+    folder = settings.data_dir / "briefs"
+    out = folder / f"application-{application_id}-{key[:16]}.pdf"
+    try:
+        return key, out.read_bytes()
+    except OSError:
+        compile_typst(data, out, settings, template=BRIEF_TEMPLATE)
+    pdf = out.read_bytes()
+    for old in brief_files(settings, application_id):
+        if old != out:
+            old.unlink(missing_ok=True)
+    return key, pdf
+
+
 @router.get("/{application_id}/brief.pdf", response_class=FileResponse)
-def brief_pdf(application_id: int, session: SessionDep, settings: SettingsDep) -> FileResponse:
+def brief_pdf(
+    application_id: int,
+    session: SessionDep,
+    settings: SettingsDep,
+    if_none_match: Annotated[str | None, Header()] = None,
+) -> Response:
     brief = _brief(session, application_id)
     data: dict[str, Any] = {
         "company": brief.company,
@@ -75,11 +103,13 @@ def brief_pdf(application_id: int, session: SessionDep, settings: SettingsDep) -
         ],
         "jd": brief.jd_markdown,
     }
-    out = settings.data_dir / "briefs" / f"application-{application_id}.pdf"
-    compile_typst(data, out, settings, template=BRIEF_TEMPLATE)
-    return FileResponse(
-        out,
-        media_type="application/pdf",
-        filename=_safe_filename(brief.company),
-        content_disposition_type="inline",
-    )
+    key, pdf = _built(settings, application_id, data)
+    headers = {
+        **PDF_HEADERS,
+        "ETag": f'"{key}"',
+        "Cache-Control": "private, no-cache",  # keep it, but ask each time whether it changed
+        "Content-Disposition": f'inline; filename="{_safe_filename(brief.company)}"',
+    }
+    if etag_matches(if_none_match, headers["ETag"]):
+        return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
+    return Response(pdf, media_type="application/pdf", headers=headers)

@@ -26,10 +26,15 @@ from app.schemas.tailor import (
     RejectedChange,
     TailorPlan,
 )
-from app.services.ats import jd_keywords, normalize, term_pattern
-from app.services.lexicon import BUZZWORDS, normalize_tag
+from app.services.ats import jd_keywords, mentions, normalize
+from app.services.lexicon import BUZZWORDS, canonical, normalize_tag
 from app.services.llm import LLMProvider, ProviderError
-from app.services.tailoring import check_edit, check_tailoring
+from app.services.tailoring import (
+    MAX_EDIT_LENGTH,
+    MAX_SUMMARY_LENGTH,
+    check_edit,
+    check_tailoring,
+)
 
 PROMPTS_DIR = Path(__file__).resolve().parents[2] / "prompts"
 JD_CHAR_LIMIT = 12_000
@@ -100,9 +105,10 @@ def request_plan(provider: LLMProvider, master: ResumeDocument, jd_text: str) ->
     try:
         return TailorPlan.model_validate_json(raw)
     except ValidationError as first:
+        problems = first.errors(include_url=False, include_input=False)[:5]
         retry_user = (
             f"{user}\n\nYour previous reply was not valid for the schema:\n"
-            f"{first.errors(include_url=False)[:5]}\nReply again with JSON only."
+            f"{problems}\nReply again with JSON only."
         )
         raw = provider.complete_json(system, retry_user, schema)
         try:
@@ -119,7 +125,7 @@ def request_plan(provider: LLMProvider, master: ResumeDocument, jd_text: str) ->
 
 def _hits(text: str, keywords: Sequence[str]) -> int:
     norm = normalize(text, lower=False)
-    return sum(1 for k in keywords if term_pattern(k).search(norm))
+    return sum(1 for k in keywords if mentions(norm, k))
 
 
 def rank_plan(master: ResumeDocument, jd_text: str) -> TailorPlan:
@@ -142,14 +148,14 @@ def rank_plan(master: ResumeDocument, jd_text: str) -> TailorPlan:
         ),
         reverse=True,
     )
-    lowered = {k.lower() for k in keywords}
+    wanted = {canonical(k) for k in keywords}
     return TailorPlan(
         experience=[entry(j.id, j.highlights) for j in master.experience],
         projects=[entry(p.id, p.highlights) for p in projects],
         skills=[
             PlanSkillGroup(
                 id=g.id,
-                keywords=sorted(g.keywords, key=lambda k: k.lower() not in lowered),
+                keywords=sorted(g.keywords, key=lambda k: canonical(k) not in wanted),
             )
             for g in master.skills
         ],
@@ -178,7 +184,13 @@ def apply_plan(master: ResumeDocument, plan: TailorPlan) -> AppliedPlan:
     ) -> str:
         if proposed is None or normalize(proposed) == normalize(before):
             return before
-        violations = check_edit(before, proposed, path, extra_terms=extra_terms)
+        violations = check_edit(
+            before,
+            proposed,
+            path,
+            extra_terms=extra_terms,
+            max_length=MAX_EDIT_LENGTH if bullet_id else MAX_SUMMARY_LENGTH,
+        )
         if violations:
             out.rejected.append(RejectedChange(path=path, proposed=proposed, violations=violations))
             return before

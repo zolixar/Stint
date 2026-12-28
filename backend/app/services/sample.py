@@ -6,6 +6,7 @@ The rows carry a ``sample`` mark, so removing them never touches anything the us
 
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 
 from sqlmodel import Session, SQLModel, col, delete, func, select, update
@@ -34,13 +35,16 @@ from app.models import (
 from app.schemas.api import WorkspaceRead
 from app.schemas.resume import ResumeDocument
 from app.services.ats import run_ats_test
-from app.services.compiler import compile_and_record
+from app.services.compiler import CompileError, compile_and_record
 from app.services.github import Repo, forget_repos, save_sample_repos
 from app.services.pipeline import erase_application_files, erase_applications
 from app.services.tailoring import check_tailoring, diff_resumes
 from app.services.toolchain import ToolMissingError
 
 SAMPLE_RESUME = Path(__file__).resolve().parents[2] / "seed" / "seed_resume.json"
+
+
+_LOADING = threading.Lock()
 
 
 class WorkspaceNotEmpty(StintError):
@@ -66,18 +70,20 @@ def read_workspace(session: Session, settings: Settings) -> WorkspaceRead:
 
 
 def load_sample(session: Session, settings: Settings) -> None:
-    """Only into an empty Stint, so made-up jobs never mix with real ones."""
-    now = read_workspace(session, settings)
-    if now.resumes or now.applications:
-        raise WorkspaceNotEmpty(
-            "Sample data only goes into an empty Stint, and you already have data of your own."
-        )
-    doc = ResumeDocument.model_validate_json(SAMPLE_RESUME.read_text(encoding="utf-8"))
-    content = doc.model_dump(mode="json")
-    master = MasterResume(name="Sample resume", structured_json=content, sample=True)
-    session.add(master)
-    tailored = ResumeDocument.model_validate(demo_tailoring(content))
-    add_sample_applications(session, settings, master, doc, tailored)
+    """Only into an empty Stint, so made-up jobs never mix with real ones. One at a time, so
+    pressing the button twice doesn't load it twice."""
+    with _LOADING:
+        now = read_workspace(session, settings)
+        if now.resumes or now.applications:
+            raise WorkspaceNotEmpty(
+                "Sample data only goes into an empty Stint, and you already have data of your own."
+            )
+        doc = ResumeDocument.model_validate_json(SAMPLE_RESUME.read_text(encoding="utf-8"))
+        content = doc.model_dump(mode="json")
+        master = MasterResume(name="Sample resume", structured_json=content, sample=True)
+        session.add(master)
+        tailored = ResumeDocument.model_validate(demo_tailoring(content))
+        add_sample_applications(session, settings, master, doc, tailored)
 
 
 def add_sample_applications(
@@ -87,13 +93,14 @@ def add_sample_applications(
     doc: ResumeDocument,
     tailored: ResumeDocument,
 ) -> list[str]:
-    """The applications, their history and emails, and a version for the first two. Returns a
-    line about each version."""
+    """The applications, their history and emails, and a version for the first two. Everything
+    is saved at once, and then the PDFs are built: one that fails can be built again from its
+    page. Returns a line about each version."""
     if violations := check_tailoring(doc, tailored):
         raise RuntimeError(f"the sample version breaks the guardrails: {violations}")
     applications = [JobApplication(**fields, sample=True) for fields in demo_applications()]
     session.add_all(applications)
-    session.commit()
+    session.flush()
     ids = {a.company: a.id for a in applications if a.id is not None}
     for fields in demo_emails(utcnow()):
         company = fields.pop("company")
@@ -106,28 +113,34 @@ def add_sample_applications(
         )
     for fields in demo_history(utcnow()):
         session.add(StatusEvent(job_application_id=ids[fields.pop("company")], **fields))
+    assert master.id is not None
+    made = [
+        (
+            company,
+            content,
+            jd,
+            ResumeVersion(
+                master_id=master.id,
+                job_application_id=ids[company],
+                tailored_json=content.model_dump(mode="json"),
+                diff_summary=diff_resumes(doc, content).model_dump(mode="json"),
+            ),
+        )
+        for company, content, jd in (
+            ("Quayside Payments", tailored, DEMO_JD),
+            ("Tallgrass Health", doc, None),
+        )
+    ]
+    session.add_all([version for *_, version in made])
     session.commit()
 
     save_sample_repos(settings, DEMO_GITHUB, [Repo(**fields) for fields in demo_repos(utcnow())])
 
     lines: list[str] = []
-    for company, content, jd in (
-        ("Quayside Payments", tailored, DEMO_JD),
-        ("Tallgrass Health", doc, None),
-    ):
-        assert master.id is not None
-        version = ResumeVersion(
-            master_id=master.id,
-            job_application_id=ids[company],
-            tailored_json=content.model_dump(mode="json"),
-            diff_summary=diff_resumes(doc, content).model_dump(mode="json"),
-        )
-        session.add(version)
-        session.commit()
-        session.refresh(version)
+    for company, content, jd, version in made:
         try:
             result = compile_and_record(version, settings)
-        except ToolMissingError as exc:
+        except (ToolMissingError, CompileError, OSError) as exc:
             lines.append(f"version {version.id}: not compiled ({exc})")
             continue
         report = run_ats_test(

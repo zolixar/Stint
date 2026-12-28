@@ -8,6 +8,8 @@ from fastapi.testclient import TestClient
 
 from app.demo import demo_tailoring
 from app.schemas.resume import ResumeDocument
+from app.schemas.tailor import PlanBullet, PlanEntry, TailorPlan
+from app.services.tailor import apply_plan
 from app.services.tailoring import check_edit, check_tailoring, diff_resumes
 
 
@@ -267,3 +269,85 @@ def test_api_preview_is_a_dry_run(client: TestClient, seed_json: dict[str, Any])
     assert res.status_code == 200
     assert res.json()["violations"] == [] and res.json()["diff"]["stats"]["bullets_removed"] == 2
     assert client.get("/api/resumes/versions").json() == []
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("Served 300 requests a second", "Served 300% more traffic a second"),
+        ("Served 300 requests a second", "Served 300 % more traffic a second"),
+        ("Made builds 300 seconds faster", "Made builds 300× faster"),
+        ("Kept p99 latency under 120 ms", "Kept p99 latency under 120 s"),
+        ("Kept p99 latency under 120 ms", "Kept p99 latency under 120"),
+        ("Stored 5 GB of events", "Stored 5 TB of events"),
+    ],
+)
+def test_changing_a_unit_invents_a_number(before: str, after: str) -> None:
+    assert "new_number" in {v.code for v in check_edit(before, after, "b")}
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("Cut latency by 40%, to 120 ms.", "Cut the latency by 40 % to 120ms."),
+        ("Opened 3 US offices with 5 HR teams", "Opened 3 offices in the US with 5 teams for HR"),
+        ("Grew revenue 3× in 2 min", "Grew revenue 3x in 2 min"),
+    ],
+)
+def test_the_same_number_written_differently_is_fine(before: str, after: str) -> None:
+    assert "new_number" not in {v.code for v in check_edit(before, after, "b")}
+
+
+def test_a_summary_may_be_longer_than_a_bullet(seed_json: dict[str, Any]) -> None:
+    long = "Backend engineer who builds services. " * 20
+    seed_json["basics"]["summary"] = long.strip()
+    master = ResumeDocument.model_validate(seed_json)
+    edited = copy.deepcopy(seed_json)
+    edited["basics"]["summary"] = long.strip().replace("who builds", "building", 1)
+    assert check_tailoring(master, ResumeDocument.model_validate(edited)) == []
+    bullet = master.experience[0].highlights[0].id
+    plan = TailorPlan(
+        summary=edited["basics"]["summary"],
+        experience=[
+            PlanEntry(
+                id=master.experience[0].id,
+                bullets=[PlanBullet(id=bullet, text=f"{long} {long}")],
+            )
+        ],
+    )
+    applied = apply_plan(master, plan)
+    assert [e.path for e in applied.edits] == ["basics.summary"]
+    assert "too_long" in {v.code for r in applied.rejected for v in r.violations}
+
+
+def test_an_edit_to_nothing_is_refused_not_a_crash(seed_json: dict[str, Any]) -> None:
+    seed_json["experience"][0]["highlights"][0]["text"] = "—"
+    master = ResumeDocument.model_validate(seed_json)
+    job = master.experience[0]
+    for proposed in ("   ", "…"):
+        assert check_edit("—", proposed, "b")
+        plan = TailorPlan(
+            experience=[
+                PlanEntry(id=job.id, bullets=[PlanBullet(id=job.highlights[0].id, text=proposed)])
+            ]
+        )
+        applied = apply_plan(master, plan)
+        assert len(applied.rejected) == 1
+        assert applied.tailored.experience[0].highlights[0].text == "—"
+
+
+def test_a_word_listed_twice_only_moves_when_it_moves(seed_json: dict[str, Any]) -> None:
+    seed_json["skills"][0]["keywords"] = ["Python", "Go", "Python", "Bash"]
+    master = ResumeDocument.model_validate(seed_json)
+
+    def items(keywords: list[str]) -> list[tuple[str, str, bool]]:
+        doc = copy.deepcopy(seed_json)
+        doc["skills"][0]["keywords"] = keywords
+        diff = diff_resumes(master, ResumeDocument.model_validate(doc))
+        entry = next(e for e in diff.entries if e.id == master.skills[0].id)
+        return [(i.value, i.status, i.moved) for i in entry.items]
+
+    same = items(["Python", "Go", "Python", "Bash"])
+    assert same == [(v, "kept", False) for v in ("Python", "Go", "Python", "Bash")]
+    fewer = items(["Python", "Go", "Bash"])
+    assert ("Python", "removed", False) in fewer and not any(moved for *_, moved in fewer)

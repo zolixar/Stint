@@ -29,6 +29,7 @@ class JobSnapshot(SQLModel, table=True):
     title: str | None = None
     content_sha256: str | None = Field(default=None, max_length=64, index=True)
     html_path: str | None = None
+    """This and the next: see ``Settings.portable``."""
     markdown_path: str | None = None
     listing_state: ListingState = Field(
         default=ListingState.UNKNOWN, sa_column=Column(StrEnumType(ListingState), nullable=False)

@@ -35,25 +35,32 @@ def seed(path: Path, name: str, *, demo: bool = False) -> int:
     settings = get_settings()
     settings.ensure_dirs()
     run_migrations(settings.resolved_database_url)
-    with Session(make_engine(settings.resolved_database_url)) as session:
-        if demo and session.exec(
-            select(EmailEvent).where(EmailEvent.provider_message_id == "demo-1")
-        ).first():
-            print("demo data is already seeded in this database; skipping")
-            return 0
-        is_sample = path.resolve() == SAMPLE_RESUME
-        master = MasterResume(
-            name=name, structured_json=doc.model_dump(mode="json"), sample=demo and is_sample
-        )
-        session.add(master)
-        session.commit()
-        session.refresh(master)
-        print(f"created master resume {master.id} ({name})")
-        if demo:
-            content = demo_tailoring(doc.model_dump(mode="json")) if is_sample else doc
-            tailored = ResumeDocument.model_validate(content)
-            for line in add_sample_applications(session, settings, master, doc, tailored):
-                print(line)
+    engine = make_engine(settings.resolved_database_url)
+    try:
+        with Session(engine) as session:
+            if (
+                demo
+                and session.exec(
+                    select(EmailEvent).where(EmailEvent.provider_message_id == "demo-1")
+                ).first()
+            ):
+                print("demo data is already seeded in this database; skipping")
+                return 0
+            is_sample = path.resolve() == SAMPLE_RESUME
+            master = MasterResume(
+                name=name, structured_json=doc.model_dump(mode="json"), sample=demo and is_sample
+            )
+            session.add(master)
+            session.commit()
+            session.refresh(master)
+            print(f"created master resume {master.id} ({name})")
+            if demo:
+                content = demo_tailoring(doc.model_dump(mode="json")) if is_sample else doc
+                tailored = ResumeDocument.model_validate(content)
+                for line in add_sample_applications(session, settings, master, doc, tailored):
+                    print(line)
+    finally:
+        engine.dispose()
     return 0
 
 

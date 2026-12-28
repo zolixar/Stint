@@ -15,13 +15,12 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from statistics import median
+from typing import Any
 
 from app.models import (
     STAGE_RANK,
     ApplicationStatus,
     JobApplication,
-    MasterResume,
-    ResumeVersion,
     StatusEvent,
     StatusSource,
 )
@@ -34,11 +33,30 @@ from app.schemas.analytics import (
     SentRead,
     WeekRead,
 )
+from app.schemas.diff import DiffStats
 
 S = ApplicationStatus
 REPLY_WINDOW_DAYS = 30
 """An application with no reply is "waiting" until this many days after it was sent."""
 MAX_WEEKS = 12
+
+
+@dataclass(frozen=True)
+class VersionFacts:
+    """What counts about a resume version, without the resume in it."""
+
+    id: int
+    master_id: int
+    job_application_id: int | None
+    has_pdf: bool
+    created_at: datetime
+    diff_stats: dict[str, Any] | None
+
+    @property
+    def kind(self) -> ResumeKind:
+        if self.diff_stats is None:
+            return "as_is"
+        return "as_is" if DiffStats.model_validate(self.diff_stats).is_identical else "tailored"
 
 
 @dataclass
@@ -61,12 +79,13 @@ def trace(application: JobApplication, events: Iterable[StatusEvent]) -> Journey
             rejected = True
         elif e.to_status in STAGE_RANK:
             rank = STAGE_RANK[e.to_status]
-            # Only a manual *backward* correction (e.g. Offer -> Applied or Rejected -> Applied)
-            # rewinds the furthest stage. An ordinary forward step (Saved -> Applied) whose
-            # timestamp happens to sit after a backdated synced email must not erase that reply.
+            # Only a manual *backward* correction (e.g. Offer -> Applied, Rejected -> Applied, or
+            # Offer -> Ghosted -> Applied) rewinds the furthest stage. An ordinary forward step
+            # (Saved -> Applied) whose timestamp happens to sit after a backdated synced email
+            # must not erase that reply.
             is_manual_correction = e.source == StatusSource.MANUAL and (
                 (e.from_status is not None and from_rank > rank)
-                or e.from_status == S.REJECTED
+                or e.from_status in (S.REJECTED, S.GHOSTED)
             )
             if is_manual_correction:
                 furthest, rejected = rank, False
@@ -87,17 +106,9 @@ def trace(application: JobApplication, events: Iterable[StatusEvent]) -> Journey
     return Journey(stage, replied, first_reply if replied else None)
 
 
-def sent_version(versions: Iterable[ResumeVersion]) -> ResumeVersion | None:
+def sent_version(versions: Iterable[VersionFacts]) -> VersionFacts | None:
     """The newest version compiled to a PDF; a draft only counts when there is nothing else."""
-    return max(versions, key=lambda v: (v.pdf_sha256 is not None, v.created_at), default=None)
-
-
-def _kind(version: ResumeVersion | None) -> ResumeKind:
-    if version is None:
-        return "none"
-    if not isinstance(version.diff_summary, dict) or "base" not in version.diff_summary:
-        return "as_is"
-    return "as_is" if version.diff_summary["base"] == version.tailored_json else "tailored"
+    return max(versions, key=lambda v: (v.has_pdf, v.created_at, v.id), default=None)
 
 
 def _funnel(rows: Iterable[SentRead]) -> FunnelRead:
@@ -116,15 +127,16 @@ def _funnel(rows: Iterable[SentRead]) -> FunnelRead:
 
 
 def _weeks(rows: Sequence[SentRead], now: datetime) -> list[WeekRead]:
-    """Applications by the week they were sent, without gaps, up to the current week."""
+    """Applications by the week they were sent, without gaps, up to the current week. A date in
+    the future is a slip of the hand and counts in the current week."""
     if not rows:
         return []
 
     def monday(d: datetime) -> date:
-        local = d.astimezone()  # this machine's calendar, as the dates on screen are
+        local = min(d, now).astimezone()  # this machine's calendar, as the dates on screen are
         return local.date() - timedelta(days=local.weekday())
 
-    last = max(monday(now), max(monday(r.applied_at) for r in rows))
+    last = monday(now)
     first = max(min(monday(r.applied_at) for r in rows), last - timedelta(weeks=MAX_WEEKS - 1))
     weeks = [
         WeekRead(starts_on=first + timedelta(weeks=i), sent=0, replied=0)
@@ -141,18 +153,17 @@ def _weeks(rows: Sequence[SentRead], now: datetime) -> list[WeekRead]:
 def build_analytics(
     applications: Iterable[JobApplication],
     events: Iterable[StatusEvent],
-    versions: Iterable[ResumeVersion],
-    masters: Iterable[MasterResume],
+    versions: Iterable[VersionFacts],
+    master_names: dict[int, str],
     now: datetime,
     days: int | None = None,
 ) -> AnalyticsRead:
     events_of: dict[int, list[StatusEvent]] = defaultdict(list)
     for e in events:
         events_of[e.job_application_id].append(e)
-    versions_of: dict[int | None, list[ResumeVersion]] = defaultdict(list)
+    versions_of: dict[int | None, list[VersionFacts]] = defaultdict(list)
     for v in versions:
         versions_of[v.job_application_id].append(v)
-    master_names = {m.id: m.name for m in masters}
 
     rows: list[SentRead] = []
     for a in applications:
@@ -184,7 +195,7 @@ def build_analytics(
                 version_id=version.id if version else None,
                 master_id=version.master_id if version else None,
                 master_name=master_names.get(version.master_id) if version else None,
-                resume_kind=_kind(version),
+                resume_kind=version.kind if version else "none",
             )
         )
     rows.sort(key=lambda r: r.applied_at, reverse=True)

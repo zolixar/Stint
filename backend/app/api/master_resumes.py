@@ -1,10 +1,9 @@
 from __future__ import annotations
 
-from typing import Annotated
-
-from fastapi import APIRouter, Body, HTTPException, Response, status
+from fastapi import APIRouter, HTTPException, Request, Response, status
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, func, select
+from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import SessionDep, get_or_404
 from app.models import MasterResume, ResumeVersion, utcnow
@@ -52,12 +51,41 @@ def create_master_resume(body: MasterResumeCreate, session: SessionDep) -> Maste
     return master
 
 
-@router.post("/import", response_model=ImportedResume)
-def import_resume(pdf: Annotated[bytes, Body(media_type="application/pdf")]) -> ImportedResume:
+async def _read_pdf(request: Request) -> bytes:
+    """The request's body, given up on as soon as it is too large to be a resume."""
+    too_large = ResumeImportError("This PDF is larger than 10 MB. Export a smaller copy.")
+    declared = request.headers.get("content-length", "")
+    if declared.isdecimal() and int(declared) > MAX_IMPORT_BYTES:
+        raise too_large
+    pdf = bytearray()
+    async for chunk in request.stream():
+        pdf += chunk
+        if len(pdf) > MAX_IMPORT_BYTES:
+            raise too_large
+    return bytes(pdf)
+
+
+@router.post(
+    "/import",
+    response_model=ImportedResume,
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/pdf": {
+                    "schema": {
+                        "type": "string",
+                        "contentMediaType": "application/octet-stream",
+                        "title": "Pdf",
+                    }
+                }
+            },
+        }
+    },
+)
+async def import_resume(request: Request) -> ImportedResume:
     """Read a resume PDF into a draft to check and complete. Nothing is saved."""
-    if len(pdf) > MAX_IMPORT_BYTES:
-        raise ResumeImportError("This PDF is larger than 10 MB. Export a smaller copy.")
-    return read_resume_pdf(pdf)
+    return await run_in_threadpool(read_resume_pdf, await _read_pdf(request))
 
 
 @router.get("/{master_id}", response_model=MasterResumeRead)

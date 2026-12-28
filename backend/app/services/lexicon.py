@@ -209,6 +209,45 @@ CASE_SENSITIVE_TERMS: frozenset[str] = frozenset(
 )
 
 
+# Different spellings of one thing. The first is the one to show when a job uses several. Only
+# true equivalents belong here: "Postgres" is PostgreSQL, but "SQL" isn't.
+SPELLINGS: tuple[tuple[str, ...], ...] = (
+    ("PostgreSQL", "Postgres"),
+    ("Go", "Golang"),
+    ("WebSockets", "WebSocket"),
+    ("LLMs", "LLM"),
+    ("Kubernetes", "K8s"),
+    ("Node.js", "NodeJS"),
+    ("Next.js", "NextJS"),
+    ("Vue", "Vue.js", "VueJS"),
+    ("React", "React.js", "ReactJS"),
+    ("CI/CD", "CICD"),
+    ("REST", "RESTful"),
+    ("scikit-learn", "sklearn"),
+    ("Elasticsearch", "Elastic Search"),
+    ("Spring Boot", "SpringBoot"),
+    ("AWS", "Amazon Web Services"),
+    ("GCP", "Google Cloud Platform", "Google Cloud"),
+    ("NLP", "natural language processing"),
+    ("machine learning", "ML"),
+    ("microservices", "microservice"),
+    ("Hugging Face", "HuggingFace"),
+)
+_GROUP_OF = {name.lower(): group for group in SPELLINGS for name in group}
+
+
+def spellings(term: str) -> tuple[str, ...]:
+    """Every way to write ``term``, itself included."""
+    group = _GROUP_OF.get(term.lower())
+    return tuple(dict.fromkeys((term, *group))) if group else (term,)
+
+
+def canonical(term: str) -> str:
+    """One name, in lower case, for all spellings of a term."""
+    group = _GROUP_OF.get(term.lower())
+    return (group[0] if group else term).lower()
+
+
 def normalize_tag(tag: str) -> str:
     """Turn slug-style bullet tags ('api-design', 'ci-cd') into prose-matchable text."""
     return tag.replace("_", " ").replace("-", " ")
