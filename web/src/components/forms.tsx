@@ -175,13 +175,12 @@ export function SubmitButton({
 }
 
 /**
- * Floating sticky bottom action bar (Section 8.9): stays in reach over long forms and shows
- * validation or action errors cleanly inside its container.
+ * A bar of glass that stays in reach over a long form, and says how saving it went.
  */
 export function SaveBar({ width, children }: { width: string; children: ReactNode }) {
   return (
     <div className={`sticky bottom-4 z-20 mt-10 ${width}`}>
-      <div className="card rounded-bar px-5 py-3 shadow-window">
+      <div className="glass-panel px-5 py-3">
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2.5">{children}</div>
         <div className="max-h-[38vh] overflow-y-auto">
           <FormStatus />

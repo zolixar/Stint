@@ -35,6 +35,15 @@
   --frame: #1d1d1f1f;
   --edge: #1d1d1f14;
 
+  /* Glass, for what floats: the save bar, the head of the comparison, the tip of a chart */
+  --glass-panel: #ffffff94;
+  --glass-page: #ffffffb3;
+  --glass-blur: blur(11px) saturate(1.9);
+  --glass-lift: blur(24px) saturate(2) contrast(0.65) brightness(1.28);
+  --glass-rim:
+    inset 0 0 0 0.5px #ffffffa6, inset 0 1.5px 2px -0.5px #ffffffe6, inset 0 -6px 12px -8px #ffffffb3,
+    0 0 0 0.5px #00000021;
+
   /* Shadows */
   --lift-card: 0 1px 2px #0000000a, 0 6px 16px -8px #0000002e;
   --lift-window: 0 2px 6px #0000000d, 0 18px 40px -16px #00000038, 0 44px 80px -40px #00000047;
@@ -104,6 +113,13 @@
   --frame: #ffffff24;
   --edge: #ffffff1a;
 
+  --glass-panel: #2626288f;
+  --glass-page: #1a1a1cb8;
+  --glass-lift: blur(24px) saturate(1.8) brightness(0.58);
+  --glass-rim:
+    inset 0 0 0 0.5px #ffffff2b, inset 0 1.5px 2px -0.5px #ffffff59, inset 0 -6px 12px -8px #ffffff40,
+    0 0 0 0.5px #0000008c;
+
   --lift-card: 0 2px 4px #0003, 0 8px 22px #0004;
   --lift-window: 0 2px 6px #0005, 0 24px 60px -16px #000c;
 
@@ -157,6 +173,23 @@
   --accent-fill: color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
+/* Paper instead of glass, for people who ask for less transparency or more contrast. */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root,
+  :root[data-theme="dark"] {
+    --glass-panel: var(--paper);
+    --glass-page: var(--paper);
+    --glass-blur: none;
+    --glass-lift: none;
+  }
+}
+@supports not (backdrop-filter: blur(1px)) {
+  :root,
+  :root[data-theme="dark"] {
+    --glass-panel: var(--paper);
+    --glass-page: var(--paper);
+  }
+}
 @media (prefers-contrast: more) {
   :root,
   :root[data-theme="dark"] {
@@ -703,6 +736,22 @@
     color: inherit;
   }
 
+  /* ── Glass ── */
+  .glass-panel {
+    --ink-muted: var(--ink-muted-on-glass);
+    border-radius: var(--r-bar);
+    background: var(--glass-panel);
+    backdrop-filter: var(--glass-lift);
+    box-shadow: var(--glass-rim), var(--lift-window);
+  }
+  /* A bar that a page of text scrolls under. */
+  .glass-page {
+    --ink-muted: var(--ink-muted-on-glass);
+    border-bottom: 1px solid var(--hairline);
+    background: var(--glass-page);
+    backdrop-filter: var(--glass-blur);
+  }
+
   /* ── The marks of the comparison ── */
   .mark-del {
     color: var(--removed);
@@ -765,5 +814,37 @@
 @keyframes proof-note {
   from {
     opacity: 0;
+  }
+}
+
+/* Windows' high contrast themes: lines instead of shadows, and the system's colour for what is chosen. */
+@media (forced-colors: active) {
+  :is(.glass-panel, .glass-page, .chip, .tile, .progress, .mat, .inset, .btn, .capsule) {
+    border: 1px solid CanvasText;
+  }
+  :is(.nav-row, .segmented > a)[aria-current],
+  .swatch-choice:has(:checked) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .switch {
+    border: 1px solid ButtonText;
+  }
+  .switch::before {
+    background: ButtonText;
+  }
+  [aria-checked="true"] > .switch {
+    background: Highlight;
+  }
+  .progress > span,
+  .bg-signal {
+    background: CanvasText !important;
+  }
+  .bg-chart-rest {
+    background: GrayText;
+  }
+  .swatch,
+  .stage-dot {
+    forced-color-adjust: none;
   }
 }

@@ -117,7 +117,7 @@ function StageGroup({
         <h2 id={headingId} className="title-card flex scroll-mt-6 items-center gap-2.5">
           <span
             aria-hidden
-            className="size-2.5 rounded-full"
+            className="stage-dot size-2.5 rounded-full"
             style={{ background: STAGE_COLOR[status] }}
           />
           {STATUS_LABEL[status]}

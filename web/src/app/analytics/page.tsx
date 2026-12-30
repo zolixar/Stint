@@ -284,7 +284,7 @@ function Weeks({ data }: { data: Analytics }) {
                 </span>
                 <span
                   role="presentation"
-                  className={`pointer-events-none absolute bottom-full z-10 mb-2 hidden whitespace-nowrap rounded-row border border-edge bg-paper px-3 py-2 text-xs shadow-window group-hover:block group-focus:block ${alignTip}`}
+                  className={`pointer-events-none absolute bottom-full z-10 mb-2 hidden whitespace-nowrap glass-panel rounded-row px-3 py-2 text-xs group-hover:block group-focus:block ${alignTip}`}
                 >
                   <span className="block font-semibold text-ink-muted">Week of {label}</span>
                   <span className="mt-0.5 block tabular text-ink">

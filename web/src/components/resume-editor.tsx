@@ -302,7 +302,7 @@ export function ResumeEditor({
             />
             <div className="mt-4">
               <p className="label">
-                Links <span className="font-normal">optional</span>
+                Links <span className="font-normal text-ink-muted">optional</span>
               </p>
               <Rows {...rows("links")} blank={blankLink} add="Add a link" name={(l) => l.url} noun="link" slim>
                 {(l, change) => (
@@ -908,7 +908,7 @@ function MonthField({
     <div>
       <label className="label" htmlFor={id}>
         {label}
-        {optional && <span className="font-normal"> optional</span>}
+        {optional && <span className="font-normal text-ink-muted"> optional</span>}
       </label>
       <div className="flex gap-1.5">
         <select
