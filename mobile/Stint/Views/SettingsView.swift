@@ -67,14 +67,14 @@ struct SettingsView: View {
                             }
                         }
                     } footer: {
-                        Text("Reminders go off at 9 am on the day, or at the time set on your Mac, even without a connection. A date you set on your Mac reaches this iPhone the next time you open Stint here.")
+                        SectionNote("Reminders go off at 9 am on the day, or at the time set on your Mac, even without a connection. A date you set on your Mac reaches this iPhone the next time you open Stint here.")
                     }
                     Section {
                         AccentPicker(accent: $accent)
                     } header: {
                         SectionTitle("Accent color")
                     } footer: {
-                        Text("For buttons and links on this iPhone. The stages keep their own colors.")
+                        SectionNote("For buttons and links on this iPhone. The stages keep their own colors.")
                     }
                     Section {
                         if CodeScanner.isSupported {
@@ -99,7 +99,7 @@ struct SettingsView: View {
                     } header: {
                         SectionTitle("Pair again")
                     } footer: {
-                        Text("If this iPhone stopped finding your Mac. The copies here stay until the new pairing works.")
+                        SectionNote("If this iPhone stopped finding your Mac. The copies here stay until the new pairing works.")
                     }
                     Section {
                         Button(role: .destructive) {
@@ -113,7 +113,7 @@ struct SettingsView: View {
                             }
                         }
                     } footer: {
-                        Text("Erases the applications and PDFs on this iPhone. Nothing on your Mac changes.")
+                        SectionNote("Erases the applications and PDFs on this iPhone. Nothing on your Mac changes.")
                     }
                 }
                 .paperRows()

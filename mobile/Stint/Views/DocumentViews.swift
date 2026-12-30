@@ -23,6 +23,7 @@ struct PDFScreen: View {
                 DS.Colors.canvas
             }
         }
+        .background(DS.Colors.canvas)
         .onAppear {
             guard pdf == nil, !isBroken else { return }
             pdf = PDFDocument(url: url)
@@ -117,7 +118,7 @@ struct BriefView: View {
             } header: {
                 SectionTitle(title, count: points.count)
             } footer: {
-                Text(hint)
+                SectionNote(hint)
             }
         }
     }

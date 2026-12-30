@@ -209,11 +209,13 @@ extension ApplicationStatus {
 /// A fact in a word or two, with the dot of a stage where it names one.
 struct Chip: View {
     let text: String
-    var dot: Color?
+    let dot: Color?
+    let onCanvas: Bool
 
-    init(_ text: String, dot: Color? = nil) {
+    init(_ text: String, dot: Color? = nil, onCanvas: Bool = false) {
         self.text = text
         self.dot = dot
+        self.onCanvas = onCanvas
     }
 
     var body: some View {
@@ -226,7 +228,7 @@ struct Chip: View {
         .foregroundStyle(DS.Colors.ink)
         .padding(.horizontal, 9)
         .padding(.vertical, 3)
-        .background(DS.Colors.fill, in: Capsule())
+        .background(onCanvas ? DS.Colors.paper : DS.Colors.fill, in: Capsule())
     }
 }
 
@@ -264,10 +266,19 @@ struct SectionTitle: View {
                 .textRole(.heading)
                 .foregroundStyle(DS.Colors.ink)
             Spacer()
-            if let count { Chip(count.formatted()) }
+            if let count { Chip(count.formatted(), onCanvas: true) }
         }
         .textCase(nil)
     }
+}
+
+/// The line under a section. The system's grey is too faint for the canvas.
+struct SectionNote: View {
+    let text: String
+
+    init(_ text: String) { self.text = text }
+
+    var body: some View { Text(text).foregroundStyle(DS.Colors.inkMuted) }
 }
 
 // MARK: - Colour from hex

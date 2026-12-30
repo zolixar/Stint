@@ -33,10 +33,8 @@ struct ApplicationsView: View {
                     }
                     if !all.isEmpty && trimmedSearch.isEmpty {
                         Section {
-                            PipelineSummaryCard(applications: all)
+                            PipelineSummary(applications: all)
                         }
-                        .listRowBackground(Color.clear)
-                        .listRowInsets(.init(top: 4, leading: 0, bottom: 4, trailing: 0))
                     }
                     if all.isEmpty {
                         Section { emptyRow }
@@ -173,12 +171,30 @@ struct ApplicationsView: View {
 }
 
 /// How many applications are open, and a bar with each stage in its own colour.
-private struct PipelineSummaryCard: View {
+private struct PipelineSummary: View {
     let applications: [JobApplication]
 
     private var open: [JobApplication] { applications.filter { !$0.status.isClosed } }
     private var interviews: Int { applications.filter { $0.status == .interview }.count }
     private var offers: Int { applications.filter { $0.status == .offer }.count }
+
+    private var count: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Active pipeline")
+                .textRole(.caption)
+                .foregroundStyle(DS.Colors.inkMuted)
+            Text("\(open.count) open")
+                .textRole(.title)
+                .monospacedDigit()
+                .foregroundStyle(DS.Colors.ink)
+        }
+    }
+
+    @ViewBuilder
+    private var chips: some View {
+        if interviews > 0 { Chip("\(interviews) interview", dot: DS.Stage.interview) }
+        if offers > 0 { Chip("\(offers) offer", dot: DS.Stage.offer) }
+    }
 
     /// The bar in words.
     private var spoken: String {
@@ -193,20 +209,16 @@ private struct PipelineSummaryCard: View {
         let total = max(1, applications.count)
         let activeStages: [ApplicationStatus] = [.offer, .interview, .assessment, .applied, .saved]
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Active pipeline")
-                        .textRole(.caption)
-                        .foregroundStyle(DS.Colors.inkMuted)
-                    Text("\(open.count) open")
-                        .textRole(.title)
-                        .monospacedDigit()
-                        .foregroundStyle(DS.Colors.ink)
+            // With large text the chips go below the count.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline) {
+                    count
+                    Spacer()
+                    HStack(spacing: 6) { chips }
                 }
-                Spacer()
-                HStack(spacing: 6) {
-                    if interviews > 0 { Chip("\(interviews) interview", dot: DS.Stage.interview) }
-                    if offers > 0 { Chip("\(offers) offer", dot: DS.Stage.offer) }
+                VStack(alignment: .leading, spacing: 8) {
+                    count
+                    chips
                 }
             }
             GeometryReader { geo in
@@ -222,8 +234,7 @@ private struct PipelineSummaryCard: View {
             }
             .frame(height: 6)
         }
-        .padding(18)
-        .paperCard()
+        .padding(.vertical, 4)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
     }

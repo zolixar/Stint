@@ -127,11 +127,13 @@ struct ConfirmPairing: View {
                             }
                         }
                     } footer: {
-                        Text("Only continue if this is your Mac and you just opened its pairing code.")
+                        SectionNote("Only continue if this is your Mac and you just opened its pairing code.")
                     }
-                    Section("Name shown on your Mac") {
+                    Section {
                         TextField("This iPhone", text: $deviceName)
                             .submitLabel(.done)
+                    } header: {
+                        SectionTitle("Name shown on your Mac")
                     }
                     if let current = model.connection {
                         Section {

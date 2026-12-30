@@ -30,9 +30,9 @@ private struct ApplicationDetail: View {
                 Section {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 8) {
-                            Chip(application.status.label, dot: application.status.color)
+                            Chip(application.status.label, dot: application.status.color, onCanvas: true)
                             if application.isSample {
-                                Chip("Sample")
+                                Chip("Sample", onCanvas: true)
                             }
                         }
                         Text(application.company)
@@ -56,7 +56,6 @@ private struct ApplicationDetail: View {
                     Picker("Stage", selection: status) {
                         ForEach(ApplicationStatus.allCases, id: \.self) { Text($0.label).tag($0) }
                     }
-                    .textRole(.row)
                     if !application.status.isClosed {
                         followUp
                         if !application.isSample, application.nextFollowUpAt != nil, model.permission == .notAsked {
@@ -69,7 +68,7 @@ private struct ApplicationDetail: View {
                     }
                 } footer: {
                     if model.hasPendingChange(application.id) {
-                        Text("Not sent to your Mac yet. It will go out on your next sync.")
+                        SectionNote("Not sent to your Mac yet. It will go out on your next sync.")
                     }
                 }
                 if application.status == .interview { afterInterview }
