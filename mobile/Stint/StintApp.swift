@@ -9,6 +9,7 @@ struct StintApp: App {
     @State private var model: AppModel
     private let notifications: NotificationTaps
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(Accent.key) private var accent = Accent.ink
 
     init() {
         let store = LocalStore.standard
@@ -25,7 +26,7 @@ struct StintApp: App {
         WindowGroup {
             RootView()
                 .environment(model)
-                .tint(DS.Colors.green)
+                .tint(accent.color)
                 .onOpenURL { model.open($0) }
                 .onChange(of: scenePhase, initial: true) { _, phase in
                     switch phase {

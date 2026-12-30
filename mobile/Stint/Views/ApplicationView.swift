@@ -11,7 +11,7 @@ struct ApplicationView: View {
             ContentUnavailableView(
                 "Not here any more", systemImage: "tray",
                 description: Text("This application was deleted on your Mac."))
-                .background(Color.paper)
+                .background(DS.Colors.canvas)
         }
     }
 }
@@ -30,34 +30,22 @@ private struct ApplicationDetail: View {
                 Section {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 8) {
-                            Text(application.status.label.uppercased())
-                                .font(.system(size: 10.5, weight: .heavy, design: .rounded))
-                                .tracking(0.8)
-                                .foregroundStyle(application.status.accentColor)
-                                .padding(.horizontal, 9)
-                                .padding(.vertical, 4)
-                                .background(application.status.accentColor.opacity(0.15), in: Capsule())
+                            Chip(application.status.label, dot: application.status.color)
                             if application.isSample {
-                                Text("SAMPLE")
-                                    .font(.system(size: 10.5, weight: .heavy, design: .rounded))
-                                    .tracking(0.8)
-                                    .foregroundStyle(.graphite)
-                                    .padding(.horizontal, 9)
-                                    .padding(.vertical, 4)
-                                    .background(Color.well, in: Capsule())
+                                Chip("Sample")
                             }
                         }
                         Text(application.company)
-                            .font(.system(.largeTitle, design: .rounded, weight: .bold))
-                            .foregroundStyle(.ink)
+                            .textRole(.hero)
+                            .foregroundStyle(DS.Colors.ink)
                             .accessibilityAddTraits(.isHeader)
                         Text(application.role)
-                            .font(.system(.body, design: .rounded, weight: .medium))
-                            .foregroundStyle(.graphite)
+                            .textRole(.row)
+                            .foregroundStyle(DS.Colors.inkMuted)
                         if application.isSample {
                             Text("Sample data from your Mac. Stint won't remind you about it.")
-                                .font(.footnote)
-                                .foregroundStyle(.inkFaint)
+                                .textRole(.caption)
+                                .foregroundStyle(DS.Colors.inkMuted)
                         }
                     }
                     .listRowBackground(Color.clear)
@@ -68,14 +56,15 @@ private struct ApplicationDetail: View {
                     Picker("Stage", selection: status) {
                         ForEach(ApplicationStatus.allCases, id: \.self) { Text($0.label).tag($0) }
                     }
-                    .font(.system(.body, design: .rounded, weight: .medium))
+                    .textRole(.row)
                     if !application.status.isClosed {
                         followUp
                         if !application.isSample, application.nextFollowUpAt != nil, model.permission == .notAsked {
                             Button("Turn on notifications on this iPhone") {
                                 Task { await model.allowReminders() }
                             }
-                            .font(.system(.subheadline, design: .rounded, weight: .semibold))
+                            .textRole(.secondary)
+                            .fontWeight(.medium)
                         }
                     }
                 } footer: {
@@ -86,9 +75,9 @@ private struct ApplicationDetail: View {
                 if application.status == .interview { afterInterview }
                 if !application.history.isEmpty { history }
             }
-            .listRowBackground(Color.sheet)
+            .paperRows()
         }
-        .onPaper()
+        .onCanvas()
         .navigationTitle(application.company)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -130,12 +119,14 @@ private struct ApplicationDetail: View {
                 if let date = application.nextFollowUpAt {
                     let late = calendar.days(from: model.today, to: date) < 0
                     Text("\(date.formatted(.dateTime.month().day())), \(DayText.relative(date, now: model.today))")
-                        .font(.system(.subheadline, design: .rounded, weight: .semibold))
+                        .textRole(.secondary)
+                        .fontWeight(.medium)
                         .monospacedDigit()
-                        .foregroundStyle(late ? .redPencil : .greenLift)
+                        .fontWeight(late ? .semibold : .medium)
                 } else {
                     Text("Set a reminder")
-                        .font(.system(.subheadline, design: .rounded, weight: .semibold))
+                        .textRole(.secondary)
+                        .fontWeight(.medium)
                 }
             }
         }
@@ -144,18 +135,16 @@ private struct ApplicationDetail: View {
     private var afterInterview: some View {
         Section {
             Button("Waiting to hear back, remind me in 5 days") { remind(inDays: 5) }
-                .font(.system(.body, design: .rounded, weight: .medium))
+                .textRole(.row)
             Button("They made an offer") {
                 model.setStatus(application.id, to: .offer)
                 hapticCount += 1
             }
-            .font(.system(.body, design: .rounded, weight: .semibold))
-            .foregroundStyle(DS.Colors.green)
+            .textRole(.row)
             Button("They said no") { model.setStatus(application.id, to: .rejected) }
-                .font(.system(.body, design: .rounded, weight: .medium))
-                .foregroundStyle(.redPencil)
+                .textRole(.row)
         } header: {
-            SectionTitle("How did the interview go?", dotColor: DS.Colors.amber)
+            SectionTitle("How did the interview go?", dot: DS.Stage.interview)
         }
     }
 
@@ -171,16 +160,16 @@ private struct ApplicationDetail: View {
                 }
             } else {
                 Text("You haven't made a resume for this job yet. You can do that in Stint on your Mac.")
-                    .foregroundStyle(.graphite)
+                    .foregroundStyle(DS.Colors.inkMuted)
             }
             if application.status == .interview, let brief = application.brief {
                 NavigationLink {
                     BriefView(company: application.company, brief: brief)
                 } label: {
                     HStack(spacing: 12) {
-                        TintedIconTile(systemName: "checklist", color: DS.Colors.amber)
+                        RowIcon("checklist")
                         Text("Interview brief")
-                            .font(.system(.body, design: .rounded, weight: .semibold))
+                            .textRole(.row)
                     }
                 }
             }
@@ -189,20 +178,20 @@ private struct ApplicationDetail: View {
                     JobDescriptionView(company: application.company, markdown: description)
                 } label: {
                     HStack(spacing: 12) {
-                        TintedIconTile(systemName: "doc.text", color: DS.Colors.blue)
+                        RowIcon("doc.text")
                         Text("Job description")
-                            .font(.system(.body, design: .rounded, weight: .semibold))
+                            .textRole(.row)
                     }
                 }
             } else {
-                Text("You haven't saved the job description on your Mac.").foregroundStyle(.graphite)
+                Text("You haven't saved the job description on your Mac.").foregroundStyle(DS.Colors.inkMuted)
             }
             if let url = application.listingURL {
                 Link(destination: url) {
                     HStack(spacing: 12) {
-                        TintedIconTile(systemName: "safari", color: DS.Colors.teal)
+                        RowIcon("safari")
                         Text("Open the listing in Safari")
-                            .font(.system(.body, design: .rounded, weight: .medium))
+                            .textRole(.row)
                     }
                 }
             }
@@ -227,21 +216,21 @@ private struct ApplicationDetail: View {
             ForEach(Array(application.history.enumerated().reversed()), id: \.offset) { _, item in
                 LabeledContent {
                     Text(item.changedAt, format: .dateTime.month().day())
-                        .font(.system(.subheadline, design: .rounded, weight: .medium))
+                        .textRole(.secondary)
                         .monospacedDigit()
-                        .foregroundStyle(.graphite)
+                        .foregroundStyle(DS.Colors.inkMuted)
                 } label: {
                     HStack(spacing: 8) {
                         Circle()
-                            .fill(item.toStatus.accentColor)
+                            .fill(item.toStatus.color)
                             .frame(width: 7, height: 7)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(item.toStatus.label)
-                                .font(.system(.body, design: .rounded, weight: .semibold))
+                                .textRole(.row)
                             if item.source == .email {
                                 Text("From an email")
-                                    .font(.caption)
-                                    .foregroundStyle(.graphite)
+                                    .textRole(.caption)
+                                    .foregroundStyle(DS.Colors.inkMuted)
                             }
                         }
                     }
@@ -259,19 +248,16 @@ private struct DocumentRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            TintedIconTile(
-                systemName: isSaved ? "doc.richtext.fill" : "arrow.down.doc",
-                color: isSaved ? DS.Colors.green : DS.Colors.slate
-            )
+            RowIcon(isSaved ? "doc.richtext" : "arrow.down.doc")
             VStack(alignment: .leading, spacing: 3) {
                 Text(document.title)
-                    .font(.system(.body, design: .rounded, weight: .semibold))
+                    .textRole(.row)
                 Text(detail)
-                    .font(.footnote)
+                    .textRole(.caption)
                     .monospacedDigit()
-                    .foregroundStyle(.graphite)
+                    .foregroundStyle(DS.Colors.inkMuted)
             }
-            .foregroundStyle(isSaved ? .ink : .graphite)
+            .foregroundStyle(isSaved ? DS.Colors.ink : DS.Colors.inkMuted)
         }
     }
 
@@ -302,7 +288,7 @@ private struct FollowUpPicker: View {
             .datePickerStyle(.graphical)
             .padding(.horizontal)
             .frame(maxHeight: .infinity, alignment: .top)
-            .background(Color.paper)
+            .background(DS.Colors.canvas)
             .navigationTitle("Follow up on")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

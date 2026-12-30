@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ApplicationsView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var search = ""
     @State private var showsClosed = false
     /// A code read in Settings, kept until that sheet is gone: iOS shows one at a time.
@@ -52,11 +53,12 @@ struct ApplicationsView: View {
                                         Task { await model.allowReminders() }
                                     } label: {
                                         Label("Remind me on this iPhone", systemImage: "bell.badge")
-                                            .font(.system(.subheadline, design: .rounded, weight: .semibold))
+                                            .textRole(.secondary)
+                                            .fontWeight(.medium)
                                     }
                                 }
                             } header: {
-                                SectionTitle("Follow up", count: due.count, dotColor: DS.Colors.amber)
+                                SectionTitle("Follow up", count: due.count)
                             }
                         }
                         ForEach(ApplicationStatus.byProgress.filter { !$0.isClosed }, id: \.self) { status in
@@ -65,9 +67,9 @@ struct ApplicationsView: View {
                         closedSection(from: filtered)
                     }
                 }
-                .listRowBackground(Color.sheet)
+                .paperRows()
             }
-            .onPaper()
+            .onCanvas()
             .navigationTitle("Applications")
             .navigationDestination(for: Int.self) { ApplicationView(id: $0) }
             .searchable(text: $search, prompt: "Company, role, or keyword")
@@ -76,11 +78,7 @@ struct ApplicationsView: View {
                 await Task { await model.sync() }.value
             }
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Text("stint")
-                        .font(.system(size: 15, weight: .bold, design: .monospaced))
-                        .foregroundStyle(.ink)
-                }
+                wordmark
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Settings", systemImage: "gearshape") { model.isShowingSettings = true }
                 }
@@ -91,6 +89,20 @@ struct ApplicationsView: View {
             } content: {
                 SettingsView { toPair = $0 }
             }
+        }
+    }
+
+    /// The name, not a button, so it doesn't sit in the glass of one.
+    @ToolbarContentBuilder
+    private var wordmark: some ToolbarContent {
+        let name = Text("stint")
+            .textRole(.heading)
+            .foregroundStyle(DS.Colors.ink)
+            .fixedSize()
+        if #available(iOS 26, *) {
+            ToolbarItem(placement: .topBarLeading) { name }.sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: .topBarLeading) { name }
         }
     }
 
@@ -107,7 +119,7 @@ struct ApplicationsView: View {
                 Text("Open Stint on your Mac and check that both are on the same Wi-Fi.")
             } actions: {
                 Button("Try again") { Task { await model.sync() } }
-                    .buttonStyle(TactilePrimaryButtonStyle())
+                    .buttonStyle(PrimaryButtonStyle())
             }
         } else {
             HStack { Spacer(); ProgressView("Copying your applications…"); Spacer() }
@@ -122,7 +134,7 @@ struct ApplicationsView: View {
             Section {
                 ForEach(applications) { ApplicationRow(application: $0) }
             } header: {
-                SectionTitle(status.label, count: applications.count, dotColor: status.accentColor)
+                SectionTitle(status.label, count: applications.count, dot: status.color)
             }
         }
     }
@@ -136,19 +148,21 @@ struct ApplicationsView: View {
                     ForEach(applications) { ApplicationRow(application: $0) }
                     if showsClosed && trimmedSearch.isEmpty {
                         Button("Hide closed") {
-                            withAnimation(DS.Motion.card) { showsClosed = false }
+                            withAnimation(reduceMotion ? DS.Motion.fade : DS.Motion.slide) { showsClosed = false }
                         }
-                        .font(.system(.subheadline, design: .rounded, weight: .semibold))
-                        .foregroundStyle(.graphite)
+                        .textRole(.secondary)
+                        .fontWeight(.medium)
+                        .foregroundStyle(DS.Colors.inkMuted)
                     }
                 } else {
                     Button("Show \(applications.count) closed") {
-                        withAnimation(DS.Motion.card) { showsClosed = true }
+                        withAnimation(reduceMotion ? DS.Motion.fade : DS.Motion.slide) { showsClosed = true }
                     }
-                    .font(.system(.subheadline, design: .rounded, weight: .semibold))
+                    .textRole(.secondary)
+                    .fontWeight(.medium)
                 }
             } header: {
-                SectionTitle("Closed", count: applications.count, dotColor: Color.inkFaint)
+                SectionTitle("Closed", count: applications.count, dot: DS.Stage.ghosted)
             }
         }
     }
@@ -158,7 +172,7 @@ struct ApplicationsView: View {
     }
 }
 
-/// Top-lit graphite summary card showing open counts and categorical progress slivers.
+/// How many applications are open, and a bar with each stage in its own colour.
 private struct PipelineSummaryCard: View {
     let applications: [JobApplication]
 
@@ -166,41 +180,33 @@ private struct PipelineSummaryCard: View {
     private var interviews: Int { applications.filter { $0.status == .interview }.count }
     private var offers: Int { applications.filter { $0.status == .offer }.count }
 
+    /// The bar in words.
+    private var spoken: String {
+        let stages = ApplicationStatus.byProgress.filter { !$0.isClosed }.compactMap { stage in
+            let count = open.filter { $0.status == stage }.count
+            return count == 0 ? nil : "\(count) \(stage.label)"
+        }
+        return "Active pipeline: \(open.count) open. \(stages.formatted(.list(type: .and)))"
+    }
+
     var body: some View {
         let total = max(1, applications.count)
         let activeStages: [ApplicationStatus] = [.offer, .interview, .assessment, .applied, .saved]
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("ACTIVE PIPELINE")
-                        .font(.system(size: 10.5, weight: .bold, design: .rounded))
-                        .tracking(0.8)
-                        .foregroundStyle(.inkFaint)
+                    Text("Active pipeline")
+                        .textRole(.caption)
+                        .foregroundStyle(DS.Colors.inkMuted)
                     Text("\(open.count) open")
-                        .font(.system(.title2, design: .rounded, weight: .bold))
+                        .textRole(.title)
                         .monospacedDigit()
-                        .foregroundStyle(.ink)
+                        .foregroundStyle(DS.Colors.ink)
                 }
                 Spacer()
                 HStack(spacing: 6) {
-                    if interviews > 0 {
-                        Text("\(interviews) interview")
-                            .font(.system(.caption2, design: .rounded, weight: .bold))
-                            .monospacedDigit()
-                            .foregroundStyle(.lockAmber)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(DS.Colors.amber.opacity(0.15), in: Capsule())
-                    }
-                    if offers > 0 {
-                        Text("\(offers) offer")
-                            .font(.system(.caption2, design: .rounded, weight: .bold))
-                            .monospacedDigit()
-                            .foregroundStyle(.greenLift)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(DS.Colors.green.opacity(0.15), in: Capsule())
-                    }
+                    if interviews > 0 { Chip("\(interviews) interview", dot: DS.Stage.interview) }
+                    if offers > 0 { Chip("\(offers) offer", dot: DS.Stage.offer) }
                 }
             }
             GeometryReader { geo in
@@ -209,7 +215,7 @@ private struct PipelineSummaryCard: View {
                         let count = applications.filter { $0.status == stage }.count
                         let ratio = count > 0 ? CGFloat(count) / CGFloat(total) : 0.015
                         Capsule()
-                            .fill(stage.accentColor.opacity(count > 0 ? 1 : 0.25))
+                            .fill(stage.color.opacity(count > 0 ? 1 : 0.25))
                             .frame(width: max(6, (geo.size.width - 12) * ratio))
                     }
                 }
@@ -217,7 +223,9 @@ private struct PipelineSummaryCard: View {
             .frame(height: 6)
         }
         .padding(18)
-        .topLitCard(radius: DS.Radius.card, accent: offers > 0 ? DS.Colors.green : nil)
+        .paperCard()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken)
     }
 }
 
@@ -228,22 +236,23 @@ struct SyncLine: View {
     var body: some View {
         TimelineView(.everyMinute) { context in
             HStack(spacing: 6) {
-                Circle()
-                    .fill(dotColor)
-                    .frame(width: 7, height: 7)
+                Image(systemName: icon)
+                    .font(.system(.caption2, weight: .semibold))
+                    .foregroundStyle(DS.Colors.ink)
+                    .accessibilityHidden(true)
                 Text(text(now: context.date))
-                    .font(.system(.footnote, design: .rounded, weight: .medium))
+                    .textRole(.caption)
                     .monospacedDigit()
-                    .foregroundStyle(.graphite)
+                    .foregroundStyle(DS.Colors.inkMuted)
             }
         }
     }
 
-    private var dotColor: Color {
+    private var icon: String {
         switch model.syncState {
-        case .syncing: DS.Colors.blue
-        case .failed: DS.Colors.amber
-        case .idle: model.syncedAt == nil ? Color.inkFaint : DS.Colors.green
+        case .syncing: "arrow.triangle.2.circlepath"
+        case .failed: "exclamationmark.triangle"
+        case .idle: model.syncedAt == nil ? "circle.dashed" : "checkmark"
         }
     }
 
@@ -265,27 +274,26 @@ struct SyncLine: View {
 private struct FollowUpRow: View {
     let application: JobApplication
     @Environment(AppModel.self) private var model
+    @AppStorage(Accent.key) private var accent = Accent.ink
 
     var body: some View {
         NavigationLink(value: application.id) {
             HStack(spacing: 12) {
                 let late = application.nextFollowUpAt.map { Calendar.current.days(from: model.today, to: $0) < 0 } ?? false
-                TintedIconTile(
-                    systemName: late ? "exclamationmark.clock.fill" : "clock.fill",
-                    color: late ? DS.Colors.red : DS.Colors.amber
-                )
+                RowIcon(late ? "exclamationmark.triangle" : "clock")
                 VStack(alignment: .leading, spacing: 3) {
                     Text(application.company)
-                        .font(.system(.headline, design: .rounded, weight: .semibold))
-                        .foregroundStyle(.ink)
+                        .textRole(.heading)
+                        .foregroundStyle(DS.Colors.ink)
                     if let date = application.nextFollowUpAt {
                         Text(DayText.followUp(date, now: model.today))
-                            .font(.system(.subheadline, design: .rounded, weight: .medium))
+                            .textRole(.secondary)
                             .monospacedDigit()
-                            .foregroundStyle(late ? .redPencil : .lockAmber)
+                            .fontWeight(late ? .semibold : .regular)
+                            .foregroundStyle(late ? DS.Colors.ink : DS.Colors.inkMuted)
                     }
                     if application.isSample {
-                        Text("Sample").font(.footnote).foregroundStyle(.graphite)
+                        Text("Sample").textRole(.caption).foregroundStyle(DS.Colors.inkMuted)
                     }
                 }
             }
@@ -293,11 +301,11 @@ private struct FollowUpRow: View {
         }
         .swipeActions {
             Button("Done", systemImage: "checkmark") { model.setFollowUp(application.id, to: nil) }
-                .tint(DS.Colors.green)
+                .tint(accent.underWhite)
             Button("In 3 days", systemImage: "clock") {
                 model.setFollowUp(application.id, to: Calendar.current.morning(inDays: 3, from: .now))
             }
-            .tint(DS.Colors.amber)
+            .tint(DS.Colors.control)
         }
     }
 }
@@ -311,25 +319,19 @@ private struct ApplicationRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(application.company)
-                        .font(.system(.headline, design: .rounded, weight: .semibold))
-                        .foregroundStyle(.ink)
+                        .textRole(.heading)
+                        .foregroundStyle(DS.Colors.ink)
                     if application.isSample {
-                        Text("SAMPLE")
-                            .font(.system(size: 9.5, weight: .heavy, design: .rounded))
-                            .tracking(0.6)
-                            .foregroundStyle(.graphite)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Color.well, in: Capsule())
+                        Chip("Sample")
                     }
                 }
                 Text(application.role)
-                    .font(.subheadline)
-                    .foregroundStyle(.graphite)
+                    .textRole(.secondary)
+                    .foregroundStyle(DS.Colors.inkMuted)
                 if model.hasPendingChange(application.id) {
                     Label("Change waiting to sync", systemImage: "arrow.triangle.2.circlepath")
-                        .font(.system(.caption, design: .rounded, weight: .medium))
-                        .foregroundStyle(.lockAmber)
+                        .textRole(.caption)
+                        .foregroundStyle(DS.Colors.ink)
                 }
             }
             .padding(.vertical, 2)

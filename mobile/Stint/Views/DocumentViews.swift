@@ -18,9 +18,9 @@ struct PDFScreen: View {
                 ContentUnavailableView(
                     "Couldn't open this PDF", systemImage: "doc.text",
                     description: Text("Pull down on Applications to download it again from your Mac."))
-                    .background(Color.paper)
+                    .background(DS.Colors.canvas)
             } else {
-                Color.paper
+                DS.Colors.canvas
             }
         }
         .onAppear {
@@ -50,7 +50,7 @@ private struct PDFPages: UIViewRepresentable {
     func makeUIView(context: Context) -> PDFView {
         let view = PDFView()
         view.autoScales = true
-        view.backgroundColor = UIColor(Color.paper)
+        view.backgroundColor = UIColor(DS.Colors.canvas)
         view.document = pdf
         return view
     }
@@ -81,41 +81,41 @@ struct BriefView: View {
             Group {
                 if !brief.notes.isEmpty {
                     Section {
-                        ForEach(brief.notes, id: \.self) { Text($0).foregroundStyle(.lockAmber) }
+                        ForEach(brief.notes, id: \.self) { Label($0, systemImage: "exclamationmark.triangle") }
                     }
                 }
-                group(.missing, "Gaps", DS.Colors.red, "They ask for these and your resume doesn't show them. Have an honest answer ready.")
-                group(.cut, "Left out of this version", DS.Colors.blue, "These are in your full resume, so you can bring them up.")
-                group(.shown, "On your resume", DS.Colors.green, "Expect questions about each of these.")
+                group(.missing, "Gaps", "They ask for these and your resume doesn't show them. Have an honest answer ready.")
+                group(.cut, "Left out of this version", "These are in your full resume, so you can bring them up.")
+                group(.shown, "On your resume", "Expect questions about each of these.")
             }
-            .listRowBackground(Color.sheet)
+            .paperRows()
         }
-        .onPaper()
+        .onCanvas()
         .navigationTitle("Interview at \(company)")
         .navigationBarTitleDisplayMode(.inline)
     }
 
     @ViewBuilder
-    private func group(_ coverage: InterviewBrief.Coverage, _ title: String, _ dot: Color, _ hint: String) -> some View {
+    private func group(_ coverage: InterviewBrief.Coverage, _ title: String, _ hint: String) -> some View {
         let points = brief.points.filter { $0.coverage == coverage }
         if !points.isEmpty {
             Section {
                 ForEach(points, id: \.keyword) { point in
                     VStack(alignment: .leading, spacing: 5) {
                         Text(point.keyword)
-                            .font(.system(.headline, design: .rounded, weight: .bold))
-                            .foregroundStyle(.ink)
+                            .textRole(.heading)
+                            .foregroundStyle(DS.Colors.ink)
                         ForEach(point.evidenceLines, id: \.self) { line in
                             Text(line)
-                                .font(.subheadline)
-                                .foregroundStyle(.graphite)
+                                .textRole(.secondary)
+                                .foregroundStyle(DS.Colors.inkMuted)
                         }
                     }
                     .padding(.vertical, 2)
                     .accessibilityElement(children: .combine)
                 }
             } header: {
-                SectionTitle(title, count: points.count, dotColor: dot)
+                SectionTitle(title, count: points.count)
             } footer: {
                 Text(hint)
             }
@@ -134,12 +134,12 @@ struct JobDescriptionView: View {
                     switch block {
                     case .heading(let text):
                         Text(ListingText.inline(text))
-                            .font(.system(.title3, design: .rounded, weight: .bold))
+                            .textRole(.heading)
                             .padding(.top, 8)
                             .accessibilityAddTraits(.isHeader)
                     case .bullet(let text, let marker):
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(marker).foregroundStyle(.inkFaint)
+                            Text(marker).foregroundStyle(DS.Colors.inkMuted)
                             Text(ListingText.inline(text))
                         }
                     case .paragraph(let text):
@@ -147,15 +147,15 @@ struct JobDescriptionView: View {
                     }
                 }
             }
-            .foregroundStyle(.ink)
+            .foregroundStyle(DS.Colors.ink)
             .textSelection(.enabled)
             .padding(20)
-            .topLitCard(radius: DS.Radius.card)
+            .paperCard()
             .frame(maxWidth: 640, alignment: .leading)
             .padding(16)
             .frame(maxWidth: .infinity)
         }
-        .background(Color.paper)
+        .background(DS.Colors.canvas)
         .navigationTitle(company)
         .navigationBarTitleDisplayMode(.inline)
     }

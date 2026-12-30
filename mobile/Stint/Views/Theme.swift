@@ -1,250 +1,295 @@
 import SwiftUI
 
-/// Soft-Tactile Graphite Design System tokens (Section 13.3).
+/// Black, white and grey, with the same values as the tokens in web/src/app/globals.css.
+/// Colour is content: the stage of an application, errors, and the accent you choose.
 enum DS {
     enum Colors {
-        static let groundDark = Color(hex: 0x1F1F23)
-        static let raisedDark = Color(hex: 0x2B2B30)
-        static let sheetDark = Color(hex: 0x2C2C30)
-        static let wellDark = Color(hex: 0x3A3A40)
+        // Surfaces, from the back to the front
+        static let canvas = Color(light: 0xE9E9ECFF, dark: 0x0B0B0CFF)
+        static let paper = Color(light: 0xFFFFFFFF, dark: 0x1A1A1CFF)
+        static let fill = Color(light: 0xEEEEF0FF, dark: 0x2A2A2DFF)
 
-        static let groundLight = Color(hex: 0xF2F2F7)
-        static let raisedLight = Color(hex: 0xFFFFFF)
-        static let wellLight = Color(hex: 0xE4E4E9)
+        // Ink. With Increase Contrast, muted text becomes ink and lines become the control line.
+        static let ink = Color(light: 0x1D1D1FFF, dark: 0xF5F5F7FF)
+        static let inkMuted = Color(light: 0x5C5C61FF, dark: 0xAEAEB4FF, highContrast: (light: 0x1D1D1FFF, dark: 0xF5F5F7FF))
+        static let alert = Color(light: 0xA3231DFF, dark: 0xFF9C94FF)
 
-        // Semantic Accents
-        static let green = Color(hex: 0x22C55E)
-        static let iosGreen = Color(hex: 0x30D158)
-        static let greenLift = Color(hex: 0x6EE7A0)
-        static let amber = Color(hex: 0xFF9F0A)
-        static let orange = Color(hex: 0xFF9230)
-        static let red = Color(hex: 0xFF453A)
-        static let destructive = Color(hex: 0xFF5A52)
-        static let gold = Color(hex: 0xF5B301)
+        // Controls
+        static let signal = Color(light: 0x1D1D1FFF, dark: 0xF5F5F7FF)
+        static let onSignal = Color(light: 0xFFFFFFFF, dark: 0x1D1D1FFF)
+        static let control = Color(light: 0x85858BFF, dark: 0x7C7C82FF)
 
-        // Categorical Accents
-        static let blue = Color(hex: 0x3B82F6)
-        static let cyan = Color(hex: 0x06B6D4)
-        static let teal = Color(hex: 0x14B8A6)
-        static let sage = Color(hex: 0x5FC69A)
-        static let coral = Color(hex: 0xF0735F)
-        static let purple = Color(hex: 0xA855F7)
-        static let indigo = Color(hex: 0x6366F1)
-        static let slate = Color(hex: 0x64748B)
+        // Lines
+        static let hairline = Color(light: 0x1D1D1F1A, dark: 0xFFFFFF1F, highContrast: (light: 0x85858BFF, dark: 0x7C7C82FF))
+        static let edge = Color(light: 0x1D1D1F14, dark: 0xFFFFFF1A, highContrast: (light: 0x85858BFF, dark: 0x7C7C82FF))
+    }
+
+    /// The stage of an application, on its dots and bars only. Its name is always next to them.
+    enum Stage {
+        static let saved = Color(light: 0x64748BFF, dark: 0x64748BFF)
+        static let applied = Color(light: 0x3B82F6FF, dark: 0x3B82F6FF)
+        static let assessment = Color(light: 0xA855F7FF, dark: 0xA855F7FF)
+        static let interview = Color(light: 0xFF9F0AFF, dark: 0xFF9F0AFF)
+        static let offer = Color(light: 0x22C55EFF, dark: 0x22C55EFF)
+        static let rejected = Color(light: 0xF0735FFF, dark: 0xF0735FFF)
+        static let ghosted = Color(light: 0x84848BFF, dark: 0x71737CFF)
     }
 
     enum Radius {
-        static let heatmapCell: CGFloat = 2.73
-        static let microIcon: CGFloat = 6
-        static let iconTile: CGFloat = 10
-        static let action: CGFloat = 14
-        static let popover: CGFloat = 15.5
-        static let well: CGFloat = 20
-        static let sheet: CGFloat = 22
-        static let card: CGFloat = 24
-        static let heroCard: CGFloat = 28
+        static let tile: CGFloat = 8
+        static let card: CGFloat = 14
+        static let panel: CGFloat = 18
     }
 
     enum Motion {
-        static let standard = Animation.spring(response: 0.42, dampingFraction: 0.82)
-        static let card = Animation.spring(response: 0.45, dampingFraction: 0.90)
-        static let progress = Animation.spring(response: 0.42, dampingFraction: 0.78)
+        /// Presses, and anything that answers a touch.
+        static let press = Animation.timingCurve(0.23, 1, 0.32, 1, duration: 0.16)
+        /// Something sliding to its new place.
+        static let slide = Animation.timingCurve(0.32, 0.72, 0, 1, duration: 0.28)
+        /// Used instead of the others with Reduce Motion.
+        static let fade = Animation.easeOut(duration: 0.2)
     }
 }
 
-extension Color {
-    init(hex: UInt32, opacity: Double = 1.0) {
-        self.init(
-            .sRGB,
-            red: Double((hex >> 16) & 0xFF) / 255,
-            green: Double((hex >> 8) & 0xFF) / 255,
-            blue: Double(hex & 0xFF) / 255,
-            opacity: opacity
-        )
-    }
+// MARK: - Accent
 
-    /// Adaptive Soft-Tactile Graphite tokens (Dark `#1F1F23`/`#2B2B30`/`#3A3A40`, Light `#F2F2F7`/`#FFFFFF`/`#E4E4E9`).
-    static let paper = Color(light: 0xF2F2F7, dark: 0x1F1F23)
-    static let sheet = Color(light: 0xFFFFFF, dark: 0x2B2B30)
-    static let well = Color(light: 0xE4E4E9, dark: 0x3A3A40)
-    static let ink = Color(light: 0x1C1C1E, dark: 0xF3F4F6)
-    static let graphite = Color(light: 0x55565E, dark: 0xA1A3AC)
-    static let inkFaint = Color(light: 0x84848B, dark: 0x71737C)
-    static let bluePencil = Color(light: 0x2563EB, dark: 0x60A5FA)
-    static let redPencil = Color(light: 0xDC2626, dark: 0xFF5A52)
-    static let lockAmber = Color(light: 0xC2410C, dark: 0xFF9F0A)
-    static let greenLift = Color(light: 0x15803D, dark: 0x6EE7A0)
-    static let hairSoft = Color(uiColor: UIColor { traits in
-        traits.userInterfaceStyle == .dark
-            ? UIColor.white.withAlphaComponent(0.06)
-            : UIColor.black.withAlphaComponent(0.06)
-    })
+/// What can be pressed, in the colour chosen in Settings. The names and values are the web app's.
+enum Accent: String, CaseIterable {
+    case ink, blue, teal, green, purple, pink
 
-    private init(light: UInt32, dark: UInt32) {
-        self.init(uiColor: UIColor { traits in
-            let hex = traits.userInterfaceStyle == .dark ? dark : light
-            return UIColor(
-                red: CGFloat(hex >> 16 & 0xFF) / 255,
-                green: CGFloat(hex >> 8 & 0xFF) / 255,
-                blue: CGFloat(hex & 0xFF) / 255,
-                alpha: 1
-            )
-        })
-    }
-}
+    static let key = "accent"
 
-extension ShapeStyle where Self == Color {
-    static var paper: Color { Color.paper }
-    static var sheet: Color { Color.sheet }
-    static var well: Color { Color.well }
-    static var ink: Color { Color.ink }
-    static var graphite: Color { Color.graphite }
-    static var inkFaint: Color { Color.inkFaint }
-    static var bluePencil: Color { Color.bluePencil }
-    static var redPencil: Color { Color.redPencil }
-    static var lockAmber: Color { Color.lockAmber }
-    static var greenLift: Color { Color.greenLift }
-}
-
-extension ApplicationStatus {
-    var accentColor: Color {
+    var name: String {
         switch self {
-        case .saved: DS.Colors.slate
-        case .applied: DS.Colors.blue
-        case .assessment: DS.Colors.purple
-        case .interview: DS.Colors.amber
-        case .offer: DS.Colors.green
-        case .ghosted: Color.inkFaint
-        case .rejected: DS.Colors.coral
+        case .ink: "Black and white"
+        case .blue: "Blue"
+        case .teal: "Teal"
+        case .green: "Green"
+        case .purple: "Purple"
+        case .pink: "Pink"
+        }
+    }
+
+    /// Text, icons and the main button, whose label is `DS.Colors.onSignal`.
+    var color: Color {
+        switch self {
+        case .ink: DS.Colors.signal
+        case .blue: Color(light: 0x1D4ED8FF, dark: 0x93B4FFFF)
+        case .teal: Color(light: 0x0F766EFF, dark: 0x6FD6C8FF)
+        case .green: Color(light: 0x15803DFF, dark: 0x7BD88FFF)
+        case .purple: Color(light: 0x7E22CEFF, dark: 0xC9A6FFFF)
+        case .pink: Color(light: 0xB0157AFF, dark: 0xFF9FD0FF)
+        }
+    }
+
+    /// For the system's own controls that always put white on their colour, also in the dark.
+    var underWhite: Color {
+        switch self {
+        case .ink: Color(light: 0x1D1D1FFF, dark: 0x5C5C61FF)
+        case .blue: Color(light: 0x1D4ED8FF, dark: 0x1D4ED8FF)
+        case .teal: Color(light: 0x0F766EFF, dark: 0x0F766EFF)
+        case .green: Color(light: 0x15803DFF, dark: 0x15803DFF)
+        case .purple: Color(light: 0x7E22CEFF, dark: 0x7E22CEFF)
+        case .pink: Color(light: 0xB0157AFF, dark: 0xB0157AFF)
         }
     }
 }
 
-struct TopLitCardModifier: ViewModifier {
-    @Environment(\.colorScheme) private var scheme
-    var cornerRadius: CGFloat = DS.Radius.card
-    var accent: Color?
+// MARK: - Type
 
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        content
-            .background(
-                ZStack {
-                    shape.fill(scheme == .dark ? DS.Colors.raisedDark : DS.Colors.raisedLight)
-                    if scheme == .dark {
-                        shape.fill(
-                            LinearGradient(
-                                colors: [Color.white.opacity(0.055), .clear],
-                                startPoint: .top,
-                                endPoint: UnitPoint(x: 0.5, y: 0.55)
-                            )
-                        )
-                    }
-                }
-            )
-            .overlay(
-                shape.strokeBorder(
-                    LinearGradient(
-                        colors: borderColors,
-                        startPoint: .top,
-                        endPoint: .bottom
-                    ),
-                    lineWidth: 1
-                )
-            )
-    }
+/// The system font at Dynamic Type sizes. Titles are set tighter, as on the web.
+enum TextRole {
+    case hero, title, heading, row, body, secondary, caption
 
-    private var borderColors: [Color] {
-        if let accent {
-            return [accent.opacity(0.45), accent.opacity(0.18)]
+    var font: Font {
+        switch self {
+        case .hero: .system(.largeTitle, weight: .semibold)
+        case .title: .system(.title2, weight: .semibold)
+        case .heading: .system(.headline, weight: .semibold)
+        case .row: .system(.body, weight: .medium)
+        case .body: .system(.body)
+        case .secondary: .system(.subheadline)
+        case .caption: .system(.footnote)
         }
-        return scheme == .dark
-            ? [Color.white.opacity(0.11), Color.white.opacity(0.02)]
-            : [Color(hex: 0x14161C).opacity(0.06), Color(hex: 0x14161C).opacity(0.13)]
+    }
+
+    var tracking: CGFloat {
+        switch self {
+        case .hero: -0.8
+        case .title: -0.4
+        case .heading: -0.2
+        default: 0
+        }
     }
 }
 
-/// 32x32 category-tinted rounded icon tile (`10pt` continuous corners, 16% tint fill).
-struct TintedIconTile: View {
-    let systemName: String
-    let color: Color
-    var size: CGFloat = 32
+// MARK: - Surfaces
 
-    var body: some View {
-        Image(systemName: systemName)
-            .font(.system(size: size * 0.46, weight: .semibold))
-            .foregroundStyle(color)
-            .frame(width: size, height: size)
-            .background(
-                color.opacity(0.16),
-                in: RoundedRectangle(cornerRadius: DS.Radius.iconTile, style: .continuous)
-            )
-    }
-}
+private struct Glass<S: InsettableShape>: ViewModifier {
+    let shape: S
 
-/// Tactile primary brand action button (`#22C55E`, 14pt continuous radius, rounded bold label).
-struct TactilePrimaryButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(.body, design: .rounded, weight: .bold))
-            .foregroundStyle(Color(hex: 0x0B1F12))
-            .padding(.horizontal, 18)
-            .padding(.vertical, 13)
-            .background(
-                DS.Colors.green.opacity(configuration.isPressed ? 0.85 : 1),
-                in: RoundedRectangle(cornerRadius: DS.Radius.action, style: .continuous)
-            )
-            .scaleEffect(configuration.isPressed ? 0.985 : 1)
-            .animation(DS.Motion.standard, value: configuration.isPressed)
-    }
-}
-
-/// Section headers: rounded bold display typography with optional trailing tabular count capsule.
-struct SectionTitle: View {
-    let text: String
-    var count: Int?
-    var dotColor: Color?
-
-    init(_ text: String, count: Int? = nil, dotColor: Color? = nil) {
-        self.text = text
-        self.count = count
-        self.dotColor = dotColor
-    }
-
-    var body: some View {
-        HStack(spacing: 8) {
-            if let dotColor {
-                Circle()
-                    .fill(dotColor)
-                    .frame(width: 8, height: 8)
-            }
-            Text(text)
-                .font(.system(.headline, design: .rounded, weight: .bold))
-                .foregroundStyle(.ink)
-                .textCase(nil)
-            Spacer()
-            if let count {
-                Text(count, format: .number)
-                    .font(.system(.caption2, design: .rounded, weight: .bold))
-                    .monospacedDigit()
-                    .foregroundStyle(.graphite)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Color.well, in: Capsule())
-            }
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(iOS 26, *) {
+            content.glassEffect(.regular, in: shape)
+        } else {
+            // The shadow belongs to the glass. On `content` it would also fall from the words.
+            content
+                .background { shape.fill(.regularMaterial).shadow(color: .black.opacity(0.18), radius: 17, y: 8) }
+                .overlay(shape.strokeBorder(DS.Colors.edge, lineWidth: 0.5))
         }
     }
 }
 
 extension View {
-    func topLitCard(radius: CGFloat = DS.Radius.card, accent: Color? = nil) -> some View {
-        modifier(TopLitCardModifier(cornerRadius: radius, accent: accent))
+    func textRole(_ role: TextRole) -> some View { font(role.font).tracking(role.tracking) }
+
+    /// For what floats over content. Never behind a list or a page of text.
+    func glass<S: InsettableShape>(in shape: S) -> some View { modifier(Glass(shape: shape)) }
+
+    /// For what is read: a sheet of paper on the canvas.
+    func paperCard(radius: CGFloat = DS.Radius.panel) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return background { shape.fill(DS.Colors.paper).shadow(color: .black.opacity(0.06), radius: 8, y: 4) }
+            .overlay(shape.strokeBorder(DS.Colors.edge))
     }
 
-    /// Lists sit on flat graphite ground (`#1F1F23` / `#F2F2F7`) instead of system grey.
-    func onPaper() -> some View {
-        scrollContentBackground(.hidden)
-            .background(Color.paper)
-            .listRowSeparatorTint(Color.hairSoft)
+    /// A list or form on the canvas instead of the system's background.
+    func onCanvas() -> some View {
+        scrollContentBackground(.hidden).background(DS.Colors.canvas)
+    }
+
+    /// The rows of such a list.
+    func paperRows() -> some View {
+        listRowBackground(DS.Colors.paper).listRowSeparatorTint(DS.Colors.hairline)
+    }
+}
+
+// MARK: - Buttons
+
+/// One per screen: the filled capsule, in the accent.
+struct PrimaryButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { Filled(configuration: configuration) }
+
+    private struct Filled: View {
+        let configuration: ButtonStyleConfiguration
+        @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        var body: some View {
+            configuration.label
+                .fontWeight(.semibold)
+                .foregroundStyle(DS.Colors.onSignal)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 48)
+                .background(.tint, in: Capsule())
+                .contentShape(Capsule())
+                .opacity(!isEnabled ? 0.6 : configuration.isPressed && reduceMotion ? 0.8 : 1)
+                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+                .animation(DS.Motion.press, value: configuration.isPressed)
+        }
+    }
+}
+
+// MARK: - Small parts
+
+extension ApplicationStatus {
+    var color: Color {
+        switch self {
+        case .saved: DS.Stage.saved
+        case .applied: DS.Stage.applied
+        case .assessment: DS.Stage.assessment
+        case .interview: DS.Stage.interview
+        case .offer: DS.Stage.offer
+        case .ghosted: DS.Stage.ghosted
+        case .rejected: DS.Stage.rejected
+        }
+    }
+}
+
+/// A fact in a word or two, with the dot of a stage where it names one.
+struct Chip: View {
+    let text: String
+    var dot: Color?
+
+    init(_ text: String, dot: Color? = nil) {
+        self.text = text
+        self.dot = dot
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if let dot { Circle().fill(dot).frame(width: 7, height: 7) }
+            Text(text)
+        }
+        .font(.system(.caption, weight: .medium))
+        .monospacedDigit()
+        .foregroundStyle(DS.Colors.ink)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 3)
+        .background(DS.Colors.fill, in: Capsule())
+    }
+}
+
+/// The icon at the start of a row, in ink and in a column of its own.
+struct RowIcon: View {
+    let systemName: String
+
+    init(_ systemName: String) { self.systemName = systemName }
+
+    var body: some View {
+        Image(systemName: systemName)
+            .font(.system(.body, weight: .medium))
+            .foregroundStyle(DS.Colors.ink)
+            .frame(minWidth: 28)
+            .accessibilityHidden(true)
+    }
+}
+
+/// The name of a section, with how many rows it has.
+struct SectionTitle: View {
+    let text: String
+    var count: Int?
+    var dot: Color?
+
+    init(_ text: String, count: Int? = nil, dot: Color? = nil) {
+        self.text = text
+        self.count = count
+        self.dot = dot
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if let dot { Circle().fill(dot).frame(width: 8, height: 8) }
+            Text(text)
+                .textRole(.heading)
+                .foregroundStyle(DS.Colors.ink)
+            Spacer()
+            if let count { Chip(count.formatted()) }
+        }
+        .textCase(nil)
+    }
+}
+
+// MARK: - Colour from hex
+
+extension Color {
+    /// RGBA hex for the light and dark appearance, and for Increase Contrast where it differs.
+    init(light: UInt32, dark: UInt32, highContrast: (light: UInt32, dark: UInt32)? = nil) {
+        self.init(uiColor: UIColor { traits in
+            let isDark = traits.userInterfaceStyle == .dark
+            let pair = traits.accessibilityContrast == .high ? highContrast ?? (light, dark) : (light, dark)
+            return UIColor(rgba: isDark ? pair.1 : pair.0)
+        })
+    }
+}
+
+private extension UIColor {
+    convenience init(rgba: UInt32) {
+        self.init(
+            red: CGFloat(rgba >> 24 & 0xFF) / 255,
+            green: CGFloat(rgba >> 16 & 0xFF) / 255,
+            blue: CGFloat(rgba >> 8 & 0xFF) / 255,
+            alpha: CGFloat(rgba & 0xFF) / 255
+        )
     }
 }

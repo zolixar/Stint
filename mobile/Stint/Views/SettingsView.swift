@@ -7,6 +7,7 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @AppStorage(Accent.key) private var accent = Accent.ink
     @State private var confirmsUnpair = false
     @State private var scans = false
     @State private var scanned: PairingLink?
@@ -18,10 +19,10 @@ struct SettingsView: View {
                 Group {
                     Section {
                         HStack(spacing: 12) {
-                            TintedIconTile(systemName: "laptopcomputer", color: DS.Colors.green)
+                            RowIcon("laptopcomputer")
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(model.connection?.name ?? "")
-                                    .font(.system(.body, design: .rounded, weight: .semibold))
+                                    .textRole(.row)
                                 SyncLine()
                             }
                         }
@@ -29,7 +30,7 @@ struct SettingsView: View {
                             Task { await model.sync() }
                         } label: {
                             Label("Sync now", systemImage: "arrow.clockwise")
-                                .font(.system(.body, design: .rounded, weight: .semibold))
+                                .textRole(.row)
                         }
                         .disabled(model.syncState == .syncing)
                     }
@@ -38,18 +39,18 @@ struct SettingsView: View {
                         case nil: ProgressView()
                         case .allowed:
                             HStack(spacing: 12) {
-                                TintedIconTile(systemName: "bell.badge.fill", color: DS.Colors.green)
+                                RowIcon("bell.badge.fill")
                                 Text("Follow-up reminders are on")
-                                    .font(.system(.body, design: .rounded, weight: .medium))
+                                    .textRole(.row)
                             }
                         case .notAsked:
                             Button {
                                 Task { await model.allowReminders() }
                             } label: {
                                 HStack(spacing: 12) {
-                                    TintedIconTile(systemName: "bell.badge", color: DS.Colors.amber)
+                                    RowIcon("bell.badge")
                                     Text("Turn on follow-up reminders")
-                                        .font(.system(.body, design: .rounded, weight: .semibold))
+                                        .textRole(.row)
                                 }
                             }
                         case .denied:
@@ -59,9 +60,9 @@ struct SettingsView: View {
                                 }
                             } label: {
                                 HStack(spacing: 12) {
-                                    TintedIconTile(systemName: "bell.slash", color: DS.Colors.red)
+                                    RowIcon("bell.slash")
                                     Text("Allow notifications in Settings")
-                                        .font(.system(.body, design: .rounded, weight: .semibold))
+                                        .textRole(.row)
                                 }
                             }
                         }
@@ -69,14 +70,21 @@ struct SettingsView: View {
                         Text("Reminders go off at 9 am on the day, or at the time set on your Mac, even without a connection. A date you set on your Mac reaches this iPhone the next time you open Stint here.")
                     }
                     Section {
+                        AccentPicker(accent: $accent)
+                    } header: {
+                        SectionTitle("Accent color")
+                    } footer: {
+                        Text("For buttons and links on this iPhone. The stages keep their own colors.")
+                    }
+                    Section {
                         if CodeScanner.isSupported {
                             Button {
                                 scans = true
                             } label: {
                                 HStack(spacing: 12) {
-                                    TintedIconTile(systemName: "qrcode.viewfinder", color: DS.Colors.blue)
+                                    RowIcon("qrcode.viewfinder")
                                     Text("Scan a new code")
-                                        .font(.system(.body, design: .rounded, weight: .semibold))
+                                        .textRole(.row)
                                 }
                             }
                         }
@@ -84,8 +92,10 @@ struct SettingsView: View {
                             PasteButton(payloadType: String.self) { strings in
                                 Task { @MainActor in paste(strings.first ?? "") }
                             }
+                            .buttonBorderShape(.capsule)
+                            .tint(accent.underWhite)
                         }
-                        if let problem { Text(problem).foregroundStyle(.redPencil) }
+                        if let problem { Text(problem).foregroundStyle(DS.Colors.alert) }
                     } header: {
                         SectionTitle("Pair again")
                     } footer: {
@@ -96,19 +106,19 @@ struct SettingsView: View {
                             confirmsUnpair = true
                         } label: {
                             HStack(spacing: 12) {
-                                TintedIconTile(systemName: "trash", color: DS.Colors.destructive)
+                                RowIcon("trash")
                                 Text("Unpair this iPhone")
-                                    .font(.system(.body, design: .rounded, weight: .semibold))
-                                    .foregroundStyle(.redPencil)
+                                    .textRole(.row)
+                                    .foregroundStyle(DS.Colors.alert)
                             }
                         }
                     } footer: {
                         Text("Erases the applications and PDFs on this iPhone. Nothing on your Mac changes.")
                     }
                 }
-                .listRowBackground(Color.sheet)
+                .paperRows()
             }
-            .onPaper()
+            .onCanvas()
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -146,5 +156,42 @@ struct SettingsView: View {
     private func pair(_ link: PairingLink) {
         onPair(link)
         dismiss()
+    }
+}
+
+/// One circle for each accent, with a mark in the chosen one. Its name is written above them.
+private struct AccentPicker: View {
+    @Binding var accent: Accent
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(accent.name)
+                .textRole(.row)
+                .foregroundStyle(DS.Colors.ink)
+                .accessibilityHidden(true)
+            HStack(spacing: 0) {
+                ForEach(Accent.allCases, id: \.self) { option in
+                    Button { accent = option } label: {
+                        Circle()
+                            .fill(option.color)
+                            .frame(width: 30, height: 30)
+                            .overlay {
+                                if option == accent {
+                                    Image(systemName: "checkmark")
+                                        .font(.system(size: 13, weight: .bold))
+                                        .foregroundStyle(DS.Colors.onSignal)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(option.name)
+                    .accessibilityAddTraits(option == accent ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal, -8)
+        }
+        .sensoryFeedback(.selection, trigger: accent)
     }
 }
