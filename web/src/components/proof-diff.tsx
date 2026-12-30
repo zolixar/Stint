@@ -60,7 +60,7 @@ export function ProofDiff({
         <span className="md:px-3">
           {anyChange && anySame && (
             <label className="capsule">
-              <input type="checkbox" className="only-changes size-3.5 accent-signal" />
+              <input type="checkbox" className="only-changes size-3.5" />
               Changes only
             </label>
           )}

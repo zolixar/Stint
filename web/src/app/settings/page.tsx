@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 
 import { loadSample, removeSample } from "@/app/actions";
+import { AccentSetting } from "@/components/accent-setting";
 import { Chip } from "@/components/chip";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { PageHeader } from "@/components/page-header";
@@ -40,6 +41,14 @@ async function Settings() {
         text="An AI model can suggest small changes to your sentences for each job. You approve each one, and Stint blocks any that add something your resume doesn't say."
       >
         <TailoringSettings status={tailoring} />
+      </Section>
+
+      <Section
+        id="accent"
+        title="Accent color"
+        text="For the main button, switches, ticks and the page you're on. Stages, changes and errors keep their own colors."
+      >
+        <AccentSetting />
       </Section>
 
       <Section id="tools" title="Tools Stint uses" text="Free programs that run on this Mac.">

@@ -31,7 +31,7 @@ export function TailoringSettings({ status }: { status: TailoringStatus }) {
             value={value}
             checked={selected}
             onChange={() => setChoice(value)}
-            className="mt-1 size-4 shrink-0 accent-signal"
+            className="mt-1 size-4 shrink-0"
           />
           <span>
             <span className="font-semibold text-ink">{title}</span>

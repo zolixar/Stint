@@ -175,7 +175,7 @@ export function TailorDesk({
                       type="checkbox"
                       checked={on}
                       onChange={() => toggle(e.path)}
-                      className="mt-1 size-4 shrink-0 accent-signal"
+                      className="mt-1 size-4 shrink-0"
                     />
                     <span className="min-w-0 flex-1">
                       <span className="block leading-relaxed text-ink">

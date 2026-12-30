@@ -877,7 +877,7 @@ function Dates({
               type="checkbox"
               checked={ongoing}
               onChange={(e) => change({ end: e.target.checked ? "" : ENDED })}
-              className="size-3.5 accent-signal"
+              className="size-3.5"
             />
             {open}
           </label>

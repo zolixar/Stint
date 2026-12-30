@@ -1,47 +1,13 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
-
+import { preference } from "@/lib/preference";
 import { APPEARANCE_KEY, nextAppearance, toAppearance, type Appearance } from "@/lib/theme";
 
-const EVENT = "stint-theme-change";
-const DARK = "(prefers-color-scheme: dark)";
-
-/** The choice of this visit, for browsers that don't let Stint save one. */
-let unsaved: Appearance | null = null;
-
-function read(): Appearance {
-  if (unsaved) return unsaved;
-  try {
-    return toAppearance(localStorage.getItem(APPEARANCE_KEY));
-  } catch {
-    return "light";
-  }
-}
-
-function apply(appearance: Appearance) {
-  const dark = appearance === "dark" || (appearance === "auto" && matchMedia(DARK).matches);
+const [useAppearance, chooseAppearance] = preference(APPEARANCE_KEY, toAppearance, (appearance) => {
+  const dark =
+    appearance === "dark" || (appearance === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.dataset.theme = dark ? "dark" : "light";
-}
-
-/** The page also follows a choice made in another tab, and the computer when that's the choice. */
-function subscribe(onStoreChange: () => void) {
-  const onStorage = (e: StorageEvent) => {
-    if (e.key !== APPEARANCE_KEY) return;
-    apply(read());
-    onStoreChange();
-  };
-  const onSystem = () => apply(read());
-  const system = matchMedia(DARK);
-  window.addEventListener(EVENT, onStoreChange);
-  window.addEventListener("storage", onStorage);
-  system.addEventListener("change", onSystem);
-  return () => {
-    window.removeEventListener(EVENT, onStoreChange);
-    window.removeEventListener("storage", onStorage);
-    system.removeEventListener("change", onSystem);
-  };
-}
+});
 
 const NAME: Record<Appearance, string> = { light: "Light", dark: "Dark", auto: "System" };
 
@@ -54,22 +20,17 @@ const ICON: Record<Appearance, string> = {
 
 /** Steps through light, dark and the system's setting. */
 export function ThemeToggle() {
-  const appearance = useSyncExternalStore(subscribe, read, () => "light" as const);
+  const appearance = useAppearance();
   const next = nextAppearance(appearance);
   const label = `Appearance: ${NAME[appearance]}. Switch to ${NAME[next]}`;
-
-  const step = () => {
-    try {
-      localStorage.setItem(APPEARANCE_KEY, next);
-    } catch {
-      unsaved = next;
-    }
-    apply(next);
-    window.dispatchEvent(new Event(EVENT));
-  };
-
   return (
-    <button type="button" onClick={step} aria-label={label} title={label} className="icon-button">
+    <button
+      type="button"
+      onClick={() => chooseAppearance(next)}
+      aria-label={label}
+      title={label}
+      className="icon-button"
+    >
       <svg viewBox="0 0 24 24" aria-hidden className="size-4 fill-none stroke-current stroke-[1.9]">
         <path strokeLinecap="round" strokeLinejoin="round" d={ICON[appearance]} />
       </svg>
