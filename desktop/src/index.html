@@ -7,7 +7,7 @@
     <link rel="stylesheet" href="splash.css" />
   </head>
   <body>
-    <main class="card-glass">
+    <main class="card">
       <header class="brand">
         <span class="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1">
@@ -16,7 +16,7 @@
           </svg>
         </span>
         <h1>stint</h1>
-        <span class="pill">LOCAL</span>
+        <span class="chip">Local</span>
       </header>
 
       <div id="live" role="status" aria-live="polite">
@@ -24,14 +24,14 @@
         <p id="hint"></p>
       </div>
 
-      <div class="progress-track" aria-hidden="true">
-        <span class="progress-bar"></span>
+      <div class="progress" aria-hidden="true">
+        <span></span>
       </div>
 
       <!-- The desktop shell catches these addresses (see lib.rs). -->
       <p id="retry">
-        <a href="stint-retry:now" class="primary">Try again</a>
-        <a href="stint-open-log:now" class="secondary">Open log</a>
+        <a href="stint-retry:now" class="btn btn-primary">Try again</a>
+        <a href="stint-open-log:now" class="btn">Open log</a>
       </p>
 
       <p class="aside">Your resume and applications stay on this Mac.</p>

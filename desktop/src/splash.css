@@ -1,42 +1,46 @@
+/* The tokens are the ones in web/src/app/globals.css. This page is shown before the web app runs. */
 :root {
-  color-scheme: dark;
-  --ground: #1f1f23;
-  --raised: #2b2b30;
-  --well: #3a3a40;
-  --well-hover: #45454c;
-  --ink: #f3f4f6;
-  --ink-muted: #a1a3ac;
-  --ink-faint: #71737c;
-  --hair: rgba(255, 255, 255, 0.08);
-  --glaze: rgba(255, 255, 255, 0.055);
-  --border-grad: linear-gradient(180deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.02));
-  --shadow-deep: 0 2px 6px rgba(0, 0, 0, 0.5), 0 30px 70px rgba(0, 0, 0, 0.45);
-  --green: #22c55e;
-  --green-hover: #1eb455;
-  --green-ink: #0b1f12;
-  --green-tint: rgba(34, 197, 94, 0.14);
-  --red: #ff453a;
-  --error: #f87171;
-  --font-display: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, sans-serif;
-  --font-body: system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  color-scheme: light;
+  --canvas: #e9e9ec;
+  --paper: #fff;
+  --fill: #eeeef0;
+  --ink: #1d1d1f;
+  --ink-muted: #5c5c61;
+  --alert: #a3231d;
+  --signal: #1d1d1f;
+  --on-signal: #fff;
+  --tint: #1d1d1f0f;
+  --selection: #1d1d1f24;
+  --control: #85858b;
+  --edge: #1d1d1f14;
+  --lift-card: 0 1px 2px #0000000a, 0 6px 16px -8px #0000002e;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
-@media (prefers-color-scheme: light) {
+@media (prefers-color-scheme: dark) {
   :root {
-    color-scheme: light;
-    --ground: #f2f2f7;
-    --raised: #ffffff;
-    --well: #e4e4e9;
-    --well-hover: #d8d8df;
-    --ink: #1c1c1e;
-    --ink-muted: #55565e;
-    --ink-faint: #84848b;
-    --hair: rgba(0, 0, 0, 0.09);
-    --glaze: rgba(255, 255, 255, 0);
-    --border-grad: linear-gradient(180deg, rgba(20, 22, 28, 0.06), rgba(20, 22, 28, 0.13));
-    --shadow-deep: 0 2px 6px rgba(20, 22, 28, 0.08), 0 30px 70px rgba(20, 22, 28, 0.14);
-    --error: #dc2626;
+    color-scheme: dark;
+    --canvas: #0b0b0c;
+    --paper: #1a1a1c;
+    --fill: #2a2a2d;
+    --ink: #f5f5f7;
+    --ink-muted: #aeaeb4;
+    --alert: #ff9c94;
+    --signal: #f5f5f7;
+    --on-signal: #1d1d1f;
+    --tint: #ffffff14;
+    --selection: #ffffff21;
+    --control: #7c7c82;
+    --edge: #ffffff1a;
+    --lift-card: 0 2px 4px #0003, 0 8px 22px #0004;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --ink-muted: var(--ink);
+    --edge: var(--control);
   }
 }
 
@@ -51,37 +55,22 @@ body {
 }
 
 body {
-  background: var(--ground);
-  color: var(--ink);
-  font: 15px/1.55 var(--font-body);
-  -webkit-font-smoothing: antialiased;
   display: grid;
   place-items: center;
   padding: 24px;
+  background: var(--canvas);
+  color: var(--ink);
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 
-.card-glass {
-  position: relative;
+.card {
   width: min(27rem, 100%);
-  border-radius: 28px;
-  padding: 26px 28px;
-  background:
-    linear-gradient(180deg, var(--glaze) 0%, transparent 55%),
-    var(--raised);
-  box-shadow: var(--shadow-deep);
-}
-
-.card-glass::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1px;
-  background: var(--border-grad);
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  pointer-events: none;
+  padding: 24px;
+  border: 1px solid var(--edge);
+  border-radius: 18px;
+  background: var(--paper);
+  box-shadow: var(--lift-card);
 }
 
 .brand {
@@ -94,33 +83,37 @@ body {
 .brand-mark {
   display: inline-grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
-  background: var(--green-tint);
-  color: var(--green);
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--signal);
+  color: var(--on-signal);
 }
 
 h1 {
   margin: 0;
-  font: 700 17px/1 var(--font-mono);
-  letter-spacing: -0.02em;
+  font-size: 17px;
+  font-weight: 660;
+  line-height: 1;
+  letter-spacing: -0.015em;
 }
 
-.pill {
+.chip {
   margin-left: auto;
-  padding: 3px 8px;
+  padding: 3px 10px;
   border-radius: 999px;
-  background: var(--well);
-  color: var(--ink-muted);
-  font: 800 10px/1 var(--font-display);
-  letter-spacing: 0.08em;
+  background: var(--fill);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
 }
 
 #message {
   margin: 0;
-  font: 700 22px/1.15 var(--font-display);
-  letter-spacing: -0.024em;
+  font-size: 19px;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
 }
 
 #message::after {
@@ -128,17 +121,18 @@ h1 {
 }
 
 body[data-state="error"] #message {
-  color: var(--error);
+  color: var(--alert);
 }
 
 body[data-state="error"] #message::after {
   content: "";
 }
 
+/* What to do next, which can hold a command or a path to copy. */
 #hint {
   margin: 8px 0 0;
   color: var(--ink-muted);
-  font: 12.5px/1.5 var(--font-mono);
+  font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
   overflow-wrap: anywhere;
   user-select: text;
 }
@@ -147,28 +141,25 @@ body[data-state="error"] #message::after {
   display: none;
 }
 
-.progress-track {
-  position: relative;
+.progress {
+  overflow: hidden;
   height: 6px;
   margin-top: 18px;
   border-radius: 999px;
-  background: var(--well);
-  overflow: hidden;
+  background: var(--selection);
 }
 
-.progress-bar {
+.progress > span {
   display: block;
-  height: 100%;
   width: 38%;
-  min-width: 1.5%;
+  height: 100%;
   border-radius: 999px;
-  background: var(--green);
+  background: var(--signal);
 }
 
-body[data-state="error"] .progress-bar {
-  width: 100%;
-  background: var(--red);
-  animation: none;
+/* Nothing is moving any more. */
+body[data-state="error"] .progress > span {
+  display: none;
 }
 
 #retry {
@@ -182,59 +173,67 @@ body[data-state="error"] #retry {
   flex-wrap: wrap;
 }
 
-#retry a {
+.btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 40px;
+  min-height: 42px;
   padding: 0 16px;
-  border-radius: 14px;
-  font: 700 14px/1 var(--font-display);
-  text-decoration: none;
-  transition: background-color 180ms cubic-bezier(0.16, 1, 0.3, 1), transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-#retry a.primary {
-  background: var(--green);
-  color: var(--green-ink);
-}
-
-#retry a.primary:hover {
-  background: var(--green-hover);
-  transform: translateY(-1px);
-}
-
-#retry a.secondary {
-  background: var(--well);
+  border-radius: 999px;
+  background: var(--tint);
   color: var(--ink);
-  border: 1px solid var(--hair);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    background-color 0.15s ease,
+    transform 0.16s var(--ease-out);
 }
 
-#retry a.secondary:hover {
-  background: var(--well-hover);
+.btn-primary {
+  background: var(--signal);
+  color: var(--on-signal);
 }
 
-#retry a:focus-visible {
-  outline: 2px solid rgba(34, 197, 94, 0.72);
+.btn:active {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover {
+    background: var(--selection);
+  }
+  .btn-primary:hover {
+    background: color-mix(in srgb, var(--signal) 82%, var(--control));
+  }
+}
+
+.btn:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--ink) 70%, transparent);
   outline-offset: 2px;
 }
 
 .aside {
-  margin: 22px 0 0;
-  color: var(--ink-faint);
-  font-size: 12.5px;
+  margin: 20px 0 0;
+  color: var(--ink-muted);
+  font-size: 13px;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  body[data-state="working"] .progress-bar {
-    animation: slide 1.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  body[data-state="working"] .progress > span {
+    animation: slide 1.5s var(--ease-drawer) infinite;
   }
   @keyframes slide {
-    0% {
+    from {
       transform: translateX(-110%);
     }
-    100% {
+    to {
       transform: translateX(310%);
     }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn {
+    transition: none;
   }
 }
