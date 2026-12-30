@@ -45,7 +45,7 @@ async function BriefView({ params }: { params: Promise<{ id: string }> }) {
             href={`/backend/applications/${id}/brief.pdf`}
             target="_blank"
             rel="noreferrer"
-            className="btn no-underline"
+            className="btn btn-primary"
           >
             Open as PDF
           </a>
@@ -59,7 +59,7 @@ async function BriefView({ params }: { params: Promise<{ id: string }> }) {
           {brief.version_id && (
             <>
               Compared with{" "}
-              <Link href={`/versions/${brief.version_id}`} className="font-medium text-blue-pencil hover:underline">
+              <Link href={`/versions/${brief.version_id}`} className="link">
                 the resume you made for this job
               </Link>
               .

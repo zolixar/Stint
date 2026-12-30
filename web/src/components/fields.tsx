@@ -26,7 +26,7 @@ function Shell({
       </label>
       {children}
       {(error || hint) && (
-        <p id={`${id}-note`} className={`mt-1.5 text-xs ${error ? "font-medium text-red-pencil" : "text-ink-muted"}`}>
+        <p id={`${id}-note`} className={error ? "field-error" : "mt-1.5 text-label text-ink-muted"}>
           {error ?? hint}
         </p>
       )}

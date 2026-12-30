@@ -32,7 +32,7 @@ export function TailoringSettings({ status }: { status: TailoringStatus }) {
             value={value}
             checked={selected}
             onChange={() => setChoice(value)}
-            className="mt-1 size-4 shrink-0 accent-[var(--green)]"
+            className="mt-1 size-4 shrink-0 accent-signal"
           />
           <span>
             <span className="font-semibold text-ink">{title}</span>
@@ -87,7 +87,7 @@ export function TailoringSettings({ status }: { status: TailoringStatus }) {
                           href="https://platform.openai.com/api-keys"
                           target="_blank"
                           rel="noreferrer"
-                          className="font-medium text-blue-pencil hover:underline"
+                          className="link"
                         >
                           platform.openai.com
                         </a>
@@ -106,7 +106,7 @@ export function TailoringSettings({ status }: { status: TailoringStatus }) {
                     : "Using the key from Stint's .env file."}{" "}
                   Model: <code className="font-mono text-xs text-ink">{status.openai_model}</code>.
                 </p>
-                <button type="button" className="btn-quiet mt-2.5" onClick={() => setReplacing(true)}>
+                <button type="button" className="btn mt-2.5" onClick={() => setReplacing(true)}>
                   Use another key
                 </button>
               </>
@@ -129,7 +129,7 @@ export function TailoringSettings({ status }: { status: TailoringStatus }) {
                     href="https://ollama.com/download"
                     target="_blank"
                     rel="noreferrer"
-                    className="font-medium text-blue-pencil hover:underline"
+                    className="link"
                   >
                     ollama.com
                   </a>{" "}
@@ -162,7 +162,7 @@ export function TailoringSettings({ status }: { status: TailoringStatus }) {
           className="mt-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-hair-soft pt-4"
         >
           <p className="text-sm text-ink-muted">Your OpenAI key is in this Mac&apos;s keychain.</p>
-          <SubmitButton danger pending="Removing…">
+          <SubmitButton quiet danger pending="Removing…">
             Remove this key
           </SubmitButton>
         </ActionForm>

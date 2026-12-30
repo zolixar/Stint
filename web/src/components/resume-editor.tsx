@@ -255,7 +255,7 @@ export function ResumeEditor({
           <div className="flex gap-2">
             <button
               type="button"
-              className="btn-quiet"
+              className="btn"
               onClick={() => {
                 setDraft(savedDraft.draft);
                 setTitle(savedDraft.title);
@@ -266,7 +266,7 @@ export function ResumeEditor({
             </button>
             <button
               type="button"
-              className="btn-quiet"
+              className="btn"
               onClick={() => {
                 try {
                   sessionStorage.removeItem(storageKey);
@@ -524,7 +524,7 @@ export function ResumeEditor({
               Leave without saving?{" "}
               <button
                 type="button"
-                className="cursor-pointer text-blue-pencil underline underline-offset-[3px]"
+                className="link"
                 onClick={() => setPendingNav(null)}
               >
                 Stay
@@ -532,7 +532,7 @@ export function ResumeEditor({
               {" · "}
               <button
                 type="button"
-                className="cursor-pointer text-red-pencil underline underline-offset-[3px]"
+                className="link text-alert"
                 onClick={() => {
                   const href = pendingNav;
                   try {
@@ -550,7 +550,7 @@ export function ResumeEditor({
               Took out {undo.what}.{" "}
               <button
                 type="button"
-                className="cursor-pointer text-blue-pencil underline underline-offset-[3px]"
+                className="link"
                 onClick={() => {
                   setDraft(undo.draft);
                   setUndo(null);
@@ -562,7 +562,7 @@ export function ResumeEditor({
           ) : errors.size > 0 ? (
             <button
               type="button"
-              className="cursor-pointer text-red-pencil underline underline-offset-[3px]"
+              className="link text-alert"
               onClick={goToProblem}
             >
               {plural(errors.size, "thing")} to fix before you can save
@@ -650,7 +650,7 @@ function Rows<T extends { key: string }>({
           })}
         </ul>
       )}
-      <button type="button" className="btn-quiet" onClick={() => onChange([...items, blank()])}>
+      <button type="button" className="btn" onClick={() => onChange([...items, blank()])}>
         {add}
       </button>
     </>
@@ -684,7 +684,7 @@ function Tools({
       title={label}
       disabled={!onClick}
       onClick={onClick}
-      className="grid size-7 cursor-pointer place-items-center rounded-[10px] text-ink-muted transition-colors hover:bg-well hover:text-ink disabled:invisible"
+      className="icon-button size-7 text-ink-muted hover:text-ink disabled:invisible pointer-coarse:size-11"
     >
       <svg aria-hidden viewBox="0 0 16 16" className="size-4 fill-none stroke-current stroke-[1.5]">
         <path d={ICONS[icon]} />
@@ -728,7 +728,7 @@ function SlimInput({
         className="field"
       />
       {error && (
-        <p id={id} className="mt-1 text-sm text-red-pencil">
+        <p id={id} className="field-error">
           {error}
         </p>
       )}
@@ -803,7 +803,7 @@ function Bullets({
                   className="field block field-sizing-content min-h-9 resize-none leading-relaxed"
                 />
                 {error && (
-                  <p id={note} className="mt-1 text-sm text-red-pencil">
+                  <p id={note} className="field-error">
                     {error}
                   </p>
                 )}
@@ -823,7 +823,7 @@ function Bullets({
       </ul>
       <button
         type="button"
-        className="mt-2 cursor-pointer text-sm text-blue-pencil"
+        className="link mt-2 text-sm"
         onClick={() => insert(items.length, [blankBullet()])}
       >
         Add a bullet
@@ -877,7 +877,7 @@ function Dates({
               type="checkbox"
               checked={ongoing}
               onChange={(e) => change({ end: e.target.checked ? "" : ENDED })}
-              className="size-3.5 accent-[var(--green)]"
+              className="size-3.5 accent-signal"
             />
             {open}
           </label>
@@ -938,7 +938,7 @@ function MonthField({
         />
       </div>
       {error && (
-        <p id={`${id}-note`} className="mt-1 text-sm text-red-pencil">
+        <p id={`${id}-note`} className="field-error">
           {error}
         </p>
       )}

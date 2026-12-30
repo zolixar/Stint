@@ -51,13 +51,12 @@ async function AnalyticsView({
   return (
     <>
       <nav aria-label="Period" className="mt-6">
-        <div className="seg-track">
+        <div className="segmented">
           {RANGES.map((r) => (
             <Link
               key={r.label}
               href={r.days ? `/analytics?days=${r.days}` : "/analytics"}
               aria-current={r.days === days ? "true" : undefined}
-              className="seg-item"
             >
               {r.label}
             </Link>
@@ -371,7 +370,7 @@ function Behind({ data }: { data: Analytics }) {
                 </td>
                 <td className="py-3">
                   {a.version_id !== null ? (
-                    <Link href={`/versions/${a.version_id}`} className="font-medium text-blue-pencil hover:underline">
+                    <Link href={`/versions/${a.version_id}`} className="link">
                       Open it
                     </Link>
                   ) : (

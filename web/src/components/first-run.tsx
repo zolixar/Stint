@@ -84,7 +84,7 @@ function Steps({
       <Step n={1} state={first} title="Add your resume" compact={compact}>
         {resume ? (
           <p className="mt-1 text-sm text-ink-muted">
-            <Link href={`/resumes/${resume.id}`} className="font-medium text-blue-pencil hover:underline">
+            <Link href={`/resumes/${resume.id}`} className="link">
               {resume.name}
             </Link>
             , <span className="tabular">{plural(resume.bullet_count, "bullet")}</span>
@@ -96,10 +96,10 @@ function Steps({
               picks what fits each job.
             </p>
             <div className="mt-3.5 flex flex-wrap gap-2">
-              <Link href="/resumes/new" className="btn no-underline">
+              <Link href="/resumes/new" className="btn btn-primary">
                 Import a PDF
               </Link>
-              <Link href="/resumes/new?start=blank" className="btn-quiet no-underline">
+              <Link href="/resumes/new?start=blank" className="btn">
                 Type it in
               </Link>
             </div>
@@ -109,7 +109,7 @@ function Steps({
       <Step n={2} state={second} title="Add a job" compact={compact}>
         {job ? (
           <p className="mt-1 text-sm text-ink-muted">
-            <Link href={`/applications/${job.id}`} className="font-medium text-blue-pencil hover:underline">
+            <Link href={`/applications/${job.id}`} className="link">
               {job.company}
             </Link>
             , {job.role}
@@ -134,7 +134,7 @@ function Steps({
             </p>
             <Link
               href={`/applications/${job.id}${job.archived_jd_markdown ? "/tailor" : "#description"}`}
-              className="btn mt-3.5 no-underline"
+              className="btn btn-primary mt-3.5"
             >
               {job.archived_jd_markdown ? "Tailor your resume" : "Add the description"}
             </Link>

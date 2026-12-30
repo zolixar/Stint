@@ -367,7 +367,7 @@ export function highlightKeywords(raw: string, terms: string[]): ReactNode[] {
     const { start, end } = merged[i];
     if (start > pos) out.push(raw.slice(pos, start));
     out.push(
-      <mark key={i} className="bg-blue-wash text-blue-pencil">
+      <mark key={i} className="hit">
         {raw.slice(start, end)}
       </mark>,
     );

@@ -40,7 +40,7 @@ export async function GitHubMatches({ applicationId }: { applicationId: number }
                     href={href}
                     target="_blank"
                     rel="noreferrer"
-                    className="text-sm font-semibold text-blue-pencil no-underline hover:underline"
+                    className="link text-sm font-semibold"
                   >
                     {m.name} ↗
                   </a>

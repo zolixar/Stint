@@ -41,7 +41,7 @@ async function ResumeView({ params }: { params: Promise<{ id: string }> }) {
         back={{ href: "/resumes", label: "Resumes" }}
         title={resume.name}
         actions={
-          <Link href={`/resumes/${id}/edit`} className="btn no-underline">
+          <Link href={`/resumes/${id}/edit`} className="btn btn-primary">
             Edit resume
           </Link>
         }
@@ -86,7 +86,7 @@ async function ResumeView({ params }: { params: Promise<{ id: string }> }) {
             ) : (
               <p className="mt-2 text-sm text-ink-muted">
                 None yet.{" "}
-                <Link href="/" className="font-medium text-blue-pencil hover:underline">
+                <Link href="/" className="link">
                   Open an application
                 </Link>{" "}
                 to make one for it.

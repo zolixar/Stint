@@ -90,17 +90,17 @@ export function NewResume({ blank, back }: { blank: boolean; back: { href: strin
             leaving ? (
               <div role="group" aria-label="Leave without saving" className="flex flex-wrap items-center gap-2">
                 <span className="text-sm text-ink-muted">What you typed isn&apos;t saved.</span>
-                <button type="button" className="btn-quiet" autoFocus onClick={() => setLeaving(false)}>
+                <button type="button" className="btn" autoFocus onClick={() => setLeaving(false)}>
                   Keep editing
                 </button>
-                <button type="button" className="btn-danger" onClick={() => show(null)}>
+                <button type="button" className="btn btn-danger" onClick={() => show(null)}>
                   Discard it
                 </button>
               </div>
             ) : (
               <button
                 type="button"
-                className="btn-quiet"
+                className="btn"
                 onClick={() => (dirty ? setLeaving(true) : show(null))}
               >
                 {opened.file ? "Choose another file" : "Import a PDF instead"}
@@ -173,7 +173,7 @@ export function NewResume({ blank, back }: { blank: boolean; back: { href: strin
           <p className="mt-4">
             <button
               type="button"
-              className="btn"
+              className="btn btn-primary"
               aria-describedby={hint}
               disabled={reading}
               aria-busy={reading}
@@ -203,7 +203,7 @@ export function NewResume({ blank, back }: { blank: boolean; back: { href: strin
       <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
         <button
           type="button"
-          className="btn-quiet"
+          className="btn"
           onClick={() => show({ draft: blankDraft(), unplaced: [] })}
         >
           Type it in instead
@@ -233,7 +233,7 @@ function Unplaced({ lines }: { lines: string[] }) {
           </li>
         ))}
       </ul>
-      <button type="button" className="btn-quiet mt-4" onClick={() => setShown(false)}>
+      <button type="button" className="btn mt-4" onClick={() => setShown(false)}>
         Done with these
       </button>
     </section>

@@ -136,7 +136,11 @@ export function FormError({ children }: { children: ReactNode }) {
   );
 }
 
-/** With a `name` and `value` it is one of several ways to send the same form. */
+/**
+ * One filled button per view, the rest `quiet`. `danger` is for what can't be undone: filled as the
+ * last step of a confirmation, and only the word in red when it is `quiet` too.
+ * With a `name` and `value` it is one of several ways to send the same form.
+ */
 export function SubmitButton({
   children,
   pending: pendingLabel,
@@ -161,7 +165,7 @@ export function SubmitButton({
       type="submit"
       name={name}
       value={value}
-      className={danger ? "btn-danger" : quiet ? "btn-quiet" : "btn"}
+      className={`btn ${quiet ? (danger ? "text-alert" : "") : danger ? "btn-danger" : "btn-primary"}`}
       disabled={pending || disabled}
       aria-busy={mine}
     >
@@ -223,7 +227,7 @@ export function StatusSelect({
     <div>
       <div className="flex items-center gap-2">
         {heading && (
-          <label className="text-xs font-semibold text-ink-muted" htmlFor={id}>
+          <label className="text-label font-medium text-ink-muted" htmlFor={id}>
             {heading}
           </label>
         )}
@@ -235,7 +239,7 @@ export function StatusSelect({
           disabled={pending}
           aria-busy={pending}
           onChange={(e) => onChange(e.target.value as ApplicationStatus)}
-          className="cursor-pointer rounded-[12px] border border-hair bg-well px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-well-hover disabled:opacity-60"
+          className="capsule"
         >
           {STATUSES.map((s) => (
             <option key={s} value={s}>
@@ -245,7 +249,7 @@ export function StatusSelect({
         </select>
       </div>
       {error && (
-        <p role="alert" className="mt-1 text-xs text-red-pencil">
+        <p role="alert" className="field-error">
           {error}
         </p>
       )}
@@ -280,12 +284,12 @@ export function ConfirmDeleteForm({
           <SubmitButton danger pending="Deleting…">
             {confirmLabel}
           </SubmitButton>
-          <button type="button" className="btn-quiet" onClick={() => setArmed(false)}>
+          <button type="button" className="btn" onClick={() => setArmed(false)}>
             Cancel
           </button>
         </div>
       ) : (
-        <button type="button" className="btn-danger" onClick={() => setArmed(true)}>
+        <button type="button" className="btn" onClick={() => setArmed(true)}>
           {label}
         </button>
       )}

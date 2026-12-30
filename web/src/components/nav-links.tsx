@@ -59,23 +59,16 @@ export function NavList({ group, pathname }: { group: keyof typeof GROUPS; pathn
             key={item.href}
             href={item.href}
             aria-current={active ? "page" : undefined}
-            className={`group flex items-center gap-2.5 rounded-[12px] px-2.5 py-2 text-sm no-underline transition-colors duration-150 ${
-              active
-                ? "bg-raised font-semibold text-ink shadow-[inset_0_0_0_1px_var(--hair)]"
-                : "font-medium text-ink-muted hover:bg-well/60 hover:text-ink"
-            }`}
+            className="nav-row"
           >
             <svg
               aria-hidden
               viewBox="0 0 24 24"
-              className={`size-4 shrink-0 fill-none stroke-current stroke-[1.85] transition-colors ${
-                active ? "text-brand" : "text-ink-faint group-hover:text-ink-muted"
-              }`}
+              className="size-4 shrink-0 fill-none stroke-current stroke-[1.85]"
             >
               <path strokeLinecap="round" strokeLinejoin="round" d={PATHS[item.icon]} />
             </svg>
             <span className="truncate">{item.label}</span>
-            {active && <span aria-hidden className="ml-auto hidden size-1.5 rounded-full bg-brand md:block" />}
           </Link>
         );
       })}

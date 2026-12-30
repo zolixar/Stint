@@ -59,8 +59,8 @@ export function ProofDiff({
         </span>
         <span className="md:px-3">
           {anyChange && anySame && (
-            <label className="inline-flex w-fit cursor-pointer items-center gap-2 rounded-full border border-hair bg-well px-3 py-1 text-xs font-semibold text-ink transition-colors hover:bg-well-hover">
-              <input type="checkbox" className="only-changes size-3.5 accent-[var(--green)]" />
+            <label className="capsule">
+              <input type="checkbox" className="only-changes size-3.5 accent-signal" />
               Changes only
             </label>
           )}

@@ -8,7 +8,7 @@ export default function NotFound() {
       <PageHeader title="Nothing here">
         This application, resume or version doesn&apos;t exist, or was deleted.
       </PageHeader>
-      <Link href="/" className="btn mt-6 no-underline">
+      <Link href="/" className="btn btn-primary mt-6">
         Go to your applications
       </Link>
     </div>

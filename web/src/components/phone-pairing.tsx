@@ -88,7 +88,7 @@ export function PhonePairing({ devices }: { devices: Device[] }) {
           <div className="mt-4 flex flex-wrap gap-2">
             <button
               type="button"
-              className="btn-quiet"
+              className="btn"
               onClick={async () => {
                 try {
                   await navigator.clipboard.writeText(pairing.link);
@@ -100,12 +100,12 @@ export function PhonePairing({ devices }: { devices: Device[] }) {
             >
               {copied ? "Link copied" : "Copy link"}
             </button>
-            <button type="button" className="btn-quiet" onClick={() => setPairing(null)}>
+            <button type="button" className="btn" onClick={() => setPairing(null)}>
               Hide code
             </button>
           </div>
           {error && (
-            <p role="alert" className="mt-3 text-sm text-red-pencil">
+            <p role="alert" className="field-error">
               {error}
             </p>
           )}
@@ -126,11 +126,11 @@ export function PhonePairing({ devices }: { devices: Device[] }) {
           <p className="mb-3 text-sm text-amber">That code expired. Show a new one to try again.</p>
         )}
       </div>
-      <button type="button" className="btn" disabled={pending} onClick={show}>
+      <button type="button" className="btn btn-primary" disabled={pending} onClick={show}>
         {pending ? "Making a code…" : devices.length ? "Pair another iPhone" : "Pair an iPhone"}
       </button>
       {error && (
-        <p role="alert" className="mt-2 text-sm text-red-pencil">
+        <p role="alert" className="field-error">
           {error}
         </p>
       )}

@@ -55,7 +55,7 @@ async function Home() {
       <PageHeader
         title="Applications"
         actions={
-          <Link href="/applications/new" className="btn no-underline">
+          <Link href="/applications/new" className={starting ? "btn" : "btn btn-primary"}>
             Add a job
           </Link>
         }

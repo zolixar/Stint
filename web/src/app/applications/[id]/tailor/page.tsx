@@ -48,7 +48,7 @@ async function TailorView({
             ? "Add your resume first. Stint makes the version for this job from it."
             : "Add the job description first. Stint matches your resume against it."}
         </PageHeader>
-        <Link href={noResume ? "/resumes/new" : `${back.href}#description`} className="btn mt-6 no-underline">
+        <Link href={noResume ? "/resumes/new" : `${back.href}#description`} className="btn btn-primary mt-6">
           {noResume ? "Add your resume" : "Add the description"}
         </Link>
       </>
@@ -88,15 +88,14 @@ async function TailorView({
       {masters.length > 1 && (
         <nav aria-label="Resume to use" className="mt-6 flex flex-wrap items-center gap-3 text-sm">
           <span className="group-label">Made from</span>
-          <div className="seg-track">
+          <div className="segmented">
             {masters.map((m) => (
               <Link
                 key={m.id}
                 prefetch={false}
                 href={`/applications/${id}/tailor?master=${m.id}`}
                 aria-current={master.id === m.id ? "page" : undefined}
-                className="seg-item"
-              >
+                >
                 {m.name}
               </Link>
             ))}
@@ -170,7 +169,7 @@ function Asked({ requirements, masterId }: { requirements: Requirement[]; master
       {missing.length > 0 && (
         <p className="mt-4 text-xs text-ink-muted">
           Done one of these for real?{" "}
-          <Link href={`/resumes/${masterId}/edit`} className="font-medium text-blue-pencil hover:underline">
+          <Link href={`/resumes/${masterId}/edit`} className="link">
             Add it to your resume
           </Link>{" "}
           first.

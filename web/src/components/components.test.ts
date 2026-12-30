@@ -375,7 +375,7 @@ describe("AtsInspector", () => {
     expect(html).toContain("Software can read this PDF");
     expect(html).toContain("and each got back your bullet");
     expect(html).toContain("(every program)");
-    expect(html).toContain("<mark class=\"bg-blue-wash text-blue-pencil\">Python</mark>");
+    expect(html).toContain("<mark class=\"hit\">Python</mark>");
     expect(html).toContain("LibertinusSerif");
     expect(html).not.toContain("ABCDEF+LibertinusSerif");
   });
@@ -415,11 +415,11 @@ describe("AtsInspector", () => {
       ),
     );
     expect(html).not.toContain("inte<mark");
-    expect(html).not.toContain("<mark class=\"bg-blue-wash text-blue-pencil\">Java</mark>Script");
-    expect(html).not.toContain("<mark class=\"bg-blue-wash text-blue-pencil\">Go</mark>od");
-    expect(html).toContain("<mark class=\"bg-blue-wash text-blue-pencil\">REST</mark> APIs");
-    expect(html).toContain("with <mark class=\"bg-blue-wash text-blue-pencil\">Go</mark>");
-    expect(html).toContain("and <mark class=\"bg-blue-wash text-blue-pencil\">Java</mark>.");
+    expect(html).not.toContain("<mark class=\"hit\">Java</mark>Script");
+    expect(html).not.toContain("<mark class=\"hit\">Go</mark>od");
+    expect(html).toContain("<mark class=\"hit\">REST</mark> APIs");
+    expect(html).toContain("with <mark class=\"hit\">Go</mark>");
+    expect(html).toContain("and <mark class=\"hit\">Java</mark>.");
   });
 });
 

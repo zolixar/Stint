@@ -64,7 +64,7 @@ export function PipelineList({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Filter by company or role…"
-            className="field field-pill w-64 text-sm sm:w-72"
+            className="search-field w-64 sm:w-72"
           />
           {closedCount > 0 && (
             <button
@@ -74,9 +74,7 @@ export function PipelineList({
               onClick={() => setHideClosed((v) => !v)}
               className="inline-flex cursor-pointer items-center gap-2.5 text-sm text-ink-muted hover:text-ink"
             >
-              <span className="switch-control" data-checked={hideClosed ? "true" : "false"} aria-hidden>
-                <span className="switch-thumb" />
-              </span>
+              <span className="switch" aria-hidden />
               <span className="font-medium">
                 Hide closed <span className="tabular text-ink-faint">({closedCount})</span>
               </span>

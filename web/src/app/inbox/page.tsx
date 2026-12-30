@@ -94,7 +94,7 @@ async function InboxView() {
                 </p>
                 {applications.length === 0 ? (
                   <p className="mt-2 text-sm text-ink-muted">
-                    <Link href="/applications/new" className="font-medium text-blue-pencil hover:underline">
+                    <Link href="/applications/new" className="link">
                       Add the job
                     </Link>{" "}
                     first, then link this email to it.
@@ -148,7 +148,7 @@ async function InboxView() {
                       {e.job_application_id ? (
                         <Link
                           href={`/applications/${e.job_application_id}`}
-                          className="font-medium text-blue-pencil hover:underline"
+                          className="link"
                         >
                           {companyOf.get(e.job_application_id) ?? `#${e.job_application_id}`}
                         </Link>
@@ -187,7 +187,7 @@ function Account({ account: a }: { account: EmailAccount }) {
           <p className="mt-1 text-sm text-ink-muted">Ready to connect. You&apos;ll sign in with {name} directly.</p>
         ) : (
           <details className="mt-1 text-sm text-ink-muted">
-            <summary className="cursor-pointer font-medium text-blue-pencil">
+            <summary className="cursor-pointer font-medium">
               Needs a setup of about 15 minutes, once
             </summary>
             <p className="mt-2">

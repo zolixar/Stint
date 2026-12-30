@@ -16,7 +16,7 @@ export function SaveCopy({ name, resume }: { name: string; resume: Resume }) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   return (
-    <button type="button" className="btn-quiet" onClick={save}>
+    <button type="button" className="btn" onClick={save}>
       Save as .json
     </button>
   );

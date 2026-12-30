@@ -139,7 +139,7 @@ export function TailorDesk({
                   `, and Stint blocked ${suggested.rejected.length} that didn't`}
                 .
               </p>
-              <button type="button" className="btn-quiet mt-4" onClick={() => use(null)}>
+              <button type="button" className="btn mt-4" onClick={() => use(null)}>
                 Go back to my wording
               </button>
             </>
@@ -176,7 +176,7 @@ export function TailorDesk({
                       type="checkbox"
                       checked={on}
                       onChange={() => toggle(e.path)}
-                      className="mt-1 size-4 shrink-0 accent-[var(--green)]"
+                      className="mt-1 size-4 shrink-0 accent-signal"
                     />
                     <span className="min-w-0 flex-1">
                       <span className="block leading-relaxed text-ink">
@@ -240,10 +240,10 @@ export function TailorDesk({
           </div>
           {summary !== SAME_AS_MASTER && (
             <div className="flex items-center gap-2" role="group" aria-label="Jump between changes">
-              <button type="button" className="btn-quiet text-xs" onClick={() => jumpChange(-1)}>
+              <button type="button" className="btn text-xs" onClick={() => jumpChange(-1)}>
                 Prev change
               </button>
-              <button type="button" className="btn-quiet text-xs" onClick={() => jumpChange(1)}>
+              <button type="button" className="btn text-xs" onClick={() => jumpChange(1)}>
                 Next change
               </button>
             </div>
@@ -289,7 +289,7 @@ function Offer({
   onAsk: () => void;
 }) {
   const settings = (label: string) => (
-    <Link href="/settings" className="font-medium text-blue-pencil hover:underline">
+    <Link href="/settings" className="link">
       {label}
     </Link>
   );
@@ -329,7 +329,7 @@ function Offer({
           </>
         )}
       </p>
-      <button type="button" className="btn-quiet mt-4" onClick={onAsk} disabled={asking} aria-busy={asking}>
+      <button type="button" className="btn mt-4" onClick={onAsk} disabled={asking} aria-busy={asking}>
         {asking ? "Reading the job…" : "Suggest better wording"}
       </button>
     </>

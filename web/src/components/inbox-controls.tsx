@@ -43,13 +43,13 @@ export function ConnectButton({ provider, label }: { provider: "gmail" | "outloo
           {pending ? "Opening sign-in…" : label}
         </button>
         {authUrl && (
-          <a href={authUrl} target="_blank" rel="noreferrer" className="text-sm text-blue-pencil">
+          <a href={authUrl} target="_blank" rel="noreferrer" className="link text-sm">
             Open sign-in page
           </a>
         )}
       </div>
       {error && (
-        <p role="alert" className="mt-2 text-sm text-red-pencil">
+        <p role="alert" className="field-error">
           {error}
         </p>
       )}

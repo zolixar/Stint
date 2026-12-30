@@ -393,49 +393,230 @@
     flex-shrink: 0;
   }
 
-  /* Segmented Capsule Control */
-  .seg-track {
+  /* ── Buttons and links ── */
+  .btn {
     display: inline-flex;
-    flex-wrap: wrap;
+    min-height: 2.625rem;
+    padding: 0.25rem 1rem;
     align-items: center;
-    gap: 3px;
-    padding: 3px;
-    border-radius: var(--r-pill);
-    background: var(--raised);
-    border: 1px solid var(--hair);
+    justify-content: center;
+    gap: 0.5625rem;
+    border-radius: var(--r-full);
+    background: var(--tint);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.2;
+    text-align: center;
+    text-decoration: none;
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .btn-primary {
+    background: var(--signal);
+    color: var(--on-signal);
+  }
+  /* The last step before something is gone for good. */
+  .btn-danger {
+    background: var(--alert);
+    color: var(--paper);
+  }
+  .btn:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+  /* The small ones: where you came from, a stage, a filter. */
+  .capsule {
+    display: inline-flex;
+    min-height: 1.875rem;
+    padding: 0 0.75rem;
+    align-items: center;
+    gap: 0.375rem;
+    border-radius: var(--r-full);
+    background: var(--tint);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    text-decoration: none;
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .capsule:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+  .icon-button {
+    display: inline-grid;
+    width: 2.375rem;
+    height: 2.125rem;
+    place-items: center;
+    border-radius: var(--r-full);
+    color: inherit;
+    cursor: pointer;
+  }
+  .nav-row {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    padding: 0.4375rem 0.625rem;
+    border-radius: 10px;
+    font-size: 0.9375rem;
+    font-weight: 500;
+    text-decoration: none;
+    color: var(--ink-muted);
+  }
+  .nav-row[aria-current] {
+    background: var(--selection);
+    color: var(--ink);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    :is(.btn, .capsule):hover:not(:disabled) {
+      background: var(--selection);
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--signal) 82%, var(--control));
+    }
+    .btn-danger:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--alert) 82%, var(--control));
+    }
+    .icon-button:hover {
+      background: var(--tint);
+    }
+    .nav-row:hover:not([aria-current]) {
+      background: var(--tint);
+      color: var(--ink);
+    }
+  }
+  @media (pointer: coarse) {
+    :is(.btn, .capsule, .icon-button, .nav-row) {
+      min-height: 2.75rem;
+    }
+    .icon-button {
+      min-width: 2.75rem;
+    }
+  }
+  /* There is no link colour, so the line stays. */
+  .link {
+    color: var(--ink);
+    text-decoration: underline 1px color-mix(in srgb, currentColor 38%, transparent);
+    text-underline-offset: 0.22em;
+    cursor: pointer;
+  }
+  .link:hover {
+    text-decoration-color: currentColor;
   }
 
-  .seg-item {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    padding: 0.38rem 0.9rem;
-    border-radius: var(--r-pill);
+  /* ── Fields ── */
+  .label {
+    display: block;
+    margin-bottom: 0.375rem;
     font-size: 0.8125rem;
-    font-weight: 600;
+    font-weight: 500;
+    color: var(--ink);
+  }
+  .field {
+    width: 100%;
+    padding: 0.4375rem 0.75rem;
+    border: 1px solid var(--control);
+    border-radius: var(--r-row);
+    background: var(--surface);
+    font-size: 1rem;
+    color: var(--ink);
+  }
+  .field::placeholder {
     color: var(--ink-muted);
+    opacity: 1;
+  }
+  .field:focus {
+    outline: none;
+    border-color: var(--ink);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--ink) 20%, transparent);
+  }
+  .field[aria-invalid="true"] {
+    border-color: var(--alert);
+  }
+  .field-error {
+    margin-top: 0.375rem;
+    font-size: 0.875rem;
+    color: var(--alert);
+  }
+  .search-field {
+    height: 2rem;
+    padding: 0 0.75rem;
+    border-radius: var(--r-full);
+    background: var(--tint);
+    font-size: 0.8125rem;
+    color: var(--ink);
+  }
+  .search-field::placeholder {
+    color: var(--ink-muted);
+    opacity: 1;
+  }
+  .search-field:focus {
+    outline: none;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 45%, transparent);
+  }
+
+  /* ── Small controls ── */
+  .segmented {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 1.0625rem;
+    background: var(--tint);
+  }
+  .segmented > a {
+    display: grid;
+    min-height: 1.875rem;
+    padding: 0 0.875rem;
+    place-items: center;
+    border-radius: var(--r-full);
+    font-size: 0.8125rem;
+    font-weight: 500;
     text-decoration: none;
-    transition:
-      background-color 220ms var(--ease-expo),
-      color 220ms var(--ease-expo),
-      box-shadow 220ms var(--ease-expo);
+    color: var(--ink-muted);
   }
-  .seg-item:hover {
+  .segmented > a:hover {
     color: var(--ink);
   }
-  .seg-item[aria-current="page"],
-  .seg-item[aria-current="true"],
-  .seg-item[data-active="true"] {
-    background: var(--well);
+  .segmented > a[aria-current] {
+    background: var(--paper);
+    box-shadow: 0 1px 2px #00000026;
     color: var(--ink);
-    box-shadow: inset 0 0 0 1px var(--hair);
   }
-  :root[data-theme="light"] .seg-item[aria-current="page"],
-  :root[data-theme="light"] .seg-item[aria-current="true"],
-  :root[data-theme="light"] .seg-item[data-active="true"] {
-    background: var(--ink);
-    color: #ffffff;
-    box-shadow: none;
+  /* On a button with role="switch", which says whether it's on. */
+  .switch {
+    position: relative;
+    flex-shrink: 0;
+    width: 44px;
+    height: 26px;
+    border-radius: var(--r-full);
+    background: var(--control);
+  }
+  .switch::before {
+    content: "";
+    position: absolute;
+    inset: 3px auto 3px 3px;
+    width: 20px;
+    border-radius: 50%;
+    background: var(--on-signal);
+  }
+  [aria-checked="true"] > .switch {
+    background: var(--signal);
+  }
+  [aria-checked="true"] > .switch::before {
+    transform: translateX(18px);
+  }
+  @media (pointer: coarse) {
+    .segmented > a,
+    .search-field {
+      min-height: 2.75rem;
+    }
+    .search-field {
+      font-size: 1rem;
+    }
+    .segmented {
+      border-radius: 1.5rem;
+    }
   }
 
   /* Capsules & Badges */
@@ -467,232 +648,6 @@
   .pill-blue {
     background: var(--blue-tint);
     color: var(--blue-accent);
-  }
-
-  /* Tactile Spring Switch (44 x 26px) */
-  .switch-control {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    width: 44px;
-    height: 26px;
-    border-radius: var(--r-pill);
-    background: var(--well);
-    border: 1px solid var(--hair);
-    cursor: pointer;
-    flex-shrink: 0;
-    transition: background-color 420ms var(--ease-expo);
-  }
-  .switch-control[data-checked="true"] {
-    background: var(--ios-green);
-    border-color: transparent;
-  }
-  .switch-thumb {
-    position: absolute;
-    left: 2px;
-    top: 50%;
-    width: 20px;
-    height: 20px;
-    border-radius: var(--r-pill);
-    background: #ffffff;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
-    transform: translate(0, -50%);
-    transition: transform 480ms var(--ease-spring);
-  }
-  .switch-control[data-checked="true"] .switch-thumb {
-    transform: translate(18px, -50%);
-  }
-
-  /* Progress Tracks (6px capsule with 1.5% minimum colored sliver) */
-  .progress-track {
-    position: relative;
-    height: 6px;
-    width: 100%;
-    border-radius: var(--r-pill);
-    background: var(--well);
-    overflow: hidden;
-  }
-  .progress-fill {
-    display: block;
-    height: 100%;
-    min-width: 1.5%;
-    border-radius: var(--r-pill);
-    transition: width 700ms var(--ease-fill);
-  }
-
-  /* Form Controls */
-  .field {
-    width: 100%;
-    border-radius: var(--r-md);
-    border: 1px solid var(--hair);
-    background: var(--raised-alt);
-    padding: 0.55rem 0.85rem;
-    font-size: 0.9375rem;
-    color: var(--ink);
-    transition:
-      border-color 180ms var(--ease-expo),
-      background-color 180ms var(--ease-expo),
-      box-shadow 180ms var(--ease-expo);
-  }
-  .field::placeholder {
-    color: var(--ink-faint);
-  }
-  .field:hover:not(:disabled) {
-    border-color: color-mix(in srgb, var(--ink) 18%, transparent);
-  }
-  .field:focus-visible {
-    outline: none;
-    border-color: var(--green);
-    box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.22);
-  }
-
-  .field-pill {
-    border-radius: var(--r-pill);
-    padding-left: 1rem;
-    padding-right: 1rem;
-  }
-
-  .label {
-    display: block;
-    margin-bottom: 0.35rem;
-    font-size: 0.8125rem;
-    font-weight: 600;
-    color: var(--ink-muted);
-  }
-
-  /* Buttons (Section 7.1) */
-  .btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.45rem;
-    min-height: 2.5rem;
-    border-radius: var(--r-md);
-    border: 1px solid transparent;
-    background: var(--green);
-    padding: 0.55rem 1.05rem;
-    font-size: 0.875rem;
-    font-weight: 600;
-    line-height: 1.2;
-    color: var(--green-ink);
-    cursor: pointer;
-    text-decoration: none;
-    transition:
-      background-color 180ms var(--ease-expo),
-      transform 180ms var(--ease-expo),
-      opacity 180ms var(--ease-expo);
-  }
-  .btn:hover:not(:disabled) {
-    background: var(--green-hover);
-    transform: translateY(-1px);
-  }
-  .btn:active:not(:disabled) {
-    background: var(--green-active);
-    transform: translateY(0);
-  }
-  .btn:disabled {
-    cursor: not-allowed;
-    opacity: 0.5;
-  }
-
-  .btn-ink {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.45rem;
-    min-height: 2.5rem;
-    border-radius: var(--r-md);
-    border: 1px solid transparent;
-    background: var(--ink);
-    padding: 0.55rem 1.05rem;
-    font-size: 0.875rem;
-    font-weight: 600;
-    line-height: 1.2;
-    color: var(--ground);
-    cursor: pointer;
-    text-decoration: none;
-    transition:
-      opacity 180ms var(--ease-expo),
-      transform 180ms var(--ease-expo);
-  }
-  .btn-ink:hover:not(:disabled) {
-    opacity: 0.9;
-    transform: translateY(-1px);
-  }
-  .btn-ink:disabled {
-    cursor: not-allowed;
-    opacity: 0.5;
-  }
-
-  .btn-quiet {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.45rem;
-    min-height: 2.35rem;
-    border-radius: var(--r-md);
-    border: 1px solid var(--hair);
-    background: var(--well);
-    padding: 0.48rem 0.95rem;
-    font-size: 0.875rem;
-    font-weight: 600;
-    line-height: 1.2;
-    color: var(--ink);
-    cursor: pointer;
-    text-decoration: none;
-    transition:
-      background-color 180ms var(--ease-expo),
-      border-color 180ms var(--ease-expo),
-      transform 180ms var(--ease-expo);
-  }
-  .btn-quiet:hover:not(:disabled) {
-    background: var(--well-hover);
-  }
-  .btn-quiet:disabled {
-    cursor: not-allowed;
-    opacity: 0.5;
-  }
-
-  .btn-danger {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.45rem;
-    min-height: 2.35rem;
-    border-radius: var(--r-md);
-    border: 1px solid rgba(255, 90, 82, 0.25);
-    background: var(--red-tint);
-    padding: 0.48rem 0.95rem;
-    font-size: 0.875rem;
-    font-weight: 600;
-    line-height: 1.2;
-    color: var(--red-action);
-    cursor: pointer;
-    text-decoration: none;
-    transition: background-color 180ms var(--ease-expo);
-  }
-  .btn-danger:hover:not(:disabled) {
-    background: rgba(255, 90, 82, 0.22);
-  }
-
-  .btn-icon {
-    display: inline-grid;
-    place-items: center;
-    width: 32px;
-    height: 32px;
-    border-radius: var(--r-sm);
-    border: 1px solid var(--hair);
-    background: var(--raised);
-    color: var(--ink-muted);
-    cursor: pointer;
-    transition:
-      color 180ms var(--ease-expo),
-      background-color 180ms var(--ease-expo),
-      border-color 180ms var(--ease-expo);
-  }
-  .btn-icon:hover {
-    color: var(--ink);
-    background: var(--well);
   }
 
   /* Proofreader marks (calibrated for Graphite dark & light modes) */

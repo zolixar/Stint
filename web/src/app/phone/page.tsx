@@ -109,7 +109,7 @@ async function PhoneView() {
                   </div>
                   <ActionForm action={removePhone}>
                     <input type="hidden" name="device_id" value={d.id} />
-                    <SubmitButton danger pending="Removing…">
+                    <SubmitButton quiet danger pending="Removing…">
                       Remove<span className="sr-only"> {d.name}</span>
                     </SubmitButton>
                   </ActionForm>

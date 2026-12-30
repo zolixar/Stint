@@ -69,7 +69,7 @@ export function ThemeToggle() {
   };
 
   return (
-    <button type="button" onClick={step} aria-label={label} title={label} className="btn-icon">
+    <button type="button" onClick={step} aria-label={label} title={label} className="icon-button">
       <svg viewBox="0 0 24 24" aria-hidden className="size-4 fill-none stroke-current stroke-[1.9]">
         <path strokeLinecap="round" strokeLinejoin="round" d={ICON[appearance]} />
       </svg>

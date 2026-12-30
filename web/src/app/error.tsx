@@ -34,7 +34,7 @@ export default function ErrorPage({
           ? "Quit Stint and open it again. Everything you saved is still on this Mac."
           : "Something unexpected happened. Everything you saved is still on this Mac."}
       </PageHeader>
-      <button type="button" onClick={() => start(retry)} disabled={pending} className="btn mt-6">
+      <button type="button" onClick={() => start(retry)} disabled={pending} className="btn btn-primary mt-6">
         {pending ? "Trying…" : "Try again"}
       </button>
       {offline && (

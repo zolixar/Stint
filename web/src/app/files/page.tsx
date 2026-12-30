@@ -97,7 +97,7 @@ async function FilesView() {
                           href={`/backend/library/files/${f.id}/pdf`}
                           target="_blank"
                           rel="noreferrer"
-                          className="font-semibold text-blue-pencil no-underline hover:underline"
+                          className="link font-semibold"
                         >
                           {f.name}
                         </a>
@@ -113,7 +113,7 @@ async function FilesView() {
                         {f.resume_version_id ? (
                           <Link
                             href={`/versions/${f.resume_version_id}`}
-                            className="font-medium text-blue-pencil hover:underline"
+                            className="link"
                           >
                             {company ? `Your version for ${company}` : "A version from Stint"}
                           </Link>

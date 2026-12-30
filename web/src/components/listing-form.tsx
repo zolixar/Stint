@@ -35,12 +35,12 @@ export function LinkStart() {
           autoComplete="off"
           className="field min-w-0 flex-1 basis-48"
         />
-        <button type="submit" className="btn" disabled={pending}>
+        <button type="submit" className="btn btn-primary" disabled={pending}>
           {pending ? "Opening…" : "Add this job"}
         </button>
       </div>
       <p className="mt-2 text-xs">
-        <Link href="/applications/new" className="font-medium text-blue-pencil hover:underline">
+        <Link href="/applications/new" className="link">
           Or type it in
         </Link>
       </p>
@@ -128,7 +128,7 @@ export function ListingForm({ link: given }: { link: string }) {
           />
           <button
             type="button"
-            className="btn-quiet min-h-[2.5rem]"
+            className="btn"
             disabled={reading || !link.trim()}
             aria-busy={reading}
             onClick={read}

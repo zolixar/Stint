@@ -26,7 +26,7 @@ export function NextStepPanel({
     case "add-resume":
       return (
         <Panel title="Add your resume" text="Stint makes the version for this job from it." tone="accent">
-          <Link href="/resumes/new" className="btn no-underline">
+          <Link href="/resumes/new" className="btn btn-primary">
             Add your resume
           </Link>
         </Panel>
@@ -38,7 +38,7 @@ export function NextStepPanel({
           text="Stint matches your resume against it, and you'll want it again before an interview."
           tone="accent"
         >
-          <a href="#description" className="btn no-underline">
+          <a href="#description" className="btn btn-primary">
             Paste it below
           </a>
         </Panel>
@@ -50,7 +50,7 @@ export function NextStepPanel({
           text="Stint puts what fits this job first. You check every change, then get the PDF."
           tone="accent"
         >
-          <Link href={next.href} className="btn no-underline">
+          <Link href={next.href} className="btn btn-primary">
             Tailor your resume
           </Link>
           <UseUnchanged applicationId={a.id} resumes={resumes} />
@@ -64,7 +64,7 @@ export function NextStepPanel({
           tone="accent"
         >
           {latest && (
-            <Link href={`/versions/${latest.id}`} className="btn no-underline">
+            <Link href={`/versions/${latest.id}`} className="btn btn-primary">
               {latest.pdf_sha256 ? "Open the PDF" : "Finish the PDF"}
             </Link>
           )}
@@ -113,7 +113,7 @@ export function NextStepPanel({
           text="Your brief lists what the job asks for, the lines of your resume that show it, and what's missing."
           tone="accent"
         >
-          <Link href={next.href} className="btn no-underline">
+          <Link href={next.href} className="btn btn-primary">
             Open the interview brief
           </Link>
         </Panel>

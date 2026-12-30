@@ -72,7 +72,7 @@ async function VersionView({
         actions={
           built ? (
             <>
-              <a href={pdf} className="btn no-underline" download>
+              <a href={pdf} className="btn btn-primary" download>
                 Download PDF
               </a>
               {application && <Applied application={application} />}
@@ -85,7 +85,7 @@ async function VersionView({
         <p>
           {application && `${application.role}. `}
           Made on {formatDate(version.created_at)} from{" "}
-          <Link href={`/resumes/${version.master_id}`} className="font-medium text-blue-pencil hover:underline">
+          <Link href={`/resumes/${version.master_id}`} className="link">
             {master?.name ?? "your resume"}
           </Link>
           . {describeDiff(version.diff_stats)}.
@@ -94,13 +94,12 @@ async function VersionView({
       </PageHeader>
 
       <nav aria-label="Version views" className="mt-7">
-        <div className="seg-track">
+        <div className="segmented">
           {TABS.map((t) => (
             <Link
               key={t.key}
               href={t.key === "pdf" ? `/versions/${id}` : `/versions/${id}?tab=${t.key}`}
               aria-current={tab === t.key ? "page" : undefined}
-              className="seg-item"
             >
               {t.label}
             </Link>
@@ -121,7 +120,7 @@ async function VersionView({
                 />
               </div>
               <div className="mt-4 flex flex-wrap items-center justify-between gap-3 px-1 text-sm">
-                <a href={pdf} target="_blank" rel="noreferrer" className="font-medium text-blue-pencil hover:underline">
+                <a href={pdf} target="_blank" rel="noreferrer" className="link">
                   Open PDF in a new tab ↗
                 </a>
                 <BuildPdf versionId={id} again />
@@ -157,7 +156,7 @@ async function VersionView({
             )}
             {built && (
               <details className="card-glass mt-6 p-6" open={!report}>
-                <summary className="cursor-pointer text-sm font-semibold text-blue-pencil">
+                <summary className="cursor-pointer text-sm font-semibold">
                   {report ? "Check it again, or against another job" : "Check this PDF"}
                 </summary>
                 <ActionForm action={runAtsTest} className="mt-4 max-w-2xl space-y-3" aria-label="ATS check">
@@ -195,7 +194,7 @@ function Applied({ application: a }: { application: Application }) {
       <span className="text-ink">
         {a.applied_at ? `Applied on ${formatDate(a.applied_at)}.` : "Applied."}
       </span>{" "}
-      <Link href={`/applications/${a.id}#follow-up`} className="font-semibold text-blue-pencil hover:underline">
+      <Link href={`/applications/${a.id}#follow-up`} className="link font-semibold">
         {a.next_follow_up_at ? `Follow up on ${formatDate(a.next_follow_up_at)}` : "Set a reminder"}
       </Link>
     </p>
@@ -217,7 +216,7 @@ async function NotBuilt() {
       {typst && !typst.available ? (
         <p className="mt-3 rounded-[14px] border border-[rgba(255,69,58,0.28)] bg-red-wash px-4 py-3 text-sm text-red-pencil">
           It needs a free tool called Typst, which isn&apos;t installed.{" "}
-          <Link href="/settings#tools" className="font-semibold text-blue-pencil hover:underline">
+          <Link href="/settings#tools" className="link font-semibold">
             How to install it
           </Link>
         </p>
@@ -232,7 +231,7 @@ async function NotBuilt() {
 function Verdict({ version, report }: { version: Version; report: ATSReport | null }) {
   if (!version.pdf_sha256 || !report) return null;
   const check = (label: string) => (
-    <Link href={`/versions/${version.id}?tab=ats`} className="font-semibold text-blue-pencil hover:underline">
+    <Link href={`/versions/${version.id}?tab=ats`} className="link font-semibold">
       {label}
     </Link>
   );

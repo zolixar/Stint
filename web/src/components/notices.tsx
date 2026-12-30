@@ -24,7 +24,7 @@ export async function Trouble() {
         {tools ? (
           <>
             It needs a free tool called Typst.{" "}
-            <Link href="/settings#tools" className="font-medium text-blue-pencil hover:underline">
+            <Link href="/settings#tools" className="link">
               How to install it
             </Link>
           </>

@@ -15,7 +15,7 @@ export default function ResumesPage() {
       <PageHeader
         title="Resumes"
         actions={
-          <Link href="/resumes/new" className="btn no-underline">
+          <Link href="/resumes/new" className="btn btn-primary">
             Add a resume
           </Link>
         }

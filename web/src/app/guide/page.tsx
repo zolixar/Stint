@@ -7,7 +7,7 @@ import { PageHeader } from "@/components/page-header";
 export const metadata: Metadata = { title: "How it works" };
 
 const link = (href: string, label: string) => (
-  <Link href={href} className="font-medium text-blue-pencil hover:underline">
+  <Link href={href} className="link">
     {label}
   </Link>
 );

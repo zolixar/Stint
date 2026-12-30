@@ -108,7 +108,7 @@ async function ApplicationView({ params }: { params: Promise<{ id: string }> }) 
           <Aside id="versions" title="Your resume for this job">
             <Versions versions={versions} />
             {canTailor && versions.length > 0 && (
-              <Link href={`/applications/${a.id}/tailor`} className="btn-quiet mt-4 no-underline">
+              <Link href={`/applications/${a.id}/tailor`} className="btn mt-4">
                 Tailor it again
               </Link>
             )}
@@ -194,7 +194,7 @@ function Description({ application: a, now }: { application: Application; now: D
         defaultValue={saved ?? ""}
         required={!saved}
       />
-      <SubmitButton quiet={Boolean(saved)} pending="Saving…">
+      <SubmitButton quiet pending="Saving…">
         Save description
       </SubmitButton>
     </ActionForm>
@@ -215,7 +215,7 @@ function Description({ application: a, now }: { application: Application; now: D
             <JobText text={saved} />
           </div>
           <details className="mt-6 border-t border-hair-soft pt-4">
-            <summary className="cursor-pointer text-sm font-semibold text-blue-pencil">
+            <summary className="cursor-pointer text-sm font-semibold">
               Edit the description
             </summary>
             {form}
@@ -263,7 +263,7 @@ function Listing({ application: a, copies, now }: { application: Application; co
     <div className="space-y-3 text-sm">
       {link && (
         <p>
-          <a href={link.toString()} target="_blank" rel="noreferrer" className="break-all font-medium text-blue-pencil hover:underline">
+          <a href={link.toString()} target="_blank" rel="noreferrer" className="link break-all">
             Open on {link.hostname.replace(/^www\./, "")} ↗
           </a>
         </p>
@@ -280,7 +280,7 @@ function Listing({ application: a, copies, now }: { application: Application; co
               href={`/backend/applications/${a.id}/snapshots/${withText.id}/text`}
               target="_blank"
               rel="noreferrer"
-              className="font-medium text-blue-pencil hover:underline"
+              className="link"
             >
               Read the saved copy
             </a>
@@ -326,7 +326,7 @@ function Emails({ emails, now }: { emails: EmailEvent[]; now: Date }) {
 function EditDetails({ application: a }: { application: Application }) {
   return (
     <details>
-      <summary className="cursor-pointer text-sm font-semibold text-blue-pencil">
+      <summary className="cursor-pointer text-sm font-semibold">
         Edit the company, role or link
       </summary>
       <ActionForm
