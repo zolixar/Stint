@@ -321,7 +321,7 @@ export function ApplicationSelect({
         name="job_application_id"
         required={required}
         defaultValue={value ?? ""}
-        className={`field w-auto ${required ? "" : "max-w-56"}`}
+        className={`field w-auto ${required ? "max-w-full" : "max-w-56"}`}
       >
         <option value="" disabled={required}>
           {required ? "Choose an application…" : "Not linked"}

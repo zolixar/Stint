@@ -51,7 +51,7 @@ async function ResumeView({ params }: { params: Promise<{ id: string }> }) {
       </PageHeader>
 
       <div className="mt-8 grid items-start gap-8 xl:grid-cols-[1fr_19rem]">
-        <div className="card p-4 sm:p-5">
+        <div className="card min-w-0 p-4 sm:p-5">
           <div className="mat p-3 sm:p-5">
             <ResumeSheet resume={resume.structured_json} />
           </div>
