@@ -36,7 +36,7 @@ async function PhoneView() {
         className={`card-glass p-6 ${access.running ? "card-glass-accent" : access.error ? "card-glass-danger" : ""}`}
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="access" className="heading-section">
+          <h2 id="access" className="title-card">
             {access.running
               ? "Phone access is on"
               : access.enabled
@@ -89,7 +89,7 @@ async function PhoneView() {
       {(access.running || access.devices.length > 0) && (
         <section aria-labelledby="phones" className="card-glass p-6">
           <div className="flex items-center justify-between gap-2">
-            <h2 id="phones" className="heading-section">
+            <h2 id="phones" className="title-card">
               Paired phones
             </h2>
             <span className="pill tabular">{access.devices.length}</span>
@@ -101,7 +101,7 @@ async function PhoneView() {
               {access.devices.map((d) => (
                 <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 py-3.5 first:pt-0 last:pb-0">
                   <div>
-                    <p className="font-display font-semibold text-ink">{d.name}</p>
+                    <p className="font-semibold text-ink">{d.name}</p>
                     <p className="mt-0.5 text-xs text-ink-muted tabular">
                       Paired {formatDate(d.created_at)},{" "}
                       {d.last_seen_at ? `last synced ${formatTime(d.last_seen_at)}` : "not synced yet"}

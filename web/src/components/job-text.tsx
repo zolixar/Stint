@@ -46,7 +46,7 @@ function inline(text: string): ReactNode[] {
  */
 export function JobText({ text }: { text: string }) {
   return (
-    <div className="max-w-prose space-y-3 text-[0.95rem] leading-relaxed">
+    <div className="max-w-prose space-y-3 text-base leading-relaxed">
       {blocksOf(text).map((block, i) =>
         block.kind === "list" ? (
           <ul key={i} className="list-disc space-y-1 pl-5 marker:text-graphite">

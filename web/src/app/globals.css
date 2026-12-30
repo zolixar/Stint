@@ -198,9 +198,6 @@
   --blue-accent: var(--ink);
   --blue-tint: var(--tint);
   --gold: var(--ink);
-  --font-display-stack: var(--font-sans);
-  --font-body-stack: var(--font-sans);
-  --font-mono-stack: var(--font-mono);
   --r-sm: 10px;
   --r-md: 14px;
   --r-lg: 14px;
@@ -231,19 +228,18 @@
   --color-red-pencil: var(--error);
   --color-red-wash: var(--red-tint);
   --color-amber: var(--amber-web);
-  --font-display: var(--font-sans);
-  --text-3xl: 2.25rem;
 }
 
 @layer base {
   html {
     background: var(--ground);
     color: var(--ink);
-    font-family: var(--font-body-stack);
-    font-size: 16px;
-    line-height: 1.6;
+    font-family: var(--font-sans);
+    font-size: 100%;
+    line-height: 1.5;
     -webkit-font-smoothing: antialiased;
-    text-rendering: optimizeLegibility;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-text-size-adjust: 100%;
   }
 
   body {
@@ -261,8 +257,14 @@
     background: color-mix(in srgb, var(--signal) 35%, transparent);
   }
 
+  p,
+  li,
+  dd {
+    text-wrap: pretty;
+  }
+
   a {
-    text-underline-offset: 0.2em;
+    text-underline-offset: 0.22em;
     text-decoration-thickness: 1px;
   }
 
@@ -278,50 +280,38 @@
 }
 
 @layer components {
-  /* Display typography helpers */
-  .heading-hero {
-    font-family: var(--font-display-stack);
-    font-size: clamp(2.1rem, 4vw, 3rem);
-    font-weight: 700;
-    line-height: 1.04;
-    letter-spacing: -0.033em;
-    color: var(--ink);
+  /* ── Text ── */
+  .title-hero {
+    font-size: clamp(2.0625rem, min(4.05vw, 8.6vh - 0.875rem), 3.25rem);
+    font-weight: 640;
+    line-height: 1.045;
+    letter-spacing: -0.024em;
+    text-wrap: balance;
   }
-
-  .heading-page {
-    font-family: var(--font-display-stack);
-    font-size: clamp(1.7rem, 3vw, 2.3rem);
-    font-weight: 700;
-    line-height: 1.08;
-    letter-spacing: -0.028em;
-    color: var(--ink);
+  .title-page {
+    font-size: 1.75rem;
+    font-weight: 600;
+    line-height: 1.25;
+    letter-spacing: -0.025em;
+    text-wrap: balance;
   }
-
-  .heading-section {
-    font-family: var(--font-display-stack);
+  .title-card {
     font-size: 1.1875rem;
     font-weight: 650;
-    line-height: 1.22;
-    letter-spacing: -0.018em;
-    color: var(--ink);
+    line-height: 1.2;
+    letter-spacing: -0.015em;
   }
-
-  .heading-card {
-    font-family: var(--font-display-stack);
+  .title-section {
     font-size: 1.0625rem;
     font-weight: 600;
-    line-height: 1.3;
-    letter-spacing: -0.012em;
-    color: var(--ink);
+    line-height: 1.4;
   }
-
-  .eyebrow {
-    font-family: var(--font-display-stack);
-    font-size: 0.6875rem;
-    font-weight: 700;
-    letter-spacing: 0.11em;
-    text-transform: uppercase;
-    color: var(--ink-faint);
+  /* Names a group of rows. */
+  .group-label {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1.5;
+    color: var(--ink-muted);
   }
 
   .tabular {
@@ -421,7 +411,6 @@
     gap: 0.35rem;
     padding: 0.38rem 0.9rem;
     border-radius: var(--r-pill);
-    font-family: var(--font-display-stack);
     font-size: 0.8125rem;
     font-weight: 600;
     color: var(--ink-muted);
@@ -456,9 +445,8 @@
     gap: 0.35rem;
     border-radius: var(--r-pill);
     padding: 0.22rem 0.65rem;
-    font-family: var(--font-display-stack);
     font-size: 0.72rem;
-    font-weight: 700;
+    font-weight: 600;
     line-height: 1.2;
     font-variant-numeric: tabular-nums;
     background: var(--well);
@@ -479,13 +467,6 @@
   .pill-blue {
     background: var(--blue-tint);
     color: var(--blue-accent);
-  }
-  .pill-rule {
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    font-size: 0.64rem;
-    font-weight: 800;
-    padding: 0.2rem 0.55rem;
   }
 
   /* Tactile Spring Switch (44 x 26px) */
@@ -574,7 +555,6 @@
   .label {
     display: block;
     margin-bottom: 0.35rem;
-    font-family: var(--font-display-stack);
     font-size: 0.8125rem;
     font-weight: 600;
     color: var(--ink-muted);
@@ -591,9 +571,8 @@
     border: 1px solid transparent;
     background: var(--green);
     padding: 0.55rem 1.05rem;
-    font-family: var(--font-display-stack);
     font-size: 0.875rem;
-    font-weight: 700;
+    font-weight: 600;
     line-height: 1.2;
     color: var(--green-ink);
     cursor: pointer;
@@ -626,9 +605,8 @@
     border: 1px solid transparent;
     background: var(--ink);
     padding: 0.55rem 1.05rem;
-    font-family: var(--font-display-stack);
     font-size: 0.875rem;
-    font-weight: 700;
+    font-weight: 600;
     line-height: 1.2;
     color: var(--ground);
     cursor: pointer;
@@ -656,7 +634,6 @@
     border: 1px solid var(--hair);
     background: var(--well);
     padding: 0.48rem 0.95rem;
-    font-family: var(--font-display-stack);
     font-size: 0.875rem;
     font-weight: 600;
     line-height: 1.2;
@@ -686,9 +663,8 @@
     border: 1px solid rgba(255, 90, 82, 0.25);
     background: var(--red-tint);
     padding: 0.48rem 0.95rem;
-    font-family: var(--font-display-stack);
     font-size: 0.875rem;
-    font-weight: 700;
+    font-weight: 600;
     line-height: 1.2;
     color: var(--red-action);
     cursor: pointer;
@@ -737,7 +713,6 @@
     text-underline-offset: 3px;
   }
   .margin-note {
-    font-family: var(--font-display-stack);
     font-size: 0.78rem;
     font-weight: 600;
     color: var(--blue-accent);

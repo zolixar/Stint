@@ -35,7 +35,7 @@ export function TailoringSettings({ status }: { status: TailoringStatus }) {
             className="mt-1 size-4 shrink-0 accent-[var(--green)]"
           />
           <span>
-            <span className="font-display font-semibold text-ink">{title}</span>
+            <span className="font-semibold text-ink">{title}</span>
             <span className="mt-0.5 block max-w-prose text-sm text-ink-muted">{text}</span>
           </span>
         </label>
@@ -168,7 +168,7 @@ export function TailoringSettings({ status }: { status: TailoringStatus }) {
         </ActionForm>
       )}
       {removedNotice && (
-        <p role="status" className="mt-4 font-display text-sm font-semibold text-brand-lift">
+        <p role="status" className="mt-4 text-sm font-semibold text-brand-lift">
           {removedNotice}
         </p>
       )}

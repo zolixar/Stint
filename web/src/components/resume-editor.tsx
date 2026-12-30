@@ -249,7 +249,7 @@ export function ResumeEditor({
           className="card-glass mb-7 flex max-w-3xl flex-wrap items-center justify-between gap-3 p-4 text-sm"
         >
           <span className="flex items-center gap-2.5 text-ink">
-            <span className="pill pill-blue pill-rule">Draft</span>
+            <span className="pill pill-blue">Draft</span>
             You have an unsaved draft from earlier.
           </span>
           <div className="flex gap-2">
@@ -499,7 +499,7 @@ export function ResumeEditor({
         <aside aria-label="Preview" className="sticky top-6 hidden xl:block">
           <div className="card-glass p-4">
             <div className="mb-3 flex items-center justify-between px-1">
-              <p className="eyebrow">Live PDF preview</p>
+              <p className="group-label">Live PDF preview</p>
               <span className="pill">Auto-updates</span>
             </div>
             <div className="showcase-well max-h-[calc(100vh-11rem)] overflow-y-auto p-3" tabIndex={0}>
@@ -584,7 +584,7 @@ export function ResumeEditor({
 function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
     <section className="card-glass p-6">
-      <h2 className="heading-section">{title}</h2>
+      <h2 className="title-card">{title}</h2>
       {hint && <p className="mt-1.5 max-w-prose text-sm text-ink-muted">{hint}</p>}
       <div className="mt-5">{children}</div>
     </section>
@@ -639,7 +639,7 @@ function Rows<T extends { key: string }>({
                 className="rounded-[18px] border border-hair bg-ground/45 p-4 transition-colors focus-within:border-brand/45"
               >
                 <div className="mb-3 flex items-center justify-between gap-4">
-                  <p className="truncate font-display text-sm font-semibold text-ink">
+                  <p className="truncate text-sm font-semibold text-ink">
                     {name(item) || `New ${noun}`}
                   </p>
                   {tools}

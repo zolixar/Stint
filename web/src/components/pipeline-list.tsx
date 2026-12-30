@@ -77,7 +77,7 @@ export function PipelineList({
               <span className="switch-control" data-checked={hideClosed ? "true" : "false"} aria-hidden>
                 <span className="switch-thumb" />
               </span>
-              <span className="font-display font-medium">
+              <span className="font-medium">
                 Hide closed <span className="tabular text-ink-faint">({closedCount})</span>
               </span>
             </button>
@@ -126,7 +126,7 @@ function StageGroup({
       }`}
     >
       <div className="flex items-center justify-between gap-3 pb-3">
-        <h2 id={headingId} className="heading-section flex scroll-mt-6 items-center gap-2.5">
+        <h2 id={headingId} className="title-card flex scroll-mt-6 items-center gap-2.5">
           <span
             aria-hidden
             className="size-2.5 rounded-full"
@@ -144,17 +144,17 @@ function StageGroup({
           <col className="w-40" />
         </colgroup>
         <thead className="sr-only lg:not-sr-only">
-          <tr className="border-y border-hair-soft text-xs font-semibold uppercase tracking-[0.06em] text-ink-faint">
-            <th scope="col" className="py-2.5 pr-4 font-display">
+          <tr className="border-y border-hair-soft text-label text-ink-muted">
+            <th scope="col" className="py-2.5 pr-4 font-medium">
               Company and role
             </th>
-            <th scope="col" className="hidden py-2.5 pr-4 font-display xl:table-cell">
+            <th scope="col" className="hidden py-2.5 pr-4 xl:table-cell">
               Applied
             </th>
-            <th scope="col" className="hidden py-2.5 pr-4 font-display lg:table-cell">
+            <th scope="col" className="hidden py-2.5 pr-4 lg:table-cell">
               Next step
             </th>
-            <th scope="col" className="py-2.5 font-display">
+            <th scope="col" className="py-2.5 font-medium">
               Stage
             </th>
           </tr>
@@ -165,7 +165,7 @@ function StageGroup({
             const step = next.step !== "closed" && (
               <Link
                 href={next.href}
-                className={`inline-flex items-center font-display text-xs font-semibold no-underline hover:underline ${
+                className={`inline-flex items-center text-xs font-semibold no-underline hover:underline ${
                   next.late
                     ? "pill pill-red"
                     : next.step === "wait"
@@ -181,7 +181,7 @@ function StageGroup({
                 <td className="min-w-0 break-words py-3.5 pr-4">
                   <Link
                     href={`/applications/${a.id}`}
-                    className="font-display text-[0.95rem] font-semibold text-ink no-underline hover:underline"
+                    className="text-base font-semibold text-ink no-underline hover:underline"
                   >
                     {a.company}
                   </Link>

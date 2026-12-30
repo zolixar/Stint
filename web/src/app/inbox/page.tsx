@@ -50,7 +50,7 @@ async function InboxView() {
   return (
     <div className="mt-8 space-y-6">
       <section aria-labelledby="accounts" className="card-glass p-6">
-        <h2 id="accounts" className="heading-section">
+        <h2 id="accounts" className="title-card">
           Mailboxes
         </h2>
         <ul className="mt-4 divide-y divide-hair-soft">
@@ -62,7 +62,7 @@ async function InboxView() {
 
       {connected && (
         <section aria-labelledby="sync" className="card-glass p-6">
-          <h2 id="sync" className="heading-section">
+          <h2 id="sync" className="title-card">
             Check for new mail
           </h2>
           <p className="mt-1 mb-4 text-sm text-ink-muted">
@@ -75,7 +75,7 @@ async function InboxView() {
       {unmatched.length > 0 && (
         <section aria-labelledby="unmatched" className="card-glass card-glass-warn p-6">
           <div className="flex items-center justify-between gap-2">
-            <h2 id="unmatched" className="heading-section">
+            <h2 id="unmatched" className="title-card">
               Emails to place
             </h2>
             <span className="pill pill-amber tabular">{unmatched.length}</span>
@@ -87,7 +87,7 @@ async function InboxView() {
           <ul className="mt-4 divide-y divide-hair-soft">
             {unmatched.map((e) => (
               <li key={e.id} className="py-4 first:pt-0 last:pb-0">
-                <p className="font-display font-semibold text-ink">{e.subject}</p>
+                <p className="font-semibold text-ink">{e.subject}</p>
                 <p className="mt-0.5 text-xs text-ink-muted">
                   {e.sender}, <span className="tabular">{formatDate(e.received_at)}</span> · Reads as{" "}
                   <strong className="font-semibold text-ink">{statusName(e.detected_status)}</strong>
@@ -121,17 +121,17 @@ async function InboxView() {
 
       {recent.length > 0 && (
         <section aria-labelledby="recent" className="card-glass p-6">
-          <h2 id="recent" className="heading-section">
+          <h2 id="recent" className="title-card">
             Recent emails about jobs
           </h2>
           <div className="mt-4 overflow-x-auto">
             <table className="w-full border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-hair text-xs uppercase tracking-[0.06em] text-ink-faint">
-                  <th scope="col" className="py-2.5 pr-4 font-display font-semibold">Received</th>
-                  <th scope="col" className="py-2.5 pr-4 font-display font-semibold">Subject</th>
-                  <th scope="col" className="py-2.5 pr-4 font-display font-semibold">Read as</th>
-                  <th scope="col" className="py-2.5 font-display font-semibold">Application</th>
+                <tr className="border-b border-hair text-label text-ink-muted">
+                  <th scope="col" className="py-2.5 pr-4 font-medium">Received</th>
+                  <th scope="col" className="py-2.5 pr-4 font-medium">Subject</th>
+                  <th scope="col" className="py-2.5 pr-4 font-medium">Read as</th>
+                  <th scope="col" className="py-2.5 font-medium">Application</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-hair-soft">
@@ -173,7 +173,7 @@ function Account({ account: a }: { account: EmailAccount }) {
     <li className="flex flex-wrap items-start justify-between gap-4 py-4 first:pt-0 last:pb-0">
       <div className="max-w-prose">
         <div className="flex items-center gap-2.5">
-          <p className="font-display font-semibold text-ink">{name}</p>
+          <p className="font-semibold text-ink">{name}</p>
           {a.connected && <span className="pill pill-green">Connected</span>}
         </div>
         {a.error ? (

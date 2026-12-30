@@ -60,7 +60,7 @@ async function ResumeView({ params }: { params: Promise<{ id: string }> }) {
         <aside className="space-y-5">
           <section aria-labelledby="versions-heading" className="card-glass p-5">
             <div className="flex items-center justify-between gap-2">
-              <h2 id="versions-heading" className="heading-card">
+              <h2 id="versions-heading" className="title-section">
                 Versions made from it
               </h2>
               <span className="pill tabular">{versions.length}</span>
@@ -73,7 +73,7 @@ async function ResumeView({ params }: { params: Promise<{ id: string }> }) {
                     <li key={v.id} className="py-3 first:pt-0 last:pb-0">
                       <Link
                         href={`/versions/${v.id}`}
-                        className="font-display text-sm font-semibold text-ink no-underline hover:underline"
+                        className="text-sm font-semibold text-ink no-underline hover:underline"
                       >
                         {company || "Not for a job"}
                       </Link>
@@ -95,7 +95,7 @@ async function ResumeView({ params }: { params: Promise<{ id: string }> }) {
           </section>
 
           <section aria-labelledby="copy-heading" className="card-glass p-5">
-            <h2 id="copy-heading" className="heading-card">
+            <h2 id="copy-heading" className="title-section">
               Get a copy
             </h2>
             <div className="mt-3.5 flex flex-wrap items-start gap-2">

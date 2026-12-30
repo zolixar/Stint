@@ -157,7 +157,7 @@ async function VersionView({
             )}
             {built && (
               <details className="card-glass mt-6 p-6" open={!report}>
-                <summary className="cursor-pointer font-display text-sm font-semibold text-blue-pencil">
+                <summary className="cursor-pointer text-sm font-semibold text-blue-pencil">
                   {report ? "Check it again, or against another job" : "Check this PDF"}
                 </summary>
                 <ActionForm action={runAtsTest} className="mt-4 max-w-2xl space-y-3" aria-label="ATS check">

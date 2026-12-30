@@ -66,11 +66,11 @@ export default function GuidePage() {
           <li key={step.title} className="p-6">
             <span
               aria-hidden
-              className="grid size-8 place-items-center rounded-[10px] bg-well font-display text-sm font-bold text-ink tabular"
+              className="grid size-8 place-items-center rounded-[10px] bg-well text-sm font-semibold text-ink tabular"
             >
               {i + 1}
             </span>
-            <h2 className="heading-card mt-4">{step.title}</h2>
+            <h2 className="title-section mt-4">{step.title}</h2>
             <p className="mt-1.5 text-sm text-ink-muted">{step.text}</p>
           </li>
         ))}
@@ -130,7 +130,7 @@ export default function GuidePage() {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="card-glass p-6">
-      <h2 className="heading-section">{title}</h2>
+      <h2 className="title-card">{title}</h2>
       <dl className="mt-4 divide-y divide-hair-soft">{children}</dl>
     </section>
   );
@@ -139,7 +139,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 function Item({ term, children }: { term: ReactNode; children: ReactNode }) {
   return (
     <div className="grid gap-x-6 gap-y-1 py-3.5 text-sm first:pt-0 last:pb-0 sm:grid-cols-[13rem_1fr]">
-      <dt className="font-display font-semibold text-ink">{term}</dt>
+      <dt className="font-semibold text-ink">{term}</dt>
       <dd className="text-ink-muted">{children}</dd>
     </div>
   );

@@ -38,8 +38,8 @@ export function FirstRun({
   return (
     <div className="grid items-start gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
       <div>
-        <p className="eyebrow mb-3">Local-first workspace</p>
-        <h1 className="heading-hero text-balance">
+        <p className="group-label mb-3">Local-first workspace</p>
+        <h1 className="title-hero">
           Make a resume for each job you apply to
         </h1>
         <p className="mt-4 text-base text-ink-muted">
@@ -180,12 +180,12 @@ function Step({
     >
       <span
         aria-hidden
-        className={`grid size-8 shrink-0 place-items-center rounded-[10px] font-display text-sm font-bold tabular ${badge}`}
+        className={`grid size-8 shrink-0 place-items-center rounded-[10px] text-sm font-semibold tabular ${badge}`}
       >
         {state === "done" ? "✓" : n}
       </span>
       <div className="min-w-0 flex-1">
-        <h2 className={`heading-card ${state === "later" ? "text-ink-muted" : ""}`}>
+        <h2 className={`title-section ${state === "later" ? "text-ink-muted" : ""}`}>
           {title}
           {state === "done" && <span className="sr-only"> (done)</span>}
         </h2>
@@ -208,22 +208,22 @@ function ProofSample() {
               </svg>
             </span>
             <div>
-              <p className="font-display text-sm font-semibold text-ink">Proof preview</p>
+              <p className="text-sm font-semibold text-ink">Proof preview</p>
               <p className="text-xs text-ink-muted">Every edit verified against your full resume</p>
             </div>
           </div>
-          <span className="pill pill-green pill-rule">0 invented facts</span>
+          <span className="pill pill-green">0 invented facts</span>
         </div>
 
         <div className="showcase-well p-6 sm:p-7">
-          <p className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-white/10 pb-2.5 font-display text-sm">
+          <p className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-white/10 pb-2.5 text-sm">
             <span className="text-[#F3F4F6]">
-              <strong className="font-bold">Senior Backend Engineer</strong>{" "}
+              <strong className="font-semibold">Senior Backend Engineer</strong>{" "}
               <span className="text-[#A1A3AC]">· Ledgerline</span>
             </span>
-            <span className="font-mono text-xs text-[#71737C] tabular">Mar 2023 – Present</span>
+            <span className="text-xs text-[#71737C] tabular">Mar 2023 – Present</span>
           </p>
-          <ul className="mt-4 space-y-4 text-[0.94rem]">
+          <ul className="mt-4 space-y-4 text-base">
             <ProofLine note="moved up · Kafka" at={1}>
               Designed an idempotent webhook ingestion service on Kafka that processes 1.2M events per
               day with zero duplicate charges since launch.
@@ -261,7 +261,7 @@ function ProofLine({ note, at, children }: { note: string; at: number; children:
         </span>
         {children}
       </p>
-      <p className="proof-note pl-4 font-display text-xs font-semibold text-[#60A5FA] sm:pl-0 sm:pt-0.5">
+      <p className="proof-note pl-4 text-xs font-semibold text-[#60A5FA] sm:pl-0 sm:pt-0.5">
         {note}
       </p>
     </li>

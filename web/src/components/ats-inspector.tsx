@@ -93,7 +93,7 @@ export function AtsInspector({ report }: { report: ATSReport }) {
             </svg>
           </span>
           <div>
-            <h2 id="verdict" className={`heading-section ${passed ? "" : "text-red-pencil"}`}>
+            <h2 id="verdict" className={`title-card ${passed ? "" : "text-red-pencil"}`}>
               {verdict}
             </h2>
             <p className="mt-1.5 max-w-prose text-sm text-ink-muted">
@@ -233,7 +233,7 @@ function EngineMatrix({ engines }: { engines: EngineResult[] }) {
 
   return (
     <section aria-labelledby="engines" className="card-glass p-6">
-      <h2 id="engines" className="heading-section">
+      <h2 id="engines" className="title-card">
         Check by check
       </h2>
       <div className="mt-4 overflow-x-auto">
@@ -244,7 +244,7 @@ function EngineMatrix({ engines }: { engines: EngineResult[] }) {
                 <span className="sr-only">Check</span>
               </th>
               {engines.map((e) => (
-                <th key={e.engine} scope="col" className="py-2.5 pr-4 font-display font-semibold text-ink">
+                <th key={e.engine} scope="col" className="py-2.5 pr-4 font-semibold text-ink">
                   {ENGINE_LABEL[e.engine]}
                 </th>
               ))}
@@ -284,7 +284,7 @@ function Keywords({ engines }: { engines: EngineResult[] }) {
   return (
     <section aria-labelledby="keywords" className="card-glass max-w-4xl p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="keywords" className="heading-section">
+        <h2 id="keywords" className="title-card">
           Words the job uses
         </h2>
         <span className="pill pill-green tabular">
@@ -299,7 +299,7 @@ function Keywords({ engines }: { engines: EngineResult[] }) {
         )}
       </p>
       <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-[8.5rem_1fr]">
-        <dt className="eyebrow pt-1">In the PDF</dt>
+        <dt className="group-label pt-1">In the PDF</dt>
         <dd className="flex flex-wrap gap-1.5">
           {kc.matched.length ? (
             kc.matched.map((kw) => (
@@ -311,7 +311,7 @@ function Keywords({ engines }: { engines: EngineResult[] }) {
             <span className="text-ink-muted">None</span>
           )}
         </dd>
-        <dt className="eyebrow pt-1">Not in the PDF</dt>
+        <dt className="group-label pt-1">Not in the PDF</dt>
         <dd className="flex flex-wrap gap-1.5">
           {kc.missing.length ? (
             kc.missing.map((kw) => (
@@ -380,7 +380,7 @@ export function highlightKeywords(raw: string, terms: string[]): ReactNode[] {
 function RawText({ engines }: { engines: EngineResult[] }) {
   return (
     <section aria-labelledby="raw" className="card-glass p-6">
-      <h2 id="raw" className="heading-section">
+      <h2 id="raw" className="title-card">
         What the programs read
       </h2>
       <p className="mt-1.5 max-w-prose text-sm text-ink-muted">
@@ -391,7 +391,7 @@ function RawText({ engines }: { engines: EngineResult[] }) {
         {engines.map((e) => (
           <figure key={e.engine} className="min-w-0">
             <figcaption className="mb-2 flex items-center justify-between text-xs">
-              <span className="font-display font-semibold text-ink">{ENGINE_LABEL[e.engine]}</span>
+              <span className="font-semibold text-ink">{ENGINE_LABEL[e.engine]}</span>
               <span className="pill tabular">
                 {e.status === "ok" ? `${e.char_count.toLocaleString("en-US")} chars` : e.status}
               </span>
@@ -420,15 +420,15 @@ function Fonts({ report }: { report: ATSReport }) {
   if (report.fonts.length === 0) return null;
   return (
     <details className="card-glass max-w-3xl p-6">
-      <summary className="cursor-pointer font-display text-base font-semibold text-ink">
+      <summary className="cursor-pointer text-base font-semibold text-ink">
         Fonts in the PDF <span className="ml-2 pill tabular">{report.fonts.length}</span>
       </summary>
       <table className="mt-4 w-full border-collapse text-left text-sm">
         <thead>
           <tr className="border-b border-hair text-ink-muted">
-            <th scope="col" className="py-2 pr-4 font-display font-semibold">Font</th>
-            <th scope="col" className="py-2 pr-4 font-display font-semibold">Included in the file</th>
-            <th scope="col" className="py-2 font-display font-semibold">Letters</th>
+            <th scope="col" className="py-2 pr-4 font-medium">Font</th>
+            <th scope="col" className="py-2 pr-4 font-medium">Included in the file</th>
+            <th scope="col" className="py-2 font-medium">Letters</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-hair-soft">

@@ -75,7 +75,7 @@ async function ApplicationView({ params }: { params: Promise<{ id: string }> }) 
           />
         }
       >
-        <p className="font-display text-base font-medium text-ink">{a.role}</p>
+        <p className="text-base font-medium text-ink">{a.role}</p>
         {a.applied_at && (
           <p className="mt-1 text-sm tabular text-ink-muted">
             Applied {relativeDays(a.applied_at, now)}
@@ -92,7 +92,7 @@ async function ApplicationView({ params }: { params: Promise<{ id: string }> }) 
             a.ghost.level === "likely" ? "card-glass-danger text-red-pencil" : "card-glass-warn text-amber"
           }`}
         >
-          <span className="font-display font-semibold">
+          <span className="font-semibold">
             {a.ghost.level === "likely"
               ? "They may not really be hiring for this: "
               : "This has been open for a while: "}
@@ -138,7 +138,7 @@ async function ApplicationView({ params }: { params: Promise<{ id: string }> }) 
 
       {a.archived_jd_markdown && resumes.length > 0 && (
         <section aria-labelledby="repos-heading" className="card-glass mt-6 p-6">
-          <h2 id="repos-heading" className="heading-section">
+          <h2 id="repos-heading" className="title-card">
             Your projects that fit this job
           </h2>
           <Suspense fallback={<p className="mt-2 text-sm text-ink-muted">Checking GitHub…</p>}>
@@ -173,7 +173,7 @@ async function ApplicationView({ params }: { params: Promise<{ id: string }> }) 
 function Aside({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
     <section id={id} aria-labelledby={`${id}-heading`} className="card-glass scroll-mt-6 p-5">
-      <h2 id={`${id}-heading`} className="heading-card mb-3">
+      <h2 id={`${id}-heading`} className="title-section mb-3">
         {title}
       </h2>
       {children}
@@ -202,7 +202,7 @@ function Description({ application: a, now }: { application: Application; now: D
   return (
     <section id="description" aria-labelledby="jd-heading" className="card-glass scroll-mt-6 p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="jd-heading" className="heading-section">
+        <h2 id="jd-heading" className="title-card">
           Job description
         </h2>
         {saved && a.jd_first_seen_at && (
@@ -215,7 +215,7 @@ function Description({ application: a, now }: { application: Application; now: D
             <JobText text={saved} />
           </div>
           <details className="mt-6 border-t border-hair-soft pt-4">
-            <summary className="cursor-pointer font-display text-sm font-semibold text-blue-pencil">
+            <summary className="cursor-pointer text-sm font-semibold text-blue-pencil">
               Edit the description
             </summary>
             {form}
@@ -234,7 +234,7 @@ function Versions({ versions }: { versions: Version[] }) {
     <ul className="divide-y divide-hair-soft">
       {versions.map((v) => (
         <li key={v.id} className="py-3 first:pt-0 last:pb-0">
-          <Link href={`/versions/${v.id}`} className="font-display text-sm font-semibold text-ink no-underline hover:underline">
+          <Link href={`/versions/${v.id}`} className="text-sm font-semibold text-ink no-underline hover:underline">
             Version from {formatDate(v.created_at)}
           </Link>
           <p className="mt-0.5 text-xs text-ink-muted">{describeDiff(v.diff_stats)}.</p>
@@ -308,7 +308,7 @@ function Emails({ emails, now }: { emails: EmailEvent[]; now: Date }) {
         const quote = e.classification_reason?.split(": ").slice(1).join(": ");
         return (
           <li key={e.id} className="py-2.5 first:pt-0 last:pb-0">
-            <span className="font-mono text-xs text-ink-faint tabular">{formatDate(e.received_at, now)}</span>
+            <span className="text-xs text-ink-faint tabular">{formatDate(e.received_at, now)}</span>
             <p className="mt-0.5 text-ink">{e.subject}</p>
             {status && (
               <span className="mt-1 block text-xs text-ink-muted" title={e.match_reason ?? undefined}>
@@ -326,7 +326,7 @@ function Emails({ emails, now }: { emails: EmailEvent[]; now: Date }) {
 function EditDetails({ application: a }: { application: Application }) {
   return (
     <details>
-      <summary className="cursor-pointer font-display text-sm font-semibold text-blue-pencil">
+      <summary className="cursor-pointer text-sm font-semibold text-blue-pencil">
         Edit the company, role or link
       </summary>
       <ActionForm

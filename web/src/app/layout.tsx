@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { IBM_Plex_Mono, Nunito, Source_Serif_4 } from "next/font/google";
+import { Inter, Source_Serif_4 } from "next/font/google";
 import { Suspense } from "react";
 
 import { SampleBanner, Trouble } from "@/components/notices";
@@ -8,17 +8,9 @@ import { THEME_SCRIPT } from "@/lib/theme";
 
 import "./globals.css";
 
-const nunito = Nunito({
-  subsets: ["latin"],
-  weight: ["500", "600", "700", "800"],
-  variable: "--font-nunito",
-});
+// San Francisco comes with Apple devices, so Inter is never loaded there. The serif is the resume's.
+const inter = Inter({ subsets: ["latin"], variable: "--font-inter", preload: false });
 const sourceSerif = Source_Serif_4({ subsets: ["latin"], variable: "--font-source-serif" });
-const plexMono = IBM_Plex_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-plex-mono",
-});
 
 export const metadata: Metadata = {
   title: { default: "Stint", template: "%s | Stint" },
@@ -31,7 +23,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       data-theme="light"
       suppressHydrationWarning
-      className={`${nunito.variable} ${sourceSerif.variable} ${plexMono.variable}`}
+      className={`${inter.variable} ${sourceSerif.variable}`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
@@ -39,7 +31,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-screen bg-ground text-ink md:grid md:grid-cols-[15.25rem_1fr]">
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-[12px] focus:bg-brand focus:px-3.5 focus:py-2 focus:font-display focus:text-sm focus:font-bold focus:text-brand-ink"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-[12px] focus:bg-brand focus:px-3.5 focus:py-2 focus:focus:text-sm focus:font-semibold focus:text-brand-ink"
         >
           Skip to content
         </a>

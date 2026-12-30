@@ -40,12 +40,12 @@ export async function GitHubMatches({ applicationId }: { applicationId: number }
                     href={href}
                     target="_blank"
                     rel="noreferrer"
-                    className="font-display text-sm font-semibold text-blue-pencil no-underline hover:underline"
+                    className="text-sm font-semibold text-blue-pencil no-underline hover:underline"
                   >
                     {m.name} ↗
                   </a>
                 ) : (
-                  <span className="font-display text-sm font-semibold text-ink">{m.name}</span>
+                  <span className="text-sm font-semibold text-ink">{m.name}</span>
                 )}
                 {m.description && <p className="mt-0.5 text-sm text-ink">{m.description}</p>}
                 <p className="mt-1 text-xs text-ink-muted">{m.reasons.join("; ")}</p>

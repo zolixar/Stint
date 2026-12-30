@@ -20,22 +20,22 @@ export function Rail({ children }: { children: ReactNode }) {
               <circle cx="15" cy="14.5" r="1.5" className="fill-[var(--green)] stroke-none" />
             </svg>
           </span>
-          <span className="font-mono text-base font-bold tracking-[-0.02em] text-ink">stint</span>
+          <span className="text-lg font-[660] tracking-[-0.015em] text-ink">stint</span>
         </Link>
         <ThemeToggle />
       </div>
 
       <nav aria-label="Main" className="contents md:mt-7 md:flex md:flex-1 md:flex-col">
         <div className={column}>
-          <p className="eyebrow hidden px-2.5 md:mb-1.5 md:block">Workspace</p>
+          <p className="group-label hidden px-2.5 md:mb-1.5 md:block">Workspace</p>
           <Links group="main" />
         </div>
         <div className={`${column} md:mt-6`}>
-          <p className="eyebrow hidden px-2.5 md:mb-1.5 md:block">Optional</p>
+          <p className="group-label hidden px-2.5 md:mb-1.5 md:block">Optional</p>
           <Links group="optional" />
         </div>
         <div className={`${column} md:mt-auto md:pt-6`}>
-          <p className="eyebrow hidden px-2.5 md:mb-1.5 md:block">System</p>
+          <p className="group-label hidden px-2.5 md:mb-1.5 md:block">System</p>
           <Links group="help" />
         </div>
       </nav>

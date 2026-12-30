@@ -169,7 +169,7 @@ export function NewResume({ blank, back }: { blank: boolean; back: { href: strin
               />
             </svg>
           </span>
-          <p className="heading-section">Drop your resume here as a PDF</p>
+          <p className="title-card">Drop your resume here as a PDF</p>
           <p className="mt-4">
             <button
               type="button"
@@ -220,8 +220,8 @@ function Unplaced({ lines }: { lines: string[] }) {
   return (
     <section aria-labelledby="unplaced" className="card-glass card-glass-warn mb-8 max-w-3xl p-5">
       <div className="flex items-center gap-2">
-        <span className="pill pill-amber pill-rule">Check</span>
-        <h2 id="unplaced" className="heading-card">
+        <span className="pill pill-amber">Check</span>
+        <h2 id="unplaced" className="title-section">
           Stint wasn&apos;t sure where these lines go
         </h2>
       </div>

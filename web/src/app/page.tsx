@@ -102,7 +102,7 @@ function StageStrip({
   return (
     <section aria-label="Applications by stage" className="card-glass mt-7 p-5">
       <div className="mb-4 flex items-center justify-between gap-2">
-        <p className="eyebrow">Pipeline breakdown</p>
+        <p className="group-label">Pipeline breakdown</p>
         <span className="pill tabular">{total} total</span>
       </div>
       <ol className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 xl:grid-cols-7">
@@ -113,7 +113,7 @@ function StageStrip({
           const inner = (
             <div className="rounded-[14px] bg-ground/45 p-3 transition-colors group-hover:bg-well/70">
               <div className="flex items-center justify-between gap-1.5">
-                <span className="truncate font-display text-xs font-semibold text-ink-muted" title={STATUS_LABEL[s]}>
+                <span className="truncate text-xs font-semibold text-ink-muted" title={STATUS_LABEL[s]}>
                   {STATUS_LABEL[s]}
                 </span>
                 <span
@@ -123,7 +123,7 @@ function StageStrip({
                 />
               </div>
               <span
-                className={`mt-1.5 block font-display text-2xl font-bold tabular ${
+                className={`mt-1.5 block text-2xl font-semibold tabular ${
                   count ? "text-ink" : "text-ink-faint"
                 }`}
               >
@@ -188,7 +188,7 @@ function Attention({ applications, now }: { applications: Application[]; now: Da
           </svg>
         </span>
         <div>
-          <h2 id="attention" className="heading-card">
+          <h2 id="attention" className="title-section">
             Needs attention
           </h2>
           <p className="text-xs text-ink-muted">Follow-ups due and long-open listings</p>
@@ -199,7 +199,7 @@ function Attention({ applications, now }: { applications: Application[]; now: Da
           const days = dayDelta(a.next_follow_up_at!, now);
           return (
             <li key={`f${a.id}`} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
-              <Link href={`/applications/${a.id}`} className="font-display font-semibold text-ink no-underline hover:underline">
+              <Link href={`/applications/${a.id}`} className="font-semibold text-ink no-underline hover:underline">
                 {a.company}
               </Link>
               <span className={days < 0 ? "pill pill-red" : "pill pill-amber"}>
@@ -212,7 +212,7 @@ function Attention({ applications, now }: { applications: Application[]; now: Da
         })}
         {stale.map((a) => (
           <li key={`g${a.id}`} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
-            <Link href={`/applications/${a.id}`} className="font-display font-semibold text-ink no-underline hover:underline">
+            <Link href={`/applications/${a.id}`} className="font-semibold text-ink no-underline hover:underline">
               {a.company}
             </Link>
             <span className={a.ghost.level === "likely" ? "pill pill-red" : "pill pill-amber"}>

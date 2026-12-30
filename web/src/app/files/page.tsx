@@ -40,7 +40,7 @@ async function FilesView() {
     <div className="mt-8 space-y-6">
       <section aria-labelledby="folders" className="card-glass p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="folders" className="heading-section">
+          <h2 id="folders" className="title-card">
             Watched folders
           </h2>
           <span className={status.watching ? "pill pill-green" : "pill"}>
@@ -70,7 +70,7 @@ async function FilesView() {
 
       <section aria-labelledby="pdfs" className="card-glass p-6">
         <div className="flex items-center justify-between gap-2">
-          <h2 id="pdfs" className="heading-section">
+          <h2 id="pdfs" className="title-card">
             PDFs
           </h2>
           <span className="pill tabular">{files.length}</span>
@@ -81,10 +81,10 @@ async function FilesView() {
           <div className="mt-4 overflow-x-auto">
             <table className="w-full border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-hair text-xs uppercase tracking-[0.06em] text-ink-faint">
-                  <th scope="col" className="py-2.5 pr-4 font-display font-semibold">File</th>
-                  <th scope="col" className="py-2.5 pr-4 font-display font-semibold">Seen</th>
-                  <th scope="col" className="py-2.5 font-display font-semibold">Belongs to</th>
+                <tr className="border-b border-hair text-label text-ink-muted">
+                  <th scope="col" className="py-2.5 pr-4 font-medium">File</th>
+                  <th scope="col" className="py-2.5 pr-4 font-medium">Seen</th>
+                  <th scope="col" className="py-2.5 font-medium">Belongs to</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-hair-soft">
@@ -97,7 +97,7 @@ async function FilesView() {
                           href={`/backend/library/files/${f.id}/pdf`}
                           target="_blank"
                           rel="noreferrer"
-                          className="font-display font-semibold text-blue-pencil no-underline hover:underline"
+                          className="font-semibold text-blue-pencil no-underline hover:underline"
                         >
                           {f.name}
                         </a>

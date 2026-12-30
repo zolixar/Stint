@@ -102,7 +102,7 @@ function Section({
 }) {
   return (
     <section id={id} aria-labelledby={`${id}-heading`} className="card-glass scroll-mt-6 p-6">
-      <h2 id={`${id}-heading`} className="heading-section">
+      <h2 id={`${id}-heading`} className="title-card">
         {title}
       </h2>
       <p className="mt-1.5 max-w-prose text-sm text-ink-muted">{text}</p>
@@ -121,7 +121,7 @@ function Tool({ tool }: { tool: ToolStatus }) {
   return (
     <li className="py-4 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <p className="font-display font-semibold text-ink">{name}</p>
+        <p className="font-semibold text-ink">{name}</p>
         <span className={tool.available ? "pill pill-green" : "pill pill-red"}>
           {tool.available ? "Installed" : "Missing"}
         </span>

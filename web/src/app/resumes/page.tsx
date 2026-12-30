@@ -66,7 +66,7 @@ async function ResumeList() {
                   </svg>
                 </span>
                 <div>
-                  <span className="heading-card block group-hover:text-brand-lift">{r.name}</span>
+                  <span className="title-section block group-hover:text-brand-lift">{r.name}</span>
                   <span className="mt-0.5 block text-xs text-ink-muted tabular">
                     Edited {formatDate(r.updated_at)}
                   </span>

@@ -59,7 +59,7 @@ export function NavList({ group, pathname }: { group: keyof typeof GROUPS; pathn
             key={item.href}
             href={item.href}
             aria-current={active ? "page" : undefined}
-            className={`group flex items-center gap-2.5 rounded-[12px] px-2.5 py-2 font-display text-sm no-underline transition-colors duration-150 ${
+            className={`group flex items-center gap-2.5 rounded-[12px] px-2.5 py-2 text-sm no-underline transition-colors duration-150 ${
               active
                 ? "bg-raised font-semibold text-ink shadow-[inset_0_0_0_1px_var(--hair)]"
                 : "font-medium text-ink-muted hover:bg-well/60 hover:text-ink"

@@ -39,7 +39,7 @@ export default function ErrorPage({
       </button>
       {offline && (
         <details className="mt-6 border-t border-hair-soft pt-4 text-sm text-ink-muted">
-          <summary className="cursor-pointer font-display font-semibold text-ink">
+          <summary className="cursor-pointer font-semibold text-ink">
             Running Stint from a terminal?
           </summary>
           <p className="mt-2">

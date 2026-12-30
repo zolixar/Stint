@@ -76,7 +76,7 @@ export function PhonePairing({ devices }: { devices: Device[] }) {
           </svg>
         </div>
         <div className="max-w-sm">
-          <p className="eyebrow mb-2">Scan on same Wi-Fi</p>
+          <p className="group-label mb-2">Scan on same Wi-Fi</p>
           <ol className="list-decimal space-y-2 pl-5 text-sm text-ink">
             <li>Put your iPhone on the same Wi-Fi as this Mac and open Stint there.</li>
             <li>Tap Scan the code and point it here. The Camera app works too.</li>
@@ -118,7 +118,7 @@ export function PhonePairing({ devices }: { devices: Device[] }) {
     <div className="mt-5">
       <div aria-live="polite">
         {pairedDevice && devices.some((d) => d.id === pairedDevice.id) && (
-          <p className="mb-3 font-display text-sm font-semibold text-brand-lift">
+          <p className="mb-3 text-sm font-semibold text-brand-lift">
             Paired with {pairedDevice.name}.
           </p>
         )}

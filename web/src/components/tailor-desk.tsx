@@ -125,7 +125,7 @@ export function TailorDesk({
         {asked}
         <section aria-labelledby="wording" className="card-glass p-5">
           <div className="flex items-center justify-between gap-2">
-            <h2 id="wording" className="heading-section">
+            <h2 id="wording" className="title-card">
               Help with the wording
             </h2>
             {suggested && <span className="pill pill-green tabular">{suggested.model}</span>}
@@ -153,7 +153,7 @@ export function TailorDesk({
       {suggested && suggested.edits.length > 0 && (
         <section aria-labelledby="edits" className="card-glass mt-6 max-w-5xl p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 id="edits" className="heading-section">
+            <h2 id="edits" className="title-card">
               Suggested wording
             </h2>
             <span className="pill pill-green tabular">
@@ -203,7 +203,7 @@ export function TailorDesk({
       {suggested && suggested.rejected.length > 0 && (
         <section aria-labelledby="rejected" className="card-glass card-glass-danger mt-6 max-w-5xl p-6">
           <div className="flex items-center justify-between gap-2">
-            <h2 id="rejected" className="heading-section">
+            <h2 id="rejected" className="title-card">
               Blocked by Stint
             </h2>
             <span className="pill pill-red tabular">{suggested.rejected.length} blocked</span>
@@ -227,7 +227,7 @@ export function TailorDesk({
       <section aria-labelledby="proof" className="mt-8 max-w-7xl">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 id="proof" className="heading-section">
+            <h2 id="proof" className="title-card">
               What changes
             </h2>
             <p className="mt-1 text-sm text-ink-muted">
@@ -254,7 +254,7 @@ export function TailorDesk({
             role="status"
             className="card-glass card-glass-warn mt-4 flex flex-wrap items-center gap-2 px-4 py-3 text-sm text-amber"
           >
-            <span className="pill pill-amber pill-rule">Note</span>
+            <span className="pill pill-amber">Note</span>
             <span>Left out of this version: {droppedKeywords.join(", ")}.</span>
           </div>
         )}
@@ -264,7 +264,7 @@ export function TailorDesk({
       </section>
 
       <SaveBar width="max-w-7xl">
-        <p className="font-display text-sm font-medium text-ink-muted">{summary}.</p>
+        <p className="text-sm font-medium text-ink-muted">{summary}.</p>
         <div className="flex flex-wrap gap-2">
           <SubmitButton pending="Building the PDF…">Save this version</SubmitButton>
           {summary !== SAME_AS_MASTER && (

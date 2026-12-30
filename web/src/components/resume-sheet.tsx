@@ -32,9 +32,9 @@ export function ResumeSheet({ resume, preview = false }: { resume: Resume; previ
     .join("  |  ");
 
   return (
-    <article className="rounded-[14px] bg-white px-6 py-10 font-serif text-[#1C1C1E] shadow-[0_2px_10px_rgba(0,0,0,0.22)] sm:px-12">
+    <article className="rounded-[14px] bg-white px-6 py-10 font-serif leading-[1.6] text-[#1C1C1E] shadow-[0_2px_10px_rgba(0,0,0,0.22)] sm:px-12">
       <header className="text-center">
-        <Name className="text-3xl font-semibold text-[#1C1C1E]">{b.name}</Name>
+        <Name className="text-[2.25rem] leading-[1.2] font-semibold text-[#1C1C1E]">{b.name}</Name>
         {b.label && <p className="mt-1 text-lg text-[#1C1C1E]">{b.label}</p>}
         <p className="mt-2 text-sm text-[#55565E]">{contact}</p>
       </header>

@@ -50,11 +50,11 @@ export function ProofDiff({
     // The checkbox works by CSS alone, so the proof needs no client script to toggle.
     <div className="group/proof card-glass p-5 sm:p-6">
       <div
-        className={`sticky top-0 z-10 -mx-5 -mt-5 grid-cols-[1fr_9.5rem_1fr] items-center rounded-t-[24px] border-b border-hair bg-raised/95 px-5 py-3 font-display text-xs font-semibold text-ink-muted backdrop-blur-sm sm:-mx-6 sm:-mt-6 sm:px-6 ${
+        className={`sticky top-0 z-10 -mx-5 -mt-5 grid-cols-[1fr_9.5rem_1fr] items-center rounded-t-[24px] border-b border-hair bg-raised/95 px-5 py-3 text-xs font-semibold text-ink-muted backdrop-blur-sm sm:-mx-6 sm:-mt-6 sm:px-6 ${
           anyChange && anySame ? "grid" : "hidden md:grid"
         }`}
       >
-        <span aria-hidden className="hidden uppercase tracking-[0.08em] text-ink-faint md:block">
+        <span aria-hidden className="hidden md:block">
           {baseLabel}
         </span>
         <span className="md:px-3">
@@ -65,7 +65,7 @@ export function ProofDiff({
             </label>
           )}
         </span>
-        <span aria-hidden className="hidden pl-5 uppercase tracking-[0.08em] text-ink-faint md:block">
+        <span aria-hidden className="hidden pl-5 md:block">
           {targetLabel}
         </span>
       </div>
@@ -107,7 +107,7 @@ const isChanged = (e: EntryDiff) =>
 function Group({ title, quiet = false, children }: { title: string; quiet?: boolean; children: ReactNode }) {
   return (
     <section className={`mt-7 first:mt-4 ${quiet ? QUIET : ""}`}>
-      <h2 className="eyebrow border-b border-hair-soft pb-2">{title}</h2>
+      <h2 className="group-label border-b border-hair-soft pb-2">{title}</h2>
       <div>{children}</div>
     </section>
   );
@@ -138,7 +138,7 @@ function Row({
     <div
       id={id}
       data-diff-change={same ? undefined : "true"}
-      className={`scroll-mt-20 border-b border-hair-soft py-3 text-[0.94rem] last:border-b-0 md:grid md:grid-cols-[1fr_9.5rem_1fr] md:gap-0 ${quiet ? QUIET : ""}`}
+      className={`scroll-mt-20 border-b border-hair-soft py-3 text-base last:border-b-0 md:grid md:grid-cols-[1fr_9.5rem_1fr] md:gap-0 ${quiet ? QUIET : ""}`}
     >
       <div
         aria-hidden={same || undefined}
@@ -246,7 +246,7 @@ function ItemsRow({
       </span>
     ));
 
-  const prefix = label ? <span className="font-display text-sm font-semibold text-ink-muted">{label}: </span> : null;
+  const prefix = label ? <span className="text-sm font-semibold text-ink-muted">{label}: </span> : null;
   const computedNote = [removed.length ? `left out ${removed.join(", ")}` : "", moved ? "reordered" : ""]
     .filter(Boolean)
     .join("; ");
@@ -332,8 +332,8 @@ function EntryRows({ entry, base }: { entry: EntryDiff; base: Resume }) {
 
   const head = (
     <span className="flex flex-wrap justify-between gap-x-3">
-      <strong className="font-display font-semibold">{entry.title}</strong>
-      {dates && <span className="font-mono text-xs text-ink-faint tabular">{dates}</span>}
+      <strong className="font-semibold">{entry.title}</strong>
+      {dates && <span className="text-xs text-ink-faint tabular">{dates}</span>}
     </span>
   );
   const note = removed

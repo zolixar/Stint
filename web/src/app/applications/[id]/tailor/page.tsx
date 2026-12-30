@@ -87,7 +87,7 @@ async function TailorView({
 
       {masters.length > 1 && (
         <nav aria-label="Resume to use" className="mt-6 flex flex-wrap items-center gap-3 text-sm">
-          <span className="eyebrow">Made from</span>
+          <span className="group-label">Made from</span>
           <div className="seg-track">
             {masters.map((m) => (
               <Link
@@ -125,7 +125,7 @@ function Asked({ requirements, masterId }: { requirements: Requirement[]; master
   return (
     <section aria-labelledby="asked" className="card-glass p-5">
       <div className="flex items-center justify-between gap-2">
-        <h2 id="asked" className="heading-section">
+        <h2 id="asked" className="title-card">
           What the job asks for
         </h2>
         {requirements.length > 0 && (
@@ -143,7 +143,7 @@ function Asked({ requirements, masterId }: { requirements: Requirement[]; master
         <dl className="mt-4 space-y-4">
           {have.length > 0 && (
             <div>
-              <dt className="eyebrow mb-2">In your resume</dt>
+              <dt className="group-label mb-2">In your resume</dt>
               <dd className="flex flex-wrap gap-1.5">
                 {have.map((kw) => (
                   <span key={kw} className="pill pill-green">
@@ -155,7 +155,7 @@ function Asked({ requirements, masterId }: { requirements: Requirement[]; master
           )}
           {missing.length > 0 && (
             <div>
-              <dt className="eyebrow mb-2">Not in your resume</dt>
+              <dt className="group-label mb-2">Not in your resume</dt>
               <dd className="flex flex-wrap gap-1.5">
                 {missing.map((kw) => (
                   <span key={kw} className="pill pill-red">

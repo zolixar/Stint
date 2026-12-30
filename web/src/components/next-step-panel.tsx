@@ -177,7 +177,7 @@ function Panel({
           </svg>
         </span>
         <div className="max-w-prose">
-          <h2 className={`heading-card ${tone === "danger" ? "text-red-pencil" : ""}`}>{title}</h2>
+          <h2 className={`title-section ${tone === "danger" ? "text-red-pencil" : ""}`}>{title}</h2>
           <p className="mt-1 text-sm text-ink-muted">{text}</p>
         </div>
       </div>

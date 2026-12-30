@@ -110,8 +110,8 @@ function Summary({ data }: { data: Analytics }) {
     <section aria-label="Overview" className="card-glass p-6">
       <div className="grid gap-6 sm:grid-cols-3">
         <div>
-          <p className="eyebrow">Reply rate</p>
-          <p className="mt-1.5 font-display text-3xl font-bold tracking-[-0.03em] text-brand tabular">
+          <p className="group-label">Reply rate</p>
+          <p className="mt-1.5 text-2xl font-semibold tracking-[-0.025em] text-brand tabular">
             {share ?? `${funnel.replied}/${funnel.sent}`}
           </p>
           <p className="mt-1 text-xs text-ink-muted tabular">
@@ -119,15 +119,15 @@ function Summary({ data }: { data: Analytics }) {
           </p>
         </div>
         <div>
-          <p className="eyebrow">Median wait</p>
-          <p className="mt-1.5 font-display text-3xl font-bold tracking-[-0.03em] text-gold tabular">
+          <p className="group-label">Median wait</p>
+          <p className="mt-1.5 text-2xl font-semibold tracking-[-0.025em] text-gold tabular">
             {roundedWait === null ? "—" : roundedWait === 0 ? "Same day" : plural(roundedWait, "day")}
           </p>
           <p className="mt-1 text-xs text-ink-muted">Until first response</p>
         </div>
         <div>
-          <p className="eyebrow">Open / silent</p>
-          <p className="mt-1.5 font-display text-3xl font-bold tracking-[-0.03em] text-ink tabular">
+          <p className="group-label">Open / silent</p>
+          <p className="mt-1.5 text-2xl font-semibold tracking-[-0.025em] text-ink tabular">
             {waiting} <span className="text-lg font-medium text-ink-faint">/ {no_reply}</span>
           </p>
           <p className="mt-1 text-xs text-ink-muted">Waiting vs. no reply</p>
@@ -144,7 +144,7 @@ function FunnelBars({ data }: { data: Analytics }) {
   const { funnel } = data;
   return (
     <section aria-labelledby="funnel" className="card-glass p-6">
-      <h2 id="funnel" className="heading-section">
+      <h2 id="funnel" className="title-card">
         How far they got
       </h2>
       <p className="mt-1 max-w-prose text-sm text-ink-muted">
@@ -158,12 +158,12 @@ function FunnelBars({ data }: { data: Analytics }) {
           return (
             <div key={key} className="space-y-1.5">
               <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
-                <dt className="font-display font-semibold text-ink">
+                <dt className="font-semibold text-ink">
                   {label}
                   {detail && <span className="ml-2 font-sans text-xs font-normal text-ink-muted">{detail}</span>}
                 </dt>
-                <dd className="font-display text-sm tabular">
-                  <strong className="font-bold text-ink">{n}</strong>
+                <dd className="text-sm tabular">
+                  <strong className="font-semibold text-ink">{n}</strong>
                   {share && <span className="ml-1.5 text-xs text-ink-muted">{share}</span>}
                 </dd>
               </div>
@@ -191,7 +191,7 @@ function ByResume({ data }: { data: Analytics }) {
   const small = groups.length > 1 && groups.some((g) => g.funnel.sent < 10);
   return (
     <section aria-labelledby="by-resume" className="card-glass p-6">
-      <h2 id="by-resume" className="heading-section">
+      <h2 id="by-resume" className="title-card">
         By resume sent
       </h2>
       {small && (
@@ -202,12 +202,12 @@ function ByResume({ data }: { data: Analytics }) {
       <div className="mt-4 overflow-x-auto">
         <table className="w-full min-w-[34rem] border-collapse text-left text-sm">
           <thead>
-            <tr className="border-b border-hair text-xs uppercase tracking-[0.06em] text-ink-faint">
-              <th scope="col" className="whitespace-nowrap py-2.5 pr-4 font-display font-semibold">
+            <tr className="border-b border-hair text-label text-ink-muted">
+              <th scope="col" className="whitespace-nowrap py-2.5 pr-4 font-medium">
                 Resume
               </th>
               {FUNNEL_STEPS.map((s) => (
-                <th key={s.key} scope="col" className="whitespace-nowrap py-2.5 pl-5 text-right font-display font-semibold">
+                <th key={s.key} scope="col" className="whitespace-nowrap py-2.5 pl-5 text-right font-medium">
                   {s.label}
                 </th>
               ))}
@@ -216,7 +216,7 @@ function ByResume({ data }: { data: Analytics }) {
           <tbody className="divide-y divide-hair-soft">
             {groups.map((g) => (
               <tr key={`${g.master_id}-${g.kind}`}>
-                <th scope="row" className="py-3 pr-4 font-display font-semibold text-ink">
+                <th scope="row" className="py-3 pr-4 font-semibold text-ink">
                   {resumeLabel(g)}
                 </th>
                 {FUNNEL_STEPS.map(({ key }) => {
@@ -249,7 +249,7 @@ function Weeks({ data }: { data: Analytics }) {
     <section aria-labelledby="weeks" className="card-glass p-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 id="weeks" className="heading-section">
+          <h2 id="weeks" className="title-card">
             Sent each week
           </h2>
           <p className="mt-1 text-sm text-ink-muted">
@@ -287,7 +287,7 @@ function Weeks({ data }: { data: Analytics }) {
                 className="group relative flex min-w-0 flex-1 flex-col items-center justify-end rounded-t-[8px] transition-colors hover:bg-well/40"
                 style={{ height: PLOT_PX + 26 }}
               >
-                {w.sent > 0 && <span className="mb-1 font-display text-xs font-semibold text-ink-muted tabular">{w.sent}</span>}
+                {w.sent > 0 && <span className="mb-1 text-xs font-semibold text-ink-muted tabular">{w.sent}</span>}
                 <span className="flex w-full max-w-7 flex-col gap-0.5 px-0.5">
                   {silent > 0 && (
                     <span className="block rounded-t-[6px] bg-well-hover" style={bar(silent)} />
@@ -303,7 +303,7 @@ function Weeks({ data }: { data: Analytics }) {
                   role="presentation"
                   className={`pointer-events-none absolute bottom-full z-10 mb-2 hidden whitespace-nowrap rounded-[12px] border border-hair bg-raised px-3 py-2 text-xs shadow-[var(--shadow-lift)] group-hover:block group-focus:block ${alignTip}`}
                 >
-                  <span className="block font-display font-semibold text-ink-muted">Week of {label}</span>
+                  <span className="block font-semibold text-ink-muted">Week of {label}</span>
                   <span className="mt-0.5 block tabular text-ink">
                     <strong>{w.sent}</strong> sent
                   </span>
@@ -330,18 +330,18 @@ function Weeks({ data }: { data: Analytics }) {
 function Behind({ data }: { data: Analytics }) {
   return (
     <section aria-labelledby="behind" className="card-glass p-6">
-      <h2 id="behind" className="heading-section">
+      <h2 id="behind" className="title-card">
         The applications behind these numbers
       </h2>
       <div className="mt-4 overflow-x-auto">
         <table className="w-full border-collapse text-left text-sm">
           <thead>
-            <tr className="border-b border-hair text-xs uppercase tracking-[0.06em] text-ink-faint">
-              <th scope="col" className="py-2.5 pr-4 font-display font-semibold">Company and role</th>
-              <th scope="col" className="py-2.5 pr-4 font-display font-semibold">Sent</th>
-              <th scope="col" className="py-2.5 pr-4 font-display font-semibold">Result</th>
-              <th scope="col" className="py-2.5 pr-4 font-display font-semibold">First reply</th>
-              <th scope="col" className="py-2.5 font-display font-semibold">Resume</th>
+            <tr className="border-b border-hair text-label text-ink-muted">
+              <th scope="col" className="py-2.5 pr-4 font-medium">Company and role</th>
+              <th scope="col" className="py-2.5 pr-4 font-medium">Sent</th>
+              <th scope="col" className="py-2.5 pr-4 font-medium">Result</th>
+              <th scope="col" className="py-2.5 pr-4 font-medium">First reply</th>
+              <th scope="col" className="py-2.5 font-medium">Resume</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-hair-soft">
@@ -350,7 +350,7 @@ function Behind({ data }: { data: Analytics }) {
                 <td className="py-3 pr-4">
                   <Link
                     href={`/applications/${a.application_id}`}
-                    className="font-display font-semibold text-ink no-underline hover:underline"
+                    className="font-semibold text-ink no-underline hover:underline"
                   >
                     {a.company}
                   </Link>

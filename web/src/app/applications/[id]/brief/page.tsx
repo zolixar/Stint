@@ -51,7 +51,7 @@ async function BriefView({ params }: { params: Promise<{ id: string }> }) {
           </a>
         }
       >
-        <p className="font-display text-base font-medium text-ink">
+        <p className="text-base font-medium text-ink">
           {brief.role} at {brief.company}
         </p>
         <p className="mt-1 text-sm text-ink-muted">
@@ -121,7 +121,7 @@ async function BriefView({ params }: { params: Promise<{ id: string }> }) {
         <aside className="space-y-5">
           {brief.jd_markdown && (
             <section aria-labelledby="repos" className="card-glass p-5">
-              <h2 id="repos" className="heading-card">
+              <h2 id="repos" className="title-section">
                 Projects to mention
               </h2>
               <Suspense fallback={<p className="mt-2 text-sm text-ink-muted">Checking GitHub…</p>}>
@@ -130,14 +130,14 @@ async function BriefView({ params }: { params: Promise<{ id: string }> }) {
             </section>
           )}
           <section aria-labelledby="timeline" className="card-glass p-5">
-            <h2 id="timeline" className="heading-card">
+            <h2 id="timeline" className="title-section">
               Email so far
             </h2>
             {brief.timeline.length ? (
               <ol className="mt-3 divide-y divide-hair-soft text-sm">
                 {brief.timeline.map((t, i) => (
                   <li key={i} className="py-2 first:pt-0 last:pb-0">
-                    <span className="font-mono text-xs text-ink-faint tabular">{formatDate(t.received_at)}</span>
+                    <span className="text-xs text-ink-faint tabular">{formatDate(t.received_at)}</span>
                     <p className="mt-0.5 text-ink">{t.subject}</p>
                   </li>
                 ))}
@@ -151,7 +151,7 @@ async function BriefView({ params }: { params: Promise<{ id: string }> }) {
 
       {brief.jd_markdown && (
         <details className="card-glass mt-6 p-6">
-          <summary className="cursor-pointer font-display text-base font-semibold text-ink">
+          <summary className="cursor-pointer text-base font-semibold text-ink">
             Job description
           </summary>
           <div className="mt-4">
@@ -184,7 +184,7 @@ function Group({
   return (
     <section aria-label={title} className={`card-glass p-6 ${items.length > 0 ? s.card : ""}`}>
       <div className="flex items-center justify-between gap-2">
-        <h2 className="heading-section flex items-center gap-2.5">
+        <h2 className="title-card flex items-center gap-2.5">
           <span aria-hidden className="size-2.5 rounded-full" style={{ background: s.dot }} />
           {title}
         </h2>
@@ -195,9 +195,9 @@ function Group({
         <ul className="mt-4 divide-y divide-hair-soft">
           {items.map((r) => (
             <li key={r.keyword} className="py-3 first:pt-0 last:pb-0">
-              <span className="font-display text-sm font-bold text-ink">{r.keyword}</span>
+              <span className="text-sm font-semibold text-ink">{r.keyword}</span>
               {r.evidence.slice(0, 2).map((e) => (
-                <p key={`${e.where}-${e.ref}`} className="mt-1 text-[0.92rem] leading-relaxed text-ink-muted">
+                <p key={`${e.where}-${e.ref}`} className="mt-1 text-base leading-relaxed text-ink-muted">
                   {e.text}
                 </p>
               ))}

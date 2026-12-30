@@ -116,7 +116,7 @@ function FormStatus() {
   return (
     <>
       {state?.ok && (
-        <p role="status" className="mt-2.5 font-display text-sm font-semibold text-brand-lift">
+        <p role="status" className="mt-2.5 text-sm font-semibold text-brand-lift">
           {state.ok}
         </p>
       )}
@@ -223,7 +223,7 @@ export function StatusSelect({
     <div>
       <div className="flex items-center gap-2">
         {heading && (
-          <label className="font-display text-xs font-semibold text-ink-muted" htmlFor={id}>
+          <label className="text-xs font-semibold text-ink-muted" htmlFor={id}>
             {heading}
           </label>
         )}
@@ -235,7 +235,7 @@ export function StatusSelect({
           disabled={pending}
           aria-busy={pending}
           onChange={(e) => onChange(e.target.value as ApplicationStatus)}
-          className="cursor-pointer rounded-[12px] border border-hair bg-well px-3 py-1.5 font-display text-xs font-semibold text-ink transition-colors hover:bg-well-hover disabled:opacity-60"
+          className="cursor-pointer rounded-[12px] border border-hair bg-well px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-well-hover disabled:opacity-60"
         >
           {STATUSES.map((s) => (
             <option key={s} value={s}>
