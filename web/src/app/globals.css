@@ -1,226 +1,237 @@
 @import "tailwindcss";
 
 /*
- * Soft-Tactile Graphite UI Design System — Stint
- * Warm graphite elevation (#1F1F23 -> #2B2B30 -> #3A3A40) in Dark Mode (default)
- * and crisp Apple-native layers (#F2F2F7 -> #FFFFFF -> #E4E4E9) in Light Mode,
- * paired with rounded display typography, top-lit 1px glass borders, and spring motion.
+ * Black, white and grey. Paper for what is read, glass only for what floats. Colour is
+ * content: what was removed and added in a resume, the stage of an application, and errors.
  */
 :root {
-  color-scheme: dark;
-
-  /* Surfaces */
-  --ground: #1f1f23;
-  --raised: #2b2b30;
-  --raised-alt: #2c2c30;
-  --well: #3a3a40;
-  --well-hover: #45454c;
-  --banner-bg: color-mix(in srgb, #2b2b30 70%, #1f1f23);
-  --showcase-well: linear-gradient(180deg, #1c1c1f, #151517);
-  --scrim: rgba(15, 15, 18, 0.72);
-
-  /* Ink */
-  --ink: #f3f4f6;
-  --ink-muted: #a1a3ac;
-  --ink-faint: #71737c;
-
-  /* Borders & Glass */
-  --hair: rgba(255, 255, 255, 0.08);
-  --hair-soft: rgba(255, 255, 255, 0.05);
-  --glaze: rgba(255, 255, 255, 0.055);
-  --card-border-grad: linear-gradient(180deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.02));
-  --accent-border-grad: linear-gradient(
-    160deg,
-    rgba(34, 197, 94, 0.45),
-    rgba(34, 197, 94, 0.14) 55%,
-    rgba(34, 197, 94, 0.3)
-  );
-  --warn-border-grad: linear-gradient(
-    160deg,
-    rgba(255, 159, 10, 0.42),
-    rgba(255, 159, 10, 0.12) 55%,
-    rgba(255, 159, 10, 0.25)
-  );
-  --danger-border-grad: linear-gradient(
-    160deg,
-    rgba(255, 69, 58, 0.45),
-    rgba(255, 69, 58, 0.14) 55%,
-    rgba(255, 69, 58, 0.28)
-  );
-
-  /* Shadows */
-  --shadow-lift: 0 1px 2px rgba(0, 0, 0, 0.5), 0 12px 32px rgba(0, 0, 0, 0.32);
-  --shadow-deep: 0 2px 6px rgba(0, 0, 0, 0.5), 0 30px 70px rgba(0, 0, 0, 0.45);
-  --shadow-bar: 0 8px 20px rgba(0, 0, 0, 0.35);
-
-  /* Semantic Accents */
-  --green: #22c55e;
-  --green-hover: #1eb455;
-  --green-active: #1aa34d;
-  --ios-green: #30d158;
-  --green-lift: #6ee7a0;
-  --green-tint: rgba(34, 197, 94, 0.14);
-  --green-ink: #0b1f12;
-
-  --amber: #ff9f0a;
-  --amber-web: #ff9230;
-  --amber-tint: rgba(255, 159, 10, 0.15);
-
-  --red: #ff453a;
-  --red-action: #ff5a52;
-  --error: #f87171;
-  --red-tint: rgba(255, 69, 58, 0.14);
-
-  --blue-accent: #60a5fa;
-  --blue-tint: rgba(59, 130, 246, 0.18);
-  --gold: #f5b301;
-
-  /* Categorical Palette */
-  --cat-blue: #3b82f6;
-  --cat-cyan: #06b6d4;
-  --cat-teal: #14b8a6;
-  --cat-sage: #5fc69a;
-  --cat-orange: #f97316;
-  --cat-coral: #f0735f;
-  --cat-purple: #a855f7;
-  --cat-indigo: #6366f1;
-  --cat-pink: #ec4899;
-  --cat-yellow: #eab308;
-  --cat-slate: #64748b;
-
-  /* Typography */
-  --font-display-stack: ui-rounded, "SF Pro Rounded", var(--font-nunito), system-ui, sans-serif;
-  --font-body-stack: system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono-stack: ui-monospace, "SF Mono", var(--font-plex-mono), Menlo, monospace;
-
-  /* Radii */
-  --r-cell: 2.73px;
-  --r-xs: 6px;
-  --r-sm: 10px;
-  --r-md: 14px;
-  --r-lg: 20px;
-  --r-xl: 24px;
-  --r-2xl: 28px;
-  --r-pill: 999px;
-
-  /* Motion */
-  --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-spring: cubic-bezier(0.34, 1.3, 0.5, 1);
-  --ease-fill: cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-:root[data-theme="light"] {
   color-scheme: light;
 
-  --ground: #f2f2f7;
-  --raised: #ffffff;
-  --raised-alt: #ffffff;
-  --well: #e4e4e9;
-  --well-hover: #d8d8df;
-  --banner-bg: color-mix(in srgb, #ffffff 70%, #f2f2f7);
-  --scrim: rgba(15, 15, 18, 0.45);
+  /* Surfaces, from the back to the front */
+  --canvas: #e9e9ec;
+  --paper: #fff;
+  --surface: #f6f6f7;
+  --fill: #eeeef0;
+  --mat: #e4e4e7;
 
-  --ink: #1c1c1e;
-  --ink-muted: #55565e;
-  --ink-faint: #84848b;
+  /* Ink */
+  --ink: #1d1d1f;
+  --ink-muted: #5c5c61;
+  --ink-muted-on-glass: #36363a;
+  --alert: #a3231d;
 
-  --hair: rgba(0, 0, 0, 0.09);
-  --hair-soft: rgba(0, 0, 0, 0.055);
-  --glaze: rgba(255, 255, 255, 0);
-  --card-border-grad: linear-gradient(180deg, rgba(20, 22, 28, 0.06), rgba(20, 22, 28, 0.13));
-  --accent-border-grad: linear-gradient(
-    160deg,
-    rgba(22, 163, 74, 0.45),
-    rgba(22, 163, 74, 0.18) 55%,
-    rgba(22, 163, 74, 0.32)
-  );
-  --warn-border-grad: linear-gradient(
-    160deg,
-    rgba(194, 65, 12, 0.35),
-    rgba(194, 65, 12, 0.12) 55%,
-    rgba(194, 65, 12, 0.24)
-  );
-  --danger-border-grad: linear-gradient(
-    160deg,
-    rgba(220, 38, 38, 0.38),
-    rgba(220, 38, 38, 0.12) 55%,
-    rgba(220, 38, 38, 0.24)
-  );
+  /* Controls */
+  --signal: #1d1d1f;
+  --on-signal: #fff;
+  --tint: #1d1d1f0f;
+  --selection: #1d1d1f24;
+  --control: #85858b;
 
-  --shadow-lift: 0 1px 2px rgba(20, 22, 28, 0.08), 0 12px 32px rgba(20, 22, 28, 0.1);
-  --shadow-deep: 0 2px 6px rgba(20, 22, 28, 0.08), 0 30px 70px rgba(20, 22, 28, 0.14);
-  --shadow-bar: 0 8px 20px rgba(20, 22, 28, 0.16);
+  /* Lines */
+  --hairline: #1d1d1f1a;
+  --frame: #1d1d1f1f;
+  --edge: #1d1d1f14;
 
-  --green-lift: #15803d;
-  --green-tint: rgba(34, 197, 94, 0.16);
-  --amber-web: #c2410c;
-  --amber-tint: rgba(255, 146, 48, 0.14);
-  --error: #dc2626;
-  --red-tint: rgba(220, 38, 38, 0.1);
-  --blue-accent: #2563eb;
-  --blue-tint: rgba(37, 99, 235, 0.12);
+  /* Shadows */
+  --lift-card: 0 1px 2px #0000000a, 0 6px 16px -8px #0000002e;
+  --lift-window: 0 2px 6px #0000000d, 0 18px 40px -16px #00000038, 0 44px 80px -40px #00000047;
+
+  /* Stint's own: the resume comparison */
+  --removed: #dc2626;
+  --added: #166534;
+  --added-fill: #22c55e29;
+
+  /* Stint's own: the stage of an application, on its dots and bars only */
+  --stage-saved: #64748b;
+  --stage-applied: #3b82f6;
+  --stage-assessment: #a855f7;
+  --stage-interview: #ff9f0a;
+  --stage-offer: #22c55e;
+  --stage-rejected: #f0735f;
+  --stage-ghosted: #84848b;
+
+  /* The same in both themes: a page of the resume, and code */
+  --page: #fff;
+  --page-ink: #1c1c1e;
+  --page-ink-muted: #55565e;
+  --code: #1d1d1f;
+  --code-ink: #f2f2f7;
+  --code-hit: #ffffff33;
+  --chart-rest: #8e8e93;
+
+  /* Type */
+  --font-sans: -apple-system, BlinkMacSystemFont, var(--font-inter), Arial, sans-serif;
+  --font-serif: var(--font-source-serif), ui-serif, Georgia, serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Corners */
+  --r-tile: 8px;
+  --r-row: 12px;
+  --r-inset: 14px;
+  --r-panel: 18px;
+  --r-bar: 26px;
+  --r-full: 999px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
-@theme {
-  /* Core Soft-Tactile Graphite tokens */
-  --color-ground: var(--ground);
-  --color-raised: var(--raised);
-  --color-raised-alt: var(--raised-alt);
-  --color-well: var(--well);
-  --color-well-hover: var(--well-hover);
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --canvas: #0b0b0c;
+  --paper: #1a1a1c;
+  --surface: #232325;
+  --fill: #2a2a2d;
+  --mat: #2c2c2f;
+
+  --ink: #f5f5f7;
+  --ink-muted: #aeaeb4;
+  --ink-muted-on-glass: #dcdce1;
+  --alert: #ff9c94;
+
+  --signal: #f5f5f7;
+  --on-signal: #1d1d1f;
+  --tint: #ffffff14;
+  --selection: #ffffff21;
+  --control: #7c7c82;
+
+  --hairline: #ffffff1f;
+  --frame: #ffffff24;
+  --edge: #ffffff1a;
+
+  --lift-card: 0 2px 4px #0003, 0 8px 22px #0004;
+  --lift-window: 0 2px 6px #0005, 0 24px 60px -16px #000c;
+
+  --removed: #f87171;
+  --added: #6ee7a0;
+  --added-fill: #22c55e24;
+  --stage-ghosted: #71737c;
+}
+
+@media (prefers-contrast: more) {
+  :root,
+  :root[data-theme="dark"] {
+    --ink-muted: var(--ink);
+    --hairline: var(--control);
+    --frame: var(--control);
+    --edge: var(--control);
+  }
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --color-fill: var(--fill);
+  --color-mat: var(--mat);
   --color-ink: var(--ink);
   --color-ink-muted: var(--ink-muted);
+  --color-alert: var(--alert);
+  --color-signal: var(--signal);
+  --color-on-signal: var(--on-signal);
+  --color-tint: var(--tint);
+  --color-selection: var(--selection);
+  --color-control: var(--control);
+  --color-hairline: var(--hairline);
+  --color-frame: var(--frame);
+  --color-edge: var(--edge);
+  --color-page: var(--page);
+  --color-page-ink: var(--page-ink);
+  --color-page-ink-muted: var(--page-ink-muted);
+  --color-chart-rest: var(--chart-rest);
+
+  --radius-tile: var(--r-tile);
+  --radius-row: var(--r-row);
+  --radius-inset: var(--r-inset);
+  --radius-panel: var(--r-panel);
+  --radius-bar: var(--r-bar);
+
+  --shadow-card: var(--lift-card);
+  --shadow-window: var(--lift-window);
+
+  /* 12 details, 13 labels and chips, 14 interface, 15 rows and buttons, 17 labels of a section */
+  --text-xs: 0.75rem;
+  --text-label: 0.8125rem;
+  --text-sm: 0.875rem;
+  --text-base: 0.9375rem;
+  --text-lg: 1.0625rem;
+  --text-xl: 1.1875rem;
+  --text-2xl: 1.75rem;
+}
+
+/* LEGACY: the old names on the new values, until each class is changed over. */
+:root {
+  --ground: var(--canvas);
+  --raised: var(--paper);
+  --raised-alt: var(--paper);
+  --well: var(--fill);
+  --well-hover: var(--selection);
+  --banner-bg: var(--paper);
+  --showcase-well: var(--mat);
+  --ink-faint: var(--ink-muted);
+  --hair: var(--edge);
+  --hair-soft: var(--hairline);
+  --glaze: transparent;
+  --card-border-grad: var(--edge);
+  --accent-border-grad: var(--edge);
+  --warn-border-grad: var(--edge);
+  --danger-border-grad: var(--edge);
+  --shadow-lift: var(--lift-card);
+  --shadow-deep: var(--lift-window);
+  --shadow-bar: var(--lift-window);
+  --green: var(--signal);
+  --green-hover: var(--signal);
+  --green-active: var(--signal);
+  --ios-green: var(--signal);
+  --green-lift: var(--ink);
+  --green-tint: var(--tint);
+  --green-ink: var(--on-signal);
+  --amber: var(--ink);
+  --amber-web: var(--ink);
+  --amber-tint: var(--tint);
+  --red: var(--alert);
+  --red-action: var(--alert);
+  --error: var(--alert);
+  --red-tint: var(--tint);
+  --blue-accent: var(--ink);
+  --blue-tint: var(--tint);
+  --gold: var(--ink);
+  --font-display-stack: var(--font-sans);
+  --font-body-stack: var(--font-sans);
+  --font-mono-stack: var(--font-mono);
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 14px;
+  --r-xl: 18px;
+  --r-2xl: 18px;
+  --r-pill: 999px;
+  --ease-expo: var(--ease-out);
+  --ease-spring: var(--ease-out);
+  --ease-fill: var(--ease-drawer);
+}
+@theme inline {
+  --color-ground: var(--ground);
+  --color-raised: var(--raised);
+  --color-well: var(--well);
+  --color-well-hover: var(--well-hover);
   --color-ink-faint: var(--ink-faint);
   --color-hair: var(--hair);
   --color-hair-soft: var(--hair-soft);
-
   --color-brand: var(--green);
-  --color-brand-hover: var(--green-hover);
   --color-brand-lift: var(--green-lift);
   --color-brand-tint: var(--green-tint);
   --color-brand-ink: var(--green-ink);
-  --color-ios-green: var(--ios-green);
-  --color-lock: var(--amber);
-  --color-lock-text: var(--amber-web);
-  --color-lock-tint: var(--amber-tint);
   --color-danger: var(--red);
-  --color-danger-action: var(--red-action);
-  --color-danger-tint: var(--red-tint);
   --color-gold: var(--gold);
-
-  /* Semantic aliases for existing components and proof-room marks */
-  --color-paper: var(--ground);
-  --color-sheet: var(--raised);
-  --color-wash: var(--well);
-  --color-rule: var(--hair);
   --color-graphite: var(--ink-muted);
-  --color-pencil-grey: var(--ink-faint);
   --color-blue-pencil: var(--blue-accent);
   --color-blue-wash: var(--blue-tint);
   --color-red-pencil: var(--error);
   --color-red-wash: var(--red-tint);
   --color-amber: var(--amber-web);
-
-  /* Fonts */
-  --font-display: var(--font-display-stack);
-  --font-sans: var(--font-body-stack);
-  --font-serif: var(--font-source-serif), ui-serif, Georgia, serif;
-  --font-mono: var(--font-mono-stack);
-
-  /* Concentric radii */
-  --radius-tile: 0.625rem;
-  --radius-action: 0.875rem;
-  --radius-well: 1.25rem;
-  --radius-card: 1.5rem;
-  --radius-hero-card: 1.75rem;
-
-  /* Type scale */
-  --text-xs: 0.75rem;
-  --text-sm: 0.875rem;
-  --text-base: 0.9375rem;
-  --text-lg: 1.0625rem;
-  --text-xl: 1.35rem;
-  --text-2xl: 1.75rem;
+  --font-display: var(--font-sans);
   --text-3xl: 2.25rem;
 }
 
@@ -242,13 +253,12 @@
   }
 
   :focus-visible {
-    outline: 2px solid rgba(34, 197, 94, 0.72);
+    outline: 3px solid color-mix(in srgb, var(--ink) 70%, transparent);
     outline-offset: 2px;
   }
 
   ::selection {
-    background: var(--green-tint);
-    color: var(--ink);
+    background: color-mix(in srgb, var(--signal) 35%, transparent);
   }
 
   a {
@@ -711,18 +721,18 @@
 
   /* Proofreader marks (calibrated for Graphite dark & light modes) */
   .mark-del {
-    color: var(--error);
+    color: var(--removed);
     text-decoration: line-through;
-    text-decoration-color: var(--error);
+    text-decoration-color: var(--removed);
     text-decoration-thickness: 1.5px;
   }
   .mark-ins {
     border-radius: 4px;
-    background: var(--green-tint);
-    color: var(--green-lift);
+    background: var(--added-fill);
+    color: var(--added);
     padding: 0 0.18em;
     text-decoration: underline;
-    text-decoration-color: var(--green);
+    text-decoration-color: var(--added);
     text-decoration-thickness: 1.5px;
     text-underline-offset: 3px;
   }
@@ -741,17 +751,14 @@
     animation: proof-mark 0.7s var(--ease-expo) calc(var(--at) * 0.5s + 0.2s) both;
   }
   .proof-del {
-    --mark: #f87171;
+    --mark: var(--removed);
     background-image: linear-gradient(var(--mark), var(--mark));
     background-position: 0 56%;
     --size: 1.5px;
   }
   .proof-ins {
-    --mark: #6ee7a0;
-    background-image: linear-gradient(
-      rgba(34, 197, 94, 0.2) calc(100% - 1.5px),
-      #22c55e calc(100% - 1.5px)
-    );
+    --mark: var(--added);
+    background-image: linear-gradient(var(--added-fill) calc(100% - 1.5px), var(--mark) calc(100% - 1.5px));
     border-radius: 3px;
     --size: 100%;
   }
@@ -762,7 +769,7 @@
 
 @keyframes proof-mark {
   from {
-    color: #f3f4f6;
+    color: var(--ink);
     background-size: 0% var(--size);
   }
   to {

@@ -4,6 +4,7 @@ import { Suspense } from "react";
 
 import { SampleBanner, Trouble } from "@/components/notices";
 import { Rail } from "@/components/rail";
+import { THEME_SCRIPT } from "@/lib/theme";
 
 import "./globals.css";
 
@@ -24,17 +25,16 @@ export const metadata: Metadata = {
   description: "A resume for each job you apply to, made on your own Mac.",
 };
 
-const THEME_INIT = `try{if(localStorage.getItem("stint-theme")==="light"){document.documentElement.dataset.theme="light"}}catch{}`;
-
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
+      data-theme="light"
       suppressHydrationWarning
       className={`${nunito.variable} ${sourceSerif.variable} ${plexMono.variable}`}
     >
       <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_INIT }} />
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
       <body className="min-h-screen bg-ground text-ink md:grid md:grid-cols-[15.25rem_1fr]">
         <a
