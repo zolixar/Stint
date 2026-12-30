@@ -4,7 +4,6 @@ type S = components["schemas"];
 
 export type Application = S["ApplicationRead"];
 export type ApplicationStatus = S["ApplicationStatus"];
-export type Master = S["MasterResumeRead"];
 export type Resume = S["ResumeDocument"];
 export type Version = S["VersionRead"];
 export type ResumeDiff = S["ResumeDiff"];

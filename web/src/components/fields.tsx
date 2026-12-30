@@ -22,11 +22,11 @@ function Shell({
     <div className={className}>
       <label className="label" htmlFor={id}>
         {label}
-        {optional && <span className="font-normal"> optional</span>}
+        {optional && <span className="ml-1.5 font-normal text-ink-faint">optional</span>}
       </label>
       {children}
       {(error || hint) && (
-        <p id={`${id}-note`} className={`mt-1 text-sm ${error ? "text-red-pencil" : "text-graphite"}`}>
+        <p id={`${id}-note`} className={`mt-1.5 text-xs ${error ? "font-medium text-red-pencil" : "text-ink-muted"}`}>
           {error ?? hint}
         </p>
       )}

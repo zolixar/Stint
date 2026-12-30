@@ -261,6 +261,54 @@ describe("ProofDiff", () => {
     // Heard rather than seen, the two columns have names, and the same line isn't said twice.
     expect(volunteering).toContain('<span class="sr-only">Before: </span>');
     expect(experience).toContain('aria-hidden="true"');
+    // Changed rows get stable anchors and jump markers.
+    expect(volunteering).toContain('id="diff-c"');
+    expect(volunteering).toContain('data-diff-change="true"');
+  });
+
+  it("hides the empty sticky header on narrow screens when there is no changes-only toggle", () => {
+    const unchanged: ResumeDiff = {
+      base: sampleResume,
+      basics: [],
+      profiles: [],
+      entries: [
+        {
+          section: "experience",
+          id: "exp.ledgerline",
+          title: "Senior Software Engineer, Ledgerline",
+          status: "kept",
+          moved: false,
+          from_index: 0,
+          to_index: 0,
+          bullets: [
+            {
+              id: "exp.ledgerline.1",
+              status: "unchanged",
+              moved: false,
+              from_index: 0,
+              to_index: 0,
+              before: "Same.",
+              after: "Same.",
+            },
+          ],
+          items: [],
+        },
+      ],
+      stats: {
+        bullets_unchanged: 1,
+        bullets_edited: 0,
+        bullets_moved: 0,
+        bullets_removed: 0,
+        entries_moved: 0,
+        entries_removed: 0,
+        header_changed: false,
+        skills_moved: false,
+        skills_removed: false,
+      },
+    };
+    const html = renderToStaticMarkup(createElement(ProofDiff, { diff: unchanged }));
+    expect(html).toContain("hidden md:grid");
+    expect(html).not.toContain("Changes only");
   });
 });
 

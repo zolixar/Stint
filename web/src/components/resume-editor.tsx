@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import {
   useDeferredValue,
   useEffect,
@@ -45,6 +46,7 @@ export function ResumeEditor({
   checkNow = false,
   onReset,
   onDirty,
+  onEdit,
   children,
 }: {
   action: Action;
@@ -55,13 +57,19 @@ export function ResumeEditor({
   onReset?: () => void;
   /** Told whether leaving now would lose something typed here. */
   onDirty?: (dirty: boolean) => void;
+  /** Called when the user continues editing so parent discard prompts can close. */
+  onEdit?: () => void;
   children?: ReactNode;
 }) {
+  const router = useRouter();
+  const storageKey = `stint-draft:${masterId ?? "new"}`;
   const [draft, setDraft] = useState(initial);
   const [undo, setUndo] = useState<{ draft: Draft; what: string } | null>(null);
   const [checking, setChecking] = useState(checkNow);
   const [tries, setTries] = useState(0);
   const [title, setTitle] = useState(name);
+  const [savedDraft, setSavedDraft] = useState<{ draft: Draft; title: string } | null>(null);
+  const [pendingNav, setPendingNav] = useState<string | null>(null);
   const form = useRef<HTMLDivElement>(null);
   const json = useRef<HTMLInputElement>(null);
 
@@ -75,15 +83,67 @@ export function ResumeEditor({
     [shown.experience, shown.projects, shown.education, shown.volunteering, shown.skills].some((s) => s?.length);
 
   const dirty = draft !== initial || title !== name;
+
+  // Offer to restore an unsaved sessionStorage draft from earlier on this route.
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(storageKey);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as { draft?: Draft; title?: string };
+      if (parsed.draft && typeof parsed.title === "string") {
+        // Defer setState to avoid cascading render warning on mount.
+        const id = window.setTimeout(() => setSavedDraft({ draft: parsed.draft!, title: parsed.title! }), 0);
+        return () => window.clearTimeout(id);
+      }
+    } catch {
+      // Ignore corrupt storage entries.
+    }
+  }, [storageKey]);
+
+  // Keep a lightweight local copy while dirty so accidental reloads/closes don't lose typing.
+  useEffect(() => {
+    if (!dirty) return;
+    try {
+      sessionStorage.setItem(storageKey, JSON.stringify({ draft, title }));
+    } catch {
+      // Quota or private mode.
+    }
+  }, [dirty, draft, title, storageKey]);
+
   useEffect(() => {
     onDirty?.(dirty);
     if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    const guardLinks = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+        return;
+      }
+      const target = e.target instanceof Element ? e.target.closest("a[href]") : null;
+      if (!(target instanceof HTMLAnchorElement)) return;
+      if (target.target === "_blank" || target.hasAttribute("download")) return;
+      const dest = new URL(target.href, window.location.href);
+      if (dest.origin !== window.location.origin) return;
+      if (dest.pathname === window.location.pathname && dest.search === window.location.search) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setPendingNav(`${dest.pathname}${dest.search}${dest.hash}`);
+    };
     window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
+    document.addEventListener("click", guardLinks, true);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      document.removeEventListener("click", guardLinks, true);
+    };
   }, [dirty, onDirty]);
 
-  const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
+  const set = (patch: Partial<Draft>) => {
+    setPendingNav(null);
+    onEdit?.();
+    setDraft((d) => ({ ...d, ...patch }));
+  };
   const field = (key: keyof Draft & string) => ({
     value: draft[key] as string,
     onChange: (e: { target: { value: string } }) => set({ [key]: e.target.value }),
@@ -167,6 +227,13 @@ export function ResumeEditor({
         }
         // Written out only now: doing it for every key you press would slow down the typing.
         if (json.current) json.current.value = JSON.stringify(toResume(draft));
+        try {
+          sessionStorage.removeItem(storageKey);
+        } catch {
+          // Ignore storage restrictions.
+        }
+        setSavedDraft(null);
+        setPendingNav(null);
         return true;
       }}
       statusInBar
@@ -176,10 +243,46 @@ export function ResumeEditor({
     >
       {masterId !== undefined && <input type="hidden" name="master_id" value={masterId} />}
       <input ref={json} type="hidden" name="structured_json" />
+      {savedDraft && !dirty && (
+        <div
+          role="status"
+          className="card-glass mb-7 flex max-w-3xl flex-wrap items-center justify-between gap-3 p-4 text-sm"
+        >
+          <span className="flex items-center gap-2.5 text-ink">
+            <span className="pill pill-blue pill-rule">Draft</span>
+            You have an unsaved draft from earlier.
+          </span>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              className="btn-quiet"
+              onClick={() => {
+                setDraft(savedDraft.draft);
+                setTitle(savedDraft.title);
+                setSavedDraft(null);
+              }}
+            >
+              Restore draft
+            </button>
+            <button
+              type="button"
+              className="btn-quiet"
+              onClick={() => {
+                try {
+                  sessionStorage.removeItem(storageKey);
+                } catch {}
+                setSavedDraft(null);
+              }}
+            >
+              Discard
+            </button>
+          </div>
+        </div>
+      )}
       {children}
 
-      <div ref={form} className="grid max-w-6xl items-start gap-x-10 xl:grid-cols-[minmax(0,1fr)_25rem]">
-        <div className="max-w-3xl space-y-12">
+      <div ref={form} className="grid max-w-6xl items-start gap-x-8 xl:grid-cols-[minmax(0,1fr)_25rem]">
+        <div className="max-w-3xl space-y-6">
           <Section title="About you">
             <div className="grid gap-4 sm:grid-cols-2">
               <TextField label="Name" autoComplete="name" {...field("name")} />
@@ -381,7 +484,11 @@ export function ResumeEditor({
               label="Name"
               name="name"
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => {
+                setPendingNav(null);
+                onEdit?.();
+                setTitle(e.target.value);
+              }}
               error={errors.get("title")}
               className="max-w-xs"
               hint="Only you see this. It helps when you keep more than one resume."
@@ -390,24 +497,55 @@ export function ResumeEditor({
         </div>
 
         <aside aria-label="Preview" className="sticky top-6 hidden xl:block">
-          <p className="mb-2 text-sm text-graphite">How it looks</p>
-          <div className="max-h-[calc(100vh-8.5rem)] overflow-y-auto border border-rule" tabIndex={0}>
-            {started ? (
-              <div style={{ zoom: 0.6 }}>
-                <ResumeSheet resume={shown} preview />
-              </div>
-            ) : (
-              <p className="bg-sheet px-6 py-20 text-center text-graphite">
-                Your page takes shape here as you type.
-              </p>
-            )}
+          <div className="card-glass p-4">
+            <div className="mb-3 flex items-center justify-between px-1">
+              <p className="eyebrow">Live PDF preview</p>
+              <span className="pill">Auto-updates</span>
+            </div>
+            <div className="showcase-well max-h-[calc(100vh-11rem)] overflow-y-auto p-3" tabIndex={0}>
+              {started ? (
+                <div style={{ zoom: 0.6 }}>
+                  <ResumeSheet resume={shown} preview />
+                </div>
+              ) : (
+                <p className="px-6 py-20 text-center text-sm text-[#A1A3AC]">
+                  Your page takes shape here as you type.
+                </p>
+              )}
+            </div>
           </div>
         </aside>
       </div>
 
       <SaveBar width="max-w-6xl">
         <p className="text-sm text-graphite" aria-live="polite">
-          {undo ? (
+          {pendingNav ? (
+            <>
+              Leave without saving?{" "}
+              <button
+                type="button"
+                className="cursor-pointer text-blue-pencil underline underline-offset-[3px]"
+                onClick={() => setPendingNav(null)}
+              >
+                Stay
+              </button>
+              {" · "}
+              <button
+                type="button"
+                className="cursor-pointer text-red-pencil underline underline-offset-[3px]"
+                onClick={() => {
+                  const href = pendingNav;
+                  try {
+                    sessionStorage.removeItem(storageKey);
+                  } catch {}
+                  setPendingNav(null);
+                  router.push(href);
+                }}
+              >
+                Leave page
+              </button>
+            </>
+          ) : undo ? (
             <>
               Took out {undo.what}.{" "}
               <button
@@ -445,9 +583,9 @@ export function ResumeEditor({
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
-    <section>
-      <h2 className="border-b border-ink pb-1 font-serif text-xl font-semibold">{title}</h2>
-      {hint && <p className="mt-2 max-w-prose text-sm text-graphite">{hint}</p>}
+    <section className="card-glass p-6">
+      <h2 className="heading-section">{title}</h2>
+      {hint && <p className="mt-1.5 max-w-prose text-sm text-ink-muted">{hint}</p>}
       <div className="mt-5">{children}</div>
     </section>
   );
@@ -496,9 +634,14 @@ function Rows<T extends { key: string }>({
                 {tools}
               </li>
             ) : (
-              <li key={item.key} className="border-l-2 border-rule pl-4 focus-within:border-ink">
-                <div className="mb-2 flex items-center justify-between gap-4">
-                  <p className="truncate font-serif font-semibold">{name(item) || `New ${noun}`}</p>
+              <li
+                key={item.key}
+                className="rounded-[18px] border border-hair bg-ground/45 p-4 transition-colors focus-within:border-brand/45"
+              >
+                <div className="mb-3 flex items-center justify-between gap-4">
+                  <p className="truncate font-display text-sm font-semibold text-ink">
+                    {name(item) || `New ${noun}`}
+                  </p>
                   {tools}
                 </div>
                 {body}
@@ -541,7 +684,7 @@ function Tools({
       title={label}
       disabled={!onClick}
       onClick={onClick}
-      className="grid size-7 cursor-pointer place-items-center rounded-[3px] text-graphite hover:bg-wash hover:text-ink disabled:invisible"
+      className="grid size-7 cursor-pointer place-items-center rounded-[10px] text-ink-muted transition-colors hover:bg-well hover:text-ink disabled:invisible"
     >
       <svg aria-hidden viewBox="0 0 16 16" className="size-4 fill-none stroke-current stroke-[1.5]">
         <path d={ICONS[icon]} />
@@ -734,7 +877,7 @@ function Dates({
               type="checkbox"
               checked={ongoing}
               onChange={(e) => change({ end: e.target.checked ? "" : ENDED })}
-              className="size-3.5 accent-ink"
+              className="size-3.5 accent-[var(--green)]"
             />
             {open}
           </label>

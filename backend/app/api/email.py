@@ -161,7 +161,8 @@ def oauth_callback(
         record = exchange_code(
             attempt, code, settings, store, transport, lock=_PROVIDER_LOCKS[attempt.provider]
         )
-        OtherMail(settings.data_dir, attempt.provider).forget()
+        with _PROVIDER_LOCKS[attempt.provider]:
+            OtherMail(settings.data_dir, attempt.provider).forget()
     except MailError as exc:
         return _page("Not connected", str(exc))
     return _page(
@@ -217,8 +218,13 @@ def run_sync(
                 results.append(report)
                 if report.error is None:  # otherwise the next sync has to start here again
                     other.add(not_about_jobs)
+                    updated = (
+                        {**box.record, "last_sync_at": started.isoformat()}
+                        if not box.truncated
+                        else dict(box.record)
+                    )
                     try:
-                        store.save(name, {**box.record, "last_sync_at": started.isoformat()})
+                        store.save(name, updated)
                     except TokenStoreError as exc:
                         report.error = str(exc)
             except (MailError, NotConfigured, TokenStoreError) as exc:

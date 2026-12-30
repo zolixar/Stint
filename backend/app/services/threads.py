@@ -21,4 +21,7 @@ async def run_to_end[**P, T](func: Callable[P, T], *args: P.args, **kwargs: P.kw
     except asyncio.CancelledError:
         with contextlib.suppress(asyncio.CancelledError):
             await asyncio.wait({job}, timeout=SHUTDOWN_WAIT_S)
+        if job.done() and not job.cancelled():
+            with contextlib.suppress(Exception):
+                job.exception()
         raise

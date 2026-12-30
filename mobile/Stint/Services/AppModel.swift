@@ -25,6 +25,8 @@ final class AppModel {
     var path: [Int] = []
     /// A scanned code waiting for confirmation.
     var pairingRequest: PairingLink?
+    /// Tracked on the model so RootView defers alerts until the Settings sheet is dismissed.
+    var isShowingSettings = false
     /// Queue of user-facing notices so back-to-back conflicts never overwrite each other.
     private var noticeQueue: [String] = []
     var notice: String? {
@@ -118,9 +120,10 @@ final class AppModel {
     }
 
     /// Forget a PDF that can't be opened, so the next sync downloads it again.
-    func discardPDF(_ document: Document) {
+    /// Pass `notify: false` when deleting immediately while the error screen is still visible.
+    func discardPDF(_ document: Document, notify: Bool = true) {
         store.removePDF(document.sha256)
-        pdfRevision += 1
+        if notify { pdfRevision += 1 }
     }
 
     // MARK: - Changing
@@ -136,7 +139,7 @@ final class AppModel {
         pendingChanges.removeAll { $0.applicationID == id && $0.isFollowUp }
         add(
             PendingChange(applicationID: id, madeAt: now(), kind: .followUp(date)),
-            askForReminderPermission: date != nil)
+            askForReminderPermission: date != nil && !current.isSample)
     }
 
     private func add(_ change: PendingChange, askForReminderPermission: Bool = false) {

@@ -11,31 +11,42 @@ struct PairingGuide: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
+            VStack(alignment: .leading, spacing: 24) {
+                HStack(spacing: 10) {
+                    TintedIconTile(systemName: "text.alignleft", color: DS.Colors.green, size: 30)
+                    Text("stint")
+                        .font(.system(size: 17, weight: .bold, design: .monospaced))
+                        .foregroundStyle(.ink)
+                }
+
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Take your applications with you")
-                        .font(.system(.largeTitle, design: .serif, weight: .semibold))
+                        .font(.system(.largeTitle, design: .rounded, weight: .bold))
                         .foregroundStyle(.ink)
                         .accessibilityAddTraits(.isHeader)
                     Text("The resume you sent and the job description for every company, even without a connection. They come from Stint on your Mac, so set it up there first.")
                         .foregroundStyle(.graphite)
                 }
-                VStack(alignment: .leading, spacing: 18) {
+
+                VStack(alignment: .leading, spacing: 16) {
                     step(1, "On your Mac, open Stint and choose Phone.")
                     step(2, "Turn on phone access, then choose Pair an iPhone.")
                     step(3, canScan
                         ? "Scan the code it shows."
                         : "Scan the code it shows with the Camera app, then tap the Stint link.")
                 }
+                .padding(20)
+                .topLitCard(radius: DS.Radius.card)
+
                 if canScan {
                     Button { scans = true } label: {
                         Label("Scan the code", systemImage: "qrcode.viewfinder")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
+                    .buttonStyle(TactilePrimaryButtonStyle())
                 }
-                VStack(alignment: .leading, spacing: 10) {
+
+                VStack(alignment: .leading, spacing: 12) {
                     Text("Can't scan it? Choose Copy link on your Mac, then paste it here.")
                         .font(.subheadline)
                         .foregroundStyle(.graphite)
@@ -43,11 +54,14 @@ struct PairingGuide: View {
                         Task { @MainActor in model.openPasted(strings.first ?? "") }
                     }
                 }
+                .padding(18)
+                .topLitCard(radius: DS.Radius.well)
+
                 Text("Both need to be on the same Wi-Fi. Your data goes straight from your Mac to this iPhone, encrypted, and nowhere else.")
                     .font(.footnote)
-                    .foregroundStyle(.graphite)
+                    .foregroundStyle(.inkFaint)
             }
-            .padding(24)
+            .padding(22)
             .frame(maxWidth: 560, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
@@ -61,12 +75,19 @@ struct PairingGuide: View {
     }
 
     private func step(_ number: Int, _ text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 14) {
+        HStack(alignment: .center, spacing: 14) {
             Text(number, format: .number)
-                .font(.system(.title2, design: .serif, weight: .semibold))
-                .foregroundStyle(.bluePencil)
-                .frame(minWidth: 18, alignment: .leading)
-            Text(text).foregroundStyle(.ink)
+                .font(.system(.subheadline, design: .rounded, weight: .bold))
+                .monospacedDigit()
+                .foregroundStyle(DS.Colors.green)
+                .frame(width: 30, height: 30)
+                .background(
+                    DS.Colors.green.opacity(0.15),
+                    in: RoundedRectangle(cornerRadius: DS.Radius.iconTile, style: .continuous)
+                )
+            Text(text)
+                .font(.system(.subheadline, design: .rounded, weight: .medium))
+                .foregroundStyle(.ink)
         }
         .accessibilityElement(children: .combine)
     }
@@ -92,7 +113,11 @@ struct ConfirmPairing: View {
                         LabeledContent("Mac", value: link.name)
                         LabeledContent(link.hosts.count == 1 ? "Address" : "Addresses") {
                             VStack(alignment: .trailing) {
-                                ForEach(link.hosts, id: \.self) { Text($0) }
+                                ForEach(link.hosts, id: \.self) {
+                                    Text($0)
+                                        .font(.system(.footnote, design: .monospaced))
+                                        .monospacedDigit()
+                                }
                             }
                         }
                     } footer: {
@@ -125,7 +150,9 @@ struct ConfirmPairing: View {
                     if isPairing {
                         ProgressView()
                     } else {
-                        Button("Pair", action: pair).disabled(trimmedName.isEmpty)
+                        Button("Pair", action: pair)
+                            .fontWeight(.semibold)
+                            .disabled(trimmedName.isEmpty)
                     }
                 }
             }

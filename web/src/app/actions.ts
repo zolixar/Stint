@@ -332,6 +332,16 @@ async function buildPdf(versionId: number): Promise<string | null> {
   }
 }
 
+/** Keep error text under 1 KB percent-encoded so browsers never drop the cookie at 4 KB. */
+function clampCookie(value: string, maxEncodedBytes = 1000): string {
+  if (encodeURIComponent(value).length <= maxEncodedBytes) return value;
+  let text = value.slice(0, maxEncodedBytes);
+  while (encodeURIComponent(`${text}…`).length > maxEncodedBytes && text.length > 0) {
+    text = text.slice(0, -16);
+  }
+  return `${text}…`;
+}
+
 /** Save the master as it is, or a reviewed tailoring proposal, as a version ready to send. */
 export async function createVersion(_prev: ActionState, form: FormData): Promise<ActionState> {
   return saveAndOpen(async () => {
@@ -350,7 +360,7 @@ export async function createVersion(_prev: ActionState, form: FormData): Promise
     try {
       await buildPdf(created.id);
     } catch (err) {
-      (await cookies()).set(BUILD_PROBLEM, message(err).slice(0, 1500), {
+      (await cookies()).set(BUILD_PROBLEM, clampCookie(message(err)), {
         path: `/versions/${created.id}`,
         maxAge: 60,
         httpOnly: true,
@@ -363,7 +373,9 @@ export async function createVersion(_prev: ActionState, form: FormData): Promise
 
 export async function compileVersion(_prev: ActionState, form: FormData): Promise<ActionState> {
   return save(async () => {
-    const problem = await buildPdf(id(form, "version_id"));
+    const versionId = id(form, "version_id");
+    (await cookies()).delete({ name: BUILD_PROBLEM, path: `/versions/${versionId}` });
+    const problem = await buildPdf(versionId);
     return problem ? `The PDF is ready, but Stint couldn't check it: ${problem}` : "PDF ready.";
   });
 }

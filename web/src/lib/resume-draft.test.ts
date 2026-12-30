@@ -154,6 +154,14 @@ describe("a resume typed in", () => {
       education: [],
       volunteering: [],
     });
+    // A project or school with optional dates never emits the internal ENDED sentinel.
+    const optional = toResume({
+      ...complete(),
+      projects: [{ ...blankProject(), name: "tidepool", start: "", end: ENDED }],
+      education: [{ ...blankSchool(), institution: "MIT", degree: "B.S.", field: "CS", start: "", end: ENDED }],
+    });
+    expect(optional.projects?.[0]?.end_date).toBeNull();
+    expect(optional.education?.[0]?.end_date).toBeNull();
   });
 
   it("checks everything the backend would refuse", () => {

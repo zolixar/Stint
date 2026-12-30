@@ -40,7 +40,9 @@ describe("proxy", () => {
     const host = "127.0.0.1:3210";
     expect(ask({ host }, "HEAD")).toBeUndefined();
     for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
-      expect(ask({ host }, method)?.status, method).toBe(405);
+      const res = ask({ host }, method);
+      expect(res?.status, method).toBe(405);
+      expect(res?.headers.get("allow"), method).toBe("GET, HEAD");
     }
   });
 

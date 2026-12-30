@@ -260,6 +260,7 @@ class Mailbox:
     record: dict[str, Any]
     _client: httpx.Client | None = field(default=None, init=False, repr=False)
     skipped: int = field(default=0, init=False, repr=False)
+    truncated: bool = field(default=False, init=False, repr=False)
 
     def _http(self) -> httpx.Client:
         if self._client is None:
@@ -357,6 +358,7 @@ class Mailbox:
         self, since: datetime, *, skip_ids: set[str] | None = None
     ) -> Iterator[MailMessage]:
         self.skipped = 0
+        self.truncated = False
         try:
             if self.provider == "gmail":
                 yield from self._gmail(since, skip_ids=skip_ids)
@@ -387,6 +389,8 @@ class Mailbox:
             page = data.get("nextPageToken")
             if not page or len(ids) >= MAX_MESSAGES:
                 break
+        if len(ids) > MAX_MESSAGES or page:
+            self.truncated = True
         for mid in ids[:MAX_MESSAGES]:
             try:
                 msg = self._get(f"{base}/{mid}", {"format": "full"})
@@ -445,7 +449,16 @@ class Mailbox:
             if not url or read >= MAX_MESSAGES:
                 break
             data = self._get(url, params, {"Prefer": 'outlook.body-content-type="text"'})
-            for m in data.get("value") or []:
+            with self._expecting("a list of messages"):
+                raw_items = data.get("value")
+                items = [] if raw_items is None else raw_items
+                if not isinstance(items, list):
+                    raise TypeError("value is not a list")
+            for idx, m in enumerate(items):
+                if read >= MAX_MESSAGES:
+                    if idx < len(items):
+                        self.truncated = True
+                    break
                 try:
                     with self._expecting("a message"):
                         if m["id"] in (skip_ids or ()):
@@ -464,6 +477,8 @@ class Mailbox:
                     link = urlsplit(url)
                     if (link.scheme, link.netloc) != ("https", urlsplit(GRAPH).netloc):
                         raise ValueError(url)
+        if url:
+            self.truncated = True
 
     def _outlook_message(self, m: dict[str, Any]) -> MailMessage:
         sender = (m.get("from") or {}).get("emailAddress") or {}

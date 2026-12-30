@@ -29,7 +29,7 @@ type Tab = (typeof TABS)[number]["key"];
 export default function VersionPage({ params, searchParams }: PageProps<"/versions/[id]">) {
   return (
     <div className="max-w-7xl">
-      <Suspense fallback={<p className="text-graphite">Loading version…</p>}>
+      <Suspense fallback={<p className="text-sm text-ink-muted">Loading version…</p>}>
         <VersionView params={params} searchParams={searchParams} />
       </Suspense>
     </div>
@@ -85,7 +85,7 @@ async function VersionView({
         <p>
           {application && `${application.role}. `}
           Made on {formatDate(version.created_at)} from{" "}
-          <Link href={`/resumes/${version.master_id}`} className="text-blue-pencil">
+          <Link href={`/resumes/${version.master_id}`} className="font-medium text-blue-pencil hover:underline">
             {master?.name ?? "your resume"}
           </Link>
           . {describeDiff(version.diff_stats)}.
@@ -93,47 +93,53 @@ async function VersionView({
         <Verdict version={version} report={report} />
       </PageHeader>
 
-      <nav aria-label="Version views" className="mt-8 flex gap-6 border-b border-rule">
-        {TABS.map((t) => (
-          <Link
-            key={t.key}
-            href={t.key === "pdf" ? `/versions/${id}` : `/versions/${id}?tab=${t.key}`}
-            aria-current={tab === t.key ? "page" : undefined}
-            className={`-mb-px border-b-2 pb-2 no-underline ${
-              tab === t.key ? "border-ink font-semibold text-ink" : "border-transparent text-graphite hover:text-ink"
-            }`}
-          >
-            {t.label}
-          </Link>
-        ))}
+      <nav aria-label="Version views" className="mt-7">
+        <div className="seg-track">
+          {TABS.map((t) => (
+            <Link
+              key={t.key}
+              href={t.key === "pdf" ? `/versions/${id}` : `/versions/${id}?tab=${t.key}`}
+              aria-current={tab === t.key ? "page" : undefined}
+              className="seg-item"
+            >
+              {t.label}
+            </Link>
+          ))}
+        </div>
       </nav>
 
       <div className="mt-6">
         {tab === "pdf" &&
           (built ? (
-            <>
-              <iframe
-                key={version.pdf_sha256}
-                src={`${pdf}#view=FitH`}
-                title="Your resume as a PDF"
-                className="h-[80vh] w-full border border-rule bg-sheet"
-              />
-              <div className="mt-3 flex flex-wrap items-baseline gap-x-5 gap-y-2 text-sm">
-                <a href={pdf} target="_blank" rel="noreferrer" className="text-blue-pencil">
-                  Open it in a new tab
+            <div className="card-glass p-4 sm:p-5">
+              <div className="showcase-well overflow-hidden p-2">
+                <iframe
+                  key={version.pdf_sha256}
+                  src={`${pdf}#view=FitH`}
+                  title="Your resume as a PDF"
+                  className="h-[78vh] w-full rounded-[14px] bg-white"
+                />
+              </div>
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 px-1 text-sm">
+                <a href={pdf} target="_blank" rel="noreferrer" className="font-medium text-blue-pencil hover:underline">
+                  Open PDF in a new tab ↗
                 </a>
                 <BuildPdf versionId={id} again />
               </div>
-            </>
+            </div>
           ) : (
             <NotBuilt />
           ))}
 
         {tab === "changes" &&
           (!diff ? (
-            <p className="text-graphite">The changes weren&apos;t recorded for this version.</p>
+            <div className="card-glass p-6">
+              <p className="text-ink-muted">The changes weren&apos;t recorded for this version.</p>
+            </div>
           ) : describeDiff(diff.stats) === SAME_AS_MASTER ? (
-            <p className="text-graphite">Nothing: this is your full resume as it was that day.</p>
+            <div className="card-glass p-6">
+              <p className="text-ink-muted">Nothing: this is your full resume as it was that day.</p>
+            </div>
           ) : (
             <ProofDiff diff={diff} />
           ))}
@@ -143,13 +149,15 @@ async function VersionView({
             {report ? (
               <AtsInspector report={report} />
             ) : (
-              <p className="text-graphite">
-                {built ? "This PDF hasn't been checked yet." : "Build the PDF first. Stint checks it right after."}
-              </p>
+              <div className="card-glass p-6">
+                <p className="text-ink-muted">
+                  {built ? "This PDF hasn't been checked yet." : "Build the PDF first. Stint checks it right after."}
+                </p>
+              </div>
             )}
             {built && (
-              <details className="mt-10 border-t border-rule pt-6" open={!report}>
-                <summary className="cursor-pointer text-blue-pencil">
+              <details className="card-glass mt-6 p-6" open={!report}>
+                <summary className="cursor-pointer font-display text-sm font-semibold text-blue-pencil">
                   {report ? "Check it again, or against another job" : "Check this PDF"}
                 </summary>
                 <ActionForm action={runAtsTest} className="mt-4 max-w-2xl space-y-3" aria-label="ATS check">
@@ -183,10 +191,12 @@ function Applied({ application: a }: { application: Application }) {
   if (a.status === "Saved") return <MarkApplied applicationId={a.id} />;
   if (CLOSED_STATUSES.has(a.status)) return null;
   return (
-    <p className="py-1.5 text-sm text-graphite">
-      {a.applied_at ? `Applied on ${formatDate(a.applied_at)}.` : "Applied."}{" "}
-      <Link href={`/applications/${a.id}#follow-up`} className="text-blue-pencil">
-        {a.next_follow_up_at ? `Follow up on ${formatDate(a.next_follow_up_at)}` : "Set a reminder to follow up"}
+    <p role="status" aria-live="polite" className="pill py-2 text-xs">
+      <span className="text-ink">
+        {a.applied_at ? `Applied on ${formatDate(a.applied_at)}.` : "Applied."}
+      </span>{" "}
+      <Link href={`/applications/${a.id}#follow-up`} className="font-semibold text-blue-pencil hover:underline">
+        {a.next_follow_up_at ? `Follow up on ${formatDate(a.next_follow_up_at)}` : "Set a reminder"}
       </Link>
     </p>
   );
@@ -200,21 +210,21 @@ async function NotBuilt() {
   ]);
   const typst = tools.find((t) => t.name === "typst");
   return (
-    <>
-      <p className="text-graphite">
+    <div className="card-glass p-6">
+      <p className="text-ink-muted">
         The PDF isn&apos;t built yet. Your version is saved, so you can build it at any time.
       </p>
       {typst && !typst.available ? (
-        <p className="mt-3 border-l-2 border-red-pencil pl-3 text-red-pencil">
+        <p className="mt-3 rounded-[14px] border border-[rgba(255,69,58,0.28)] bg-red-wash px-4 py-3 text-sm text-red-pencil">
           It needs a free tool called Typst, which isn&apos;t installed.{" "}
-          <Link href="/settings#tools" className="text-blue-pencil">
+          <Link href="/settings#tools" className="font-semibold text-blue-pencil hover:underline">
             How to install it
           </Link>
         </p>
       ) : (
         problem && <FormError>{problem}</FormError>
       )}
-    </>
+    </div>
   );
 }
 
@@ -222,18 +232,19 @@ async function NotBuilt() {
 function Verdict({ version, report }: { version: Version; report: ATSReport | null }) {
   if (!version.pdf_sha256 || !report) return null;
   const check = (label: string) => (
-    <Link href={`/versions/${version.id}?tab=ats`} className="text-blue-pencil">
+    <Link href={`/versions/${version.id}?tab=ats`} className="font-semibold text-blue-pencil hover:underline">
       {label}
     </Link>
   );
   return report.passed ? (
-    <p className="mt-1 text-ink">
-      Ready to send: {plural(report.page_count, "page")}, and software can read all of it.{" "}
-      {check("See the check")}
+    <p className="mt-2.5 flex flex-wrap items-center gap-2 text-sm text-ink">
+      <span className="pill pill-green">Ready to send · {plural(report.page_count, "page")}</span>
+      <span className="text-ink-muted">Software can read all of it. {check("See the check")}</span>
     </p>
   ) : (
-    <p className="mt-1 text-red-pencil">
-      Software may misread this PDF. {check("See what goes wrong")}
+    <p className="mt-2.5 flex flex-wrap items-center gap-2 text-sm text-red-pencil">
+      <span className="pill pill-red">ATS warnings</span>
+      <span>Software may misread this PDF. {check("See what goes wrong")}</span>
     </p>
   );
 }

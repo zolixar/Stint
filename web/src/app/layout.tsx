@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { IBM_Plex_Mono, Public_Sans, Source_Serif_4 } from "next/font/google";
+import { IBM_Plex_Mono, Nunito, Source_Serif_4 } from "next/font/google";
 import { Suspense } from "react";
 
 import { SampleBanner, Trouble } from "@/components/notices";
@@ -7,11 +7,15 @@ import { Rail } from "@/components/rail";
 
 import "./globals.css";
 
-const publicSans = Public_Sans({ subsets: ["latin"], variable: "--font-public-sans" });
+const nunito = Nunito({
+  subsets: ["latin"],
+  weight: ["500", "600", "700", "800"],
+  variable: "--font-nunito",
+});
 const sourceSerif = Source_Serif_4({ subsets: ["latin"], variable: "--font-source-serif" });
 const plexMono = IBM_Plex_Mono({
   subsets: ["latin"],
-  weight: ["400", "500"],
+  weight: ["400", "500", "600", "700"],
   variable: "--font-plex-mono",
 });
 
@@ -20,16 +24,22 @@ export const metadata: Metadata = {
   description: "A resume for each job you apply to, made on your own Mac.",
 };
 
+const THEME_INIT = `try{if(localStorage.getItem("stint-theme")==="light"){document.documentElement.dataset.theme="light"}}catch{}`;
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${publicSans.variable} ${sourceSerif.variable} ${plexMono.variable}`}
+      suppressHydrationWarning
+      className={`${nunito.variable} ${sourceSerif.variable} ${plexMono.variable}`}
     >
-      <body className="min-h-screen md:grid md:grid-cols-[13rem_1fr]">
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT }} />
+      </head>
+      <body className="min-h-screen bg-ground text-ink md:grid md:grid-cols-[15.25rem_1fr]">
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-[3px] focus:bg-ink focus:px-3 focus:py-1.5 focus:text-sm focus:text-paper"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-[12px] focus:bg-brand focus:px-3.5 focus:py-2 focus:font-display focus:text-sm focus:font-bold focus:text-brand-ink"
         >
           Skip to content
         </a>
@@ -38,7 +48,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <Trouble />
           </Suspense>
         </Rail>
-        <main id="main-content" className="min-w-0 px-5 py-8 md:px-10 md:py-10">
+        <main id="main-content" className="min-w-0 px-5 py-7 md:px-10 md:py-10">
           <Suspense>
             <SampleBanner />
           </Suspense>

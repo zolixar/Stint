@@ -100,8 +100,9 @@ final class FakeReminders: ReminderScheduler {
     var scheduled: [Reminder] = []
     var currentPermission: ReminderPermission = .allowed
     private(set) var clearedCount = 0
+    private(set) var askedPermissionCount = 0
     func permission() async -> ReminderPermission { currentPermission }
-    func askPermission() async {}
+    func askPermission() async { askedPermissionCount += 1 }
     func schedule(_ reminders: [Reminder]) async { scheduled = reminders }
     func clearAll() async {
         clearedCount += 1
@@ -449,5 +450,36 @@ final class AppModelTests {
         try store.savePDF(data, sha256: sha, expectedGeneration: gen)
         #expect(store.pdf(sha) == nil)
         #expect(!FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)))
+    }
+
+    @Test func sampleFollowUpDoesNotPromptForNotificationPermission() async throws {
+        var sample = application(1)
+        sample.sample = true
+        let real = application(2, company: "Corvid")
+        let mac = FakeMac([sample, real])
+        reminders.currentPermission = .notAsked
+        let model = model(mac)
+        await model.sync()
+
+        model.setFollowUp(1, to: now.addingTimeInterval(3600))
+        try await settle(model)
+        #expect(reminders.askedPermissionCount == 0)
+
+        model.setFollowUp(2, to: now.addingTimeInterval(3600))
+        try await settle(model)
+        #expect(reminders.askedPermissionCount == 1)
+    }
+
+    @Test func silentDiscardRemovesCorruptPDFFromDiskImmediately() async {
+        let data = Data("not a pdf".utf8)
+        let sha = SHA256.hash(data: data).hex
+        let doc = Document(sha256: sha, name: "bad.pdf", kind: .folder, sizeBytes: 9, createdAt: now)
+        let mac = FakeMac([application(documents: [doc])])
+        await mac.set(files: [sha: data])
+        let model = model(mac)
+        await model.sync()
+        #expect(model.pdfURL(doc) != nil)
+        model.discardPDF(doc, notify: false)
+        #expect(model.pdfURL(doc) == nil)
     }
 }

@@ -78,7 +78,7 @@ The ATS check shows what general-purpose programs read from your PDF. It isn't a
 
 ## Data and privacy
 
-The FastAPI backend stores SQLite data, PDFs, archived listings, interview briefs, and other local files under `~/.stint/` by default. Migrations run at startup. Set `STINT_DATA_DIR` to change the location. You can move the folder: the database refers to its files by their place inside it. An explicit `STINT_DATABASE_URL` takes precedence for the database.
+The FastAPI backend stores SQLite data, PDFs, archived listings, interview briefs, and other local files under `~/.stint/` by default. Migrations run at startup. Set `STINT_DATA_DIR` to change the location. You can move the folder: the database refers to its files by their place inside it. An explicit `STINT_DATABASE_URL` takes precedence for the database. For portable archives or integrity checks, run `.venv/bin/python -m app.cli backup <file.tar.gz>`, `restore <file.tar.gz>`, or `gc [--apply]` from `backend/` (backups use SQLite's online backup API and omit private keys and logs).
 
 **Keep the web app and main API on loopback.** They have no sign-in. The web app can read and change your data through the API. Both refuse requests that aren't addressed to `localhost`, `127.0.0.1`, or `[::1]`, so a website can't read your data by pointing its own domain at your computer. They also refuse requests that other websites make through your browser, and can't be shown in another site's frame. Use the separate phone server for iPhone access.
 
@@ -110,7 +110,7 @@ Connect or disconnect accounts under **Email**. Background sync runs every 30 mi
 
 ### macOS
 
-The Tauri 2 shell runs the web interface in a native window. It starts the backend on port `8000`, Next.js on `3210`, and Ollama if you chose a model on this Mac. It reuses running services, restarts one that crashes, and shuts down the ones it started when you quit. Logs are in `~/.stint/logs/`.
+The Tauri 2 shell runs the web interface in a native window. It starts the backend on port `8000`, Next.js on `3210` (both configurable via `STINT_API_PORT` / `STINT_WEB_PORT`, with automatic free-port fallback when another local server uses the default), and Ollama if you chose a model on this Mac. It reuses running services, restarts one that crashes, shuts down the ones it started when you quit, and adds native menu shortcuts to open in a browser, reveal logs in Finder, or restart services. Logs are in `~/.stint/logs/`.
 
 The desktop build needs Xcode Command Line Tools, a stable Rust toolchain, and the backend and web dependencies from the quick start. Run these commands from the repository root.
 
@@ -131,7 +131,7 @@ When the desktop app starts the backend, it watches `~/Resumes` and `~/Job Appli
 2. On your Mac, open **Phone**, turn on phone access, and choose **Pair an iPhone**.
 3. On the same Wi-Fi network, open Stint on the iPhone and tap **Scan the code**. The Camera app works too. Allow local network access when prompted. The code works once and expires after ten minutes.
 
-For an application at the interview stage, the iPhone also keeps the interview brief. Status changes and follow-ups queue offline. If the Mac already changed a status, the phone keeps the Mac’s value and reports the conflict. Revoking a phone blocks future sync. The phone clears its cached data when it next contacts the server.
+For an application at the interview stage, the iPhone also keeps the interview brief (with multiple matching resume lines per requirement). Offline search checks company, role, saved job descriptions, and brief keywords. On home Wi-Fi, `_stint._tcp` Bonjour discovery finds your Mac automatically if its LAN IP changes (while keeping exact certificate pinning), and iOS background refresh keeps copies and reminders up to date. Status changes and follow-ups queue offline. If the Mac already changed a status, the phone keeps the Mac’s value and reports the conflict. Revoking a phone blocks future sync. The phone clears its cached data when it next contacts the server.
 
 ## How it works
 

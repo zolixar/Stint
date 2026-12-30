@@ -136,10 +136,11 @@ def _brief(session: Session, application: JobApplication) -> MobileBrief | None:
             keyword=r.keyword,
             coverage=r.coverage,
             evidence=r.evidence[0].text if r.evidence else None,
+            evidences=[e.text for e in r.evidence[:3]],
         )
         for r in brief.requirements
     ]
-    return MobileBrief(points=points, notes=brief.notes) if points else None
+    return MobileBrief(points=points, notes=brief.notes) if (points or brief.notes) else None
 
 
 def applications_for_phone(

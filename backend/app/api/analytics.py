@@ -50,22 +50,35 @@ def get_analytics(
     if days is not None:
         sent = sent.where(col(JobApplication.applied_at) >= now - timedelta(days=days))
     applications = session.exec(sent).all()
-    ids = {a.id for a in applications}
-    events = session.exec(select(StatusEvent)).all()
-    versions = session.connection().execute(
-        select_columns(
-            col(ResumeVersion.id),
-            col(ResumeVersion.master_id),
-            col(ResumeVersion.job_application_id),
-            col(ResumeVersion.pdf_sha256).is_not(None),
-            col(ResumeVersion.created_at),
-            col(ResumeVersion.diff_summary)["stats"],
-        ).where(col(ResumeVersion.job_application_id).is_not(None))
+    ids = [a.id for a in applications if a.id is not None]
+    events = (
+        session.exec(
+            select(StatusEvent).where(col(StatusEvent.job_application_id).in_(ids))
+        ).all()
+        if ids
+        else []
+    )
+    version_rows: list[VersionFacts] = (
+        [
+            VersionFacts(*row)  # type: ignore[arg-type]
+            for row in session.connection().execute(
+                select_columns(
+                    col(ResumeVersion.id),
+                    col(ResumeVersion.master_id),
+                    col(ResumeVersion.job_application_id),
+                    col(ResumeVersion.pdf_sha256).is_not(None),
+                    col(ResumeVersion.created_at),
+                    col(ResumeVersion.diff_summary)["stats"],
+                ).where(col(ResumeVersion.job_application_id).in_(ids))
+            )
+        ]
+        if ids
+        else []
     )
     return build_analytics(
         applications,
-        [e for e in events if e.job_application_id in ids],
-        [VersionFacts(*row) for row in versions if row[2] in ids],  # type: ignore[arg-type]
+        events,
+        version_rows,
         dict(session.exec(select(col(MasterResume.id), MasterResume.name)).all()),  # type: ignore[arg-type]
         now,
         days,

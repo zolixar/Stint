@@ -23,7 +23,7 @@ export default function ResumesPage() {
         Your full resume holds everything you&apos;ve done. Stint picks from it for each job and never
         changes it. Most people need only one.
       </PageHeader>
-      <Suspense fallback={<p className="mt-8 text-graphite">Loading resumes…</p>}>
+      <Suspense fallback={<p className="mt-8 text-sm text-ink-muted">Loading resumes…</p>}>
         <ResumeList />
       </Suspense>
     </div>
@@ -38,21 +38,45 @@ async function ResumeList() {
   ]);
   if (resumes.length === 0) {
     return (
-      <p className="mt-8 text-graphite">You haven&apos;t added one yet. Import the PDF you have, or type it in.</p>
+      <div className="card-glass mt-8 p-8 text-center">
+        <p className="text-ink-muted">
+          You haven&apos;t added one yet. Import the PDF you have, or type it in.
+        </p>
+      </div>
     );
   }
   return (
-    <ul className="mt-8 divide-y divide-rule border-y border-rule">
+    <ul className="mt-8 space-y-3">
       {resumes.map((r) => {
         const made = versions.filter((v) => v.master_id === r.id).length;
         return (
-          <li key={r.id} className="flex flex-wrap items-baseline justify-between gap-2 py-4">
-            <Link href={`/resumes/${r.id}`} className="font-serif text-lg font-semibold text-ink">
-              {r.name}
+          <li key={r.id}>
+            <Link
+              href={`/resumes/${r.id}`}
+              className="card-glass group flex flex-wrap items-center justify-between gap-4 p-5 no-underline transition-transform duration-200 hover:-translate-y-0.5"
+            >
+              <div className="flex items-center gap-3.5">
+                <span className="icon-tile" style={{ "--tile-c": "var(--cat-blue)" } as React.CSSProperties}>
+                  <svg aria-hidden viewBox="0 0 24 24" className="size-4 fill-none stroke-current stroke-[1.9]">
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M7 3.5h7l4 4V20a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 20V5A1.5 1.5 0 0 1 7.5 3.5Z"
+                    />
+                  </svg>
+                </span>
+                <div>
+                  <span className="heading-card block group-hover:text-brand-lift">{r.name}</span>
+                  <span className="mt-0.5 block text-xs text-ink-muted tabular">
+                    Edited {formatDate(r.updated_at)}
+                  </span>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="pill tabular">{plural(r.bullet_count, "bullet")}</span>
+                <span className="pill pill-green tabular">{plural(made, "version")}</span>
+              </div>
             </Link>
-            <span className="text-sm text-graphite">
-              {plural(r.bullet_count, "bullet")}, {plural(made, "version")} made, edited {formatDate(r.updated_at)}
-            </span>
           </li>
         );
       })}

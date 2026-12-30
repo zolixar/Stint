@@ -19,9 +19,9 @@ export type DraftRole = Keyed &
     url: string;
     bullets: DraftBullet[];
   };
-export type DraftProject = Keyed &
+type DraftProject = Keyed &
   Dated & { name: string; description: string; url: string; keywords: string; bullets: DraftBullet[] };
-export type DraftSchool = Keyed &
+type DraftSchool = Keyed &
   Dated & {
     institution: string;
     degree: string;
@@ -30,8 +30,8 @@ export type DraftSchool = Keyed &
     score: string;
     courses: string;
   };
-export type DraftSkills = Keyed & { name: string; keywords: string };
-export type DraftLink = { key: string; url: string; network: string; username: string; from: string };
+type DraftSkills = Keyed & { name: string; keywords: string };
+type DraftLink = { key: string; url: string; network: string; username: string; from: string };
 
 export type Draft = {
   name: string;
@@ -419,6 +419,7 @@ export function toResume(draft: Draft): Resume {
         text: b.text.trim(),
         tags: b.tags,
       }));
+  const endOrNull = (value: string) => (value === ENDED ? null : orNull(value));
   const role = (r: DraftRole, prefix: string) => {
     const id = entryId(r, prefix, r.organization);
     return {
@@ -427,7 +428,7 @@ export function toResume(draft: Draft): Resume {
       location: orNull(r.location),
       url: orNull(fullUrl(r.url)),
       start_date: r.start,
-      end_date: orNull(r.end),
+      end_date: endOrNull(r.end),
       highlights: lines(id, r.bullets),
     };
   };
@@ -465,7 +466,7 @@ export function toResume(draft: Draft): Resume {
           description: orNull(p.description),
           url: orNull(fullUrl(p.url)),
           start_date: orNull(p.start),
-          end_date: orNull(p.end),
+          end_date: endOrNull(p.end),
           keywords: splitWords(p.keywords),
           highlights: lines(id, p.bullets),
         };
@@ -479,7 +480,7 @@ export function toResume(draft: Draft): Resume {
         study_type: s.degree.trim(),
         location: orNull(s.location),
         start_date: orNull(s.start),
-        end_date: orNull(s.end),
+        end_date: endOrNull(s.end),
         score: orNull(s.score),
         courses: splitWords(s.courses),
       })),

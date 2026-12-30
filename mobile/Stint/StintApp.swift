@@ -1,8 +1,11 @@
+import BackgroundTasks
 import SwiftUI
 import UserNotifications
 
 @main
 struct StintApp: App {
+    static let backgroundRefreshID = "local.stint.mobile.refresh"
+
     @State private var model: AppModel
     private let notifications: NotificationTaps
     @Environment(\.scenePhase) private var scenePhase
@@ -15,22 +18,56 @@ struct StintApp: App {
         _model = State(initialValue: model)
         notifications = NotificationTaps(model: model)
         UNUserNotificationCenter.current().delegate = notifications
+        Self.registerBackgroundRefresh(model: model)
     }
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(model)
-                .tint(.bluePencil)
+                .tint(DS.Colors.green)
                 .onOpenURL { model.open($0) }
                 .onChange(of: scenePhase, initial: true) { _, phase in
-                    guard phase == .active else { return }
-                    Task { await model.becameActive() }
+                    switch phase {
+                    case .active:
+                        Task { await model.becameActive() }
+                    case .background:
+                        if model.connection != nil { Self.scheduleBackgroundRefresh() }
+                    default:
+                        break
+                    }
                 }
                 .onReceive(
                     NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)
                 ) { _ in model.dayMayHaveChanged() }
         }
+    }
+
+    private static var isRunningTests: Bool {
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+    }
+
+    private static func registerBackgroundRefresh(model: AppModel) {
+        guard !isRunningTests else { return }
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: backgroundRefreshID, using: nil) { task in
+            guard let refresh = task as? BGAppRefreshTask else {
+                task.setTaskCompleted(success: false)
+                return
+            }
+            Self.scheduleBackgroundRefresh()
+            let work = Task { @MainActor in
+                await model.becameActive()
+                refresh.setTaskCompleted(success: model.syncState == .idle)
+            }
+            refresh.expirationHandler = { work.cancel() }
+        }
+    }
+
+    static func scheduleBackgroundRefresh() {
+        guard !isRunningTests else { return }
+        let request = BGAppRefreshTaskRequest(identifier: backgroundRefreshID)
+        request.earliestBeginDate = Date(timeIntervalSinceNow: 60 * 60)
+        try? BGTaskScheduler.shared.submit(request)
     }
 }
 
@@ -62,6 +99,10 @@ struct RootView: View {
     @State private var shown: String?
     @State private var isBetween = false
 
+    private var hasModalSheet: Bool {
+        model.pairingRequest != nil || model.isShowingSettings
+    }
+
     var body: some View {
         @Bindable var model = model
         Group {
@@ -78,10 +119,19 @@ struct RootView: View {
             Text($0)
         }
         .onChange(of: model.notice, initial: true) { showNext() }
+        .onChange(of: hasModalSheet) { _, presented in
+            if !presented {
+                // Wait for UIKit's sheet dismissal transition before presenting an alert.
+                Task {
+                    try? await Task.sleep(for: .milliseconds(500))
+                    showNext()
+                }
+            }
+        }
     }
 
     private func showNext() {
-        if shown == nil, !isBetween { shown = model.notice }
+        if shown == nil, !isBetween, !hasModalSheet { shown = model.notice }
     }
 
     private func dismissed() {

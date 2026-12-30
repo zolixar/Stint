@@ -60,6 +60,21 @@ struct InterviewBrief: Codable, Hashable, Sendable {
         let coverage: Coverage
         /// The line of the resume that shows it.
         let evidence: String?
+        /// Up to three resume lines showing this keyword (absent from older Mac builds).
+        let evidences: [String]?
+
+        init(keyword: String, coverage: Coverage, evidence: String?, evidences: [String]? = nil) {
+            self.keyword = keyword
+            self.coverage = coverage
+            self.evidence = evidence
+            self.evidences = evidences
+        }
+
+        /// All evidence lines to show under this keyword, falling back to `evidence`.
+        var evidenceLines: [String] {
+            if let evidences, !evidences.isEmpty { return evidences }
+            return evidence.map { [$0] } ?? []
+        }
     }
 
     let points: [Point]
@@ -95,6 +110,28 @@ struct JobApplication: Codable, Hashable, Identifiable, Sendable {
               let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme)
         else { return nil }
         return url
+    }
+
+    /// Matches company, role, archived description, or interview brief keywords/notes offline.
+    func matches(search query: String) -> Bool {
+        if company.localizedStandardContains(query) || role.localizedStandardContains(query) {
+            return true
+        }
+        if let description, description.localizedStandardContains(query) {
+            return true
+        }
+        if let brief {
+            if brief.points.contains(where: { point in
+                point.keyword.localizedStandardContains(query)
+                    || point.evidenceLines.contains { $0.localizedStandardContains(query) }
+            }) {
+                return true
+            }
+            if brief.notes.contains(where: { $0.localizedStandardContains(query) }) {
+                return true
+            }
+        }
+        return false
     }
 }
 

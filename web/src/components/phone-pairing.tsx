@@ -27,8 +27,6 @@ export function PhonePairing({ devices }: { devices: Device[] }) {
 
   const waiting = pairing !== null && !expired;
 
-  // The code is spent once a new phone shows up while waiting, so drop it: removing that phone
-  // later must not bring the old code back.
   const arrived = waiting ? devices.find((d) => !knownIds.includes(d.id)) : undefined;
   if (arrived) {
     setPairedDevice(arrived);
@@ -64,23 +62,27 @@ export function PhonePairing({ devices }: { devices: Device[] }) {
   if (waiting) {
     const { size, d } = qrPath(pairing.qr);
     return (
-      <div className="mt-4 flex flex-wrap items-start gap-6">
-        <svg
-          role="img"
-          aria-label="Pairing code"
-          viewBox={`0 0 ${size} ${size}`}
-          shapeRendering="crispEdges"
-          className="w-64 border border-rule bg-sheet"
-        >
-          <path d={d} className="fill-ink" />
-        </svg>
+      <div className="mt-5 flex flex-wrap items-start gap-6 rounded-[20px] border border-hair bg-ground/60 p-5">
+        {/* Always black-on-white quiet zone so cameras scan reliably in dark mode. */}
+        <div className="rounded-[16px] bg-white p-3 shadow-[var(--shadow-lift)]">
+          <svg
+            role="img"
+            aria-label="Pairing code"
+            viewBox={`0 0 ${size} ${size}`}
+            shapeRendering="crispEdges"
+            className="w-56"
+          >
+            <path d={d} className="fill-[#1C1C1E]" />
+          </svg>
+        </div>
         <div className="max-w-sm">
-          <ol className="list-decimal space-y-2 pl-5">
+          <p className="eyebrow mb-2">Scan on same Wi-Fi</p>
+          <ol className="list-decimal space-y-2 pl-5 text-sm text-ink">
             <li>Put your iPhone on the same Wi-Fi as this Mac and open Stint there.</li>
             <li>Tap Scan the code and point it here. The Camera app works too.</li>
             <li>Check that it names this Mac, then tap Pair.</li>
           </ol>
-          <p className="mt-4 text-sm text-graphite">
+          <p className="mt-4 text-xs text-ink-muted">
             The code works once and expires in 10 minutes. Treat it like a password.
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
@@ -102,24 +104,36 @@ export function PhonePairing({ devices }: { devices: Device[] }) {
               Hide code
             </button>
           </div>
-          {error && <p role="alert" className="mt-3 text-sm text-red-pencil">{error}</p>}
+          {error && (
+            <p role="alert" className="mt-3 text-sm text-red-pencil">
+              {error}
+            </p>
+          )}
         </div>
       </div>
     );
   }
 
   return (
-    <div className="mt-4">
+    <div className="mt-5">
       <div aria-live="polite">
         {pairedDevice && devices.some((d) => d.id === pairedDevice.id) && (
-          <p className="mb-3">Paired with {pairedDevice.name}.</p>
+          <p className="mb-3 font-display text-sm font-semibold text-brand-lift">
+            Paired with {pairedDevice.name}.
+          </p>
         )}
-        {pairing && expired && <p className="mb-3">That code expired. Show a new one to try again.</p>}
+        {pairing && expired && (
+          <p className="mb-3 text-sm text-amber">That code expired. Show a new one to try again.</p>
+        )}
       </div>
       <button type="button" className="btn" disabled={pending} onClick={show}>
         {pending ? "Making a code…" : devices.length ? "Pair another iPhone" : "Pair an iPhone"}
       </button>
-      {error && <p role="alert" className="mt-2 text-sm text-red-pencil">{error}</p>}
+      {error && (
+        <p role="alert" className="mt-2 text-sm text-red-pencil">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

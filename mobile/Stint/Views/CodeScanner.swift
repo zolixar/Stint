@@ -130,16 +130,26 @@ private struct CameraView: UIViewControllerRepresentable {
 
         init(_ view: CameraView) { self.view = view }
 
-        func dataScanner(
-            _ scanner: DataScannerViewController, didAdd added: [RecognizedItem], allItems: [RecognizedItem]
-        ) {
-            for case .barcode(let code) in added {
+        private func inspect(_ items: [RecognizedItem], in scanner: DataScannerViewController) {
+            for case .barcode(let code) in items {
                 guard !didFind, let text = code.payloadStringValue else { continue }
                 if view.onRead(text) {
                     didFind = true
                     scanner.stopScanning()
                 }
             }
+        }
+
+        func dataScanner(
+            _ scanner: DataScannerViewController, didAdd added: [RecognizedItem], allItems: [RecognizedItem]
+        ) {
+            inspect(added, in: scanner)
+        }
+
+        func dataScanner(
+            _ scanner: DataScannerViewController, didUpdate updated: [RecognizedItem], allItems: [RecognizedItem]
+        ) {
+            inspect(updated, in: scanner)
         }
 
         func dataScanner(

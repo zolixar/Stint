@@ -1,14 +1,42 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition, type ReactNode } from "react";
+import { useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 
 import { createVersion } from "@/app/actions";
 import { ActionForm, FormError, SaveBar, SubmitButton } from "@/components/forms";
 import { InlineDiff, ProofDiff } from "@/components/proof-diff";
-import type { TailoringStatus, TailorProposal } from "@/lib/api/types";
+import type { Resume, TailoringStatus, TailorProposal } from "@/lib/api/types";
 import { SAME_AS_MASTER, describeDiff } from "@/lib/diff-text";
 import { applyAccepted, suggester } from "@/lib/tailoring";
+
+function resumePlainText(r: Resume): string {
+  const parts: string[] = [
+    r.basics.label ?? "",
+    r.basics.summary ?? "",
+    ...(r.experience ?? []).flatMap((e) => [
+      e.position,
+      ...(e.highlights ?? []).flatMap((h) => [h.text, ...(h.tags ?? [])]),
+    ]),
+    ...(r.projects ?? []).flatMap((p) => [
+      p.name,
+      p.description ?? "",
+      ...(p.keywords ?? []),
+      ...(p.highlights ?? []).flatMap((h) => [h.text, ...(h.tags ?? [])]),
+    ]),
+    ...(r.education ?? []).flatMap((e) => [e.area, ...(e.courses ?? [])]),
+    ...(r.volunteering ?? []).flatMap((v) => [
+      v.position,
+      ...(v.highlights ?? []).flatMap((h) => [h.text, ...(h.tags ?? [])]),
+    ]),
+    ...(r.skills ?? []).flatMap((s) => s.keywords ?? []),
+  ];
+  return parts.join("\n");
+}
+
+function escapeRegExp(term: string): string {
+  return term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
 
 /**
  * Where a version gets made: what the job asks for, wording suggestions if you want them, and
@@ -20,6 +48,7 @@ export function TailorDesk({
   suggest,
   masterId,
   applicationId,
+  haveKeywords = [],
   asked,
 }: {
   ranked: TailorProposal;
@@ -27,12 +56,15 @@ export function TailorDesk({
   suggest: () => Promise<{ proposal?: TailorProposal; failure?: string }>;
   masterId: number;
   applicationId: number;
+  haveKeywords?: string[];
   asked: ReactNode;
 }) {
   const [suggested, setSuggested] = useState<TailorProposal | null>(null);
   const [accepted, setAccepted] = useState<ReadonlySet<string>>(new Set());
   const [failure, setFailure] = useState<string | null>(null);
   const [asking, start] = useTransition();
+  const [changeCursor, setChangeCursor] = useState(-1);
+  const proofRef = useRef<HTMLDivElement>(null);
 
   const use = (next: TailorProposal | null) => {
     setSuggested(next);
@@ -54,12 +86,34 @@ export function TailorDesk({
   const proposal = suggested ?? ranked;
   const { resume, diff } = applyAccepted(proposal, accepted);
   const summary = describeDiff(diff.stats);
+  const droppedKeywords = useMemo(() => {
+    if (haveKeywords.length === 0) return [];
+    const baseText = resumePlainText(proposal.diff.base);
+    const text = resumePlainText(resume);
+    return haveKeywords.filter((kw) => {
+      const re = new RegExp(`(?<![\\w+#.])${escapeRegExp(kw)}(?![\\w+#])`, "i");
+      return re.test(baseText) && !re.test(text);
+    });
+  }, [haveKeywords, proposal.diff.base, resume]);
+
+  const jumpChange = (delta: 1 | -1) => {
+    const nodes = proofRef.current?.querySelectorAll<HTMLElement>('[data-diff-change="true"]');
+    if (!nodes || nodes.length === 0) return;
+    const next =
+      changeCursor < 0
+        ? delta > 0
+          ? 0
+          : nodes.length - 1
+        : (changeCursor + delta + nodes.length) % nodes.length;
+    setChangeCursor(next);
+    nodes[next].scrollIntoView({ behavior: "smooth", block: "center" });
+  };
 
   return (
     <ActionForm
       action={createVersion}
       onReset={() => use(null)}
-      className="mt-8"
+      className="mt-7"
       aria-label="New version"
       statusInBar
     >
@@ -67,22 +121,25 @@ export function TailorDesk({
       <input type="hidden" name="job_application_id" value={applicationId} />
       <input type="hidden" name="tailored_json" value={JSON.stringify(resume)} />
 
-      <div className="grid max-w-7xl gap-x-14 gap-y-8 border-y border-rule py-6 lg:grid-cols-2">
+      <div className="grid max-w-7xl gap-5 lg:grid-cols-2">
         {asked}
-        <section aria-labelledby="wording">
-          <h2 id="wording" className="font-serif text-xl font-semibold">
-            Help with the wording
-          </h2>
+        <section aria-labelledby="wording" className="card-glass p-5">
+          <div className="flex items-center justify-between gap-2">
+            <h2 id="wording" className="heading-section">
+              Help with the wording
+            </h2>
+            {suggested && <span className="pill pill-green tabular">{suggested.model}</span>}
+          </div>
           {suggested ? (
             <>
-              <p className="mt-2 text-graphite">
+              <p className="mt-2 text-sm text-ink-muted">
                 {suggested.model} made {suggested.edits.length || "no"}{" "}
                 {suggested.edits.length === 1 ? "suggestion" : "suggestions"} that kept to your facts
                 {suggested.rejected.length > 0 &&
                   `, and Stint blocked ${suggested.rejected.length} that didn't`}
                 .
               </p>
-              <button type="button" className="btn-quiet mt-3" onClick={() => use(null)}>
+              <button type="button" className="btn-quiet mt-4" onClick={() => use(null)}>
                 Go back to my wording
               </button>
             </>
@@ -94,49 +151,71 @@ export function TailorDesk({
       </div>
 
       {suggested && suggested.edits.length > 0 && (
-        <section aria-labelledby="edits" className="mt-10 max-w-4xl">
-          <h2 id="edits" className="font-serif text-xl font-semibold">
-            Suggested wording
-          </h2>
-          <p className="mt-1 text-graphite">
-            Untick what you don&apos;t want. {accepted.size} of {suggested.edits.length} will be used.
-          </p>
-          <ul className="mt-4 space-y-4">
-            {suggested.edits.map((e) => (
-              <li key={e.path}>
-                <label className="flex cursor-pointer gap-3">
-                  <input
-                    type="checkbox"
-                    checked={accepted.has(e.path)}
-                    onChange={() => toggle(e.path)}
-                    className="mt-1.5 size-4 shrink-0 accent-ink"
-                  />
-                  <span>
-                    <span className="font-serif leading-relaxed">
-                      <InlineDiff before={e.before} after={e.after} />
+        <section aria-labelledby="edits" className="card-glass mt-6 max-w-5xl p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="edits" className="heading-section">
+              Suggested wording
+            </h2>
+            <span className="pill pill-green tabular">
+              {accepted.size} / {suggested.edits.length} used
+            </span>
+          </div>
+          <p className="mt-1 text-sm text-ink-muted">Untick any suggestion you don&apos;t want to keep.</p>
+          <ul className="mt-4 space-y-3">
+            {suggested.edits.map((e) => {
+              const on = accepted.has(e.path);
+              return (
+                <li
+                  key={e.path}
+                  className={`rounded-[16px] border p-4 transition-colors ${
+                    on ? "border-hair bg-ground/60" : "border-hair-soft bg-ground/25 opacity-70"
+                  }`}
+                >
+                  <label className="flex cursor-pointer gap-3.5">
+                    <input
+                      type="checkbox"
+                      checked={on}
+                      onChange={() => toggle(e.path)}
+                      className="mt-1 size-4 shrink-0 accent-[var(--green)]"
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block leading-relaxed text-ink">
+                        <InlineDiff before={e.before} after={e.after} />
+                      </span>
+                      <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
+                        {e.reason && <span>{e.reason}</span>}
+                        <a
+                          href={`#diff-${e.bullet_id ?? "summary"}`}
+                          className="pill pill-blue no-underline hover:underline"
+                        >
+                          See in proof ↓
+                        </a>
+                      </span>
                     </span>
-                    {e.reason && <span className="mt-0.5 block text-sm text-graphite">{e.reason}</span>}
-                  </span>
-                </label>
-              </li>
-            ))}
+                  </label>
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}
 
       {suggested && suggested.rejected.length > 0 && (
-        <section aria-labelledby="rejected" className="mt-10 max-w-4xl">
-          <h2 id="rejected" className="font-serif text-xl font-semibold">
-            Blocked by Stint
-          </h2>
-          <p className="mt-1 text-graphite">
+        <section aria-labelledby="rejected" className="card-glass card-glass-danger mt-6 max-w-5xl p-6">
+          <div className="flex items-center justify-between gap-2">
+            <h2 id="rejected" className="heading-section">
+              Blocked by Stint
+            </h2>
+            <span className="pill pill-red tabular">{suggested.rejected.length} blocked</span>
+          </div>
+          <p className="mt-1 text-sm text-ink-muted">
             These said something your resume doesn&apos;t, so your own wording stays.
           </p>
-          <ul className="mt-4 space-y-3">
+          <ul className="mt-4 divide-y divide-hair-soft">
             {suggested.rejected.map((r) => (
-              <li key={r.path}>
-                <del className="mark-del font-serif">{r.proposed}</del>
-                <span className="mt-0.5 block text-sm text-graphite">
+              <li key={r.path} className="py-3 first:pt-0 last:pb-0">
+                <del className="mark-del">{r.proposed}</del>
+                <span className="mt-1 block text-xs text-ink-muted">
                   {r.violations.map((v) => v.message).join(" ")}
                 </span>
               </li>
@@ -145,26 +224,48 @@ export function TailorDesk({
         </section>
       )}
 
-      <section aria-labelledby="proof" className="mt-10 max-w-7xl">
-        <h2 id="proof" className="font-serif text-xl font-semibold">
-          What changes
-        </h2>
-        <p className="mt-1 text-graphite">
-          {suggested
-            ? "What moves, what's left out, and the wording you accepted."
-            : summary === SAME_AS_MASTER
-              ? "Nothing: your resume already has what this job asks for first."
-              : "What fits the job best moved to the top. Nothing is reworded or left out."}
-        </p>
-        <div className="mt-5">
+      <section aria-labelledby="proof" className="mt-8 max-w-7xl">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 id="proof" className="heading-section">
+              What changes
+            </h2>
+            <p className="mt-1 text-sm text-ink-muted">
+              {suggested
+                ? "What moves, what's left out, and the wording you accepted."
+                : summary === SAME_AS_MASTER
+                  ? "Nothing: your resume already has what this job asks for first."
+                  : "What fits the job best moved to the top. Nothing is reworded or left out."}
+            </p>
+          </div>
+          {summary !== SAME_AS_MASTER && (
+            <div className="flex items-center gap-2" role="group" aria-label="Jump between changes">
+              <button type="button" className="btn-quiet text-xs" onClick={() => jumpChange(-1)}>
+                Prev change
+              </button>
+              <button type="button" className="btn-quiet text-xs" onClick={() => jumpChange(1)}>
+                Next change
+              </button>
+            </div>
+          )}
+        </div>
+        {droppedKeywords.length > 0 && (
+          <div
+            role="status"
+            className="card-glass card-glass-warn mt-4 flex flex-wrap items-center gap-2 px-4 py-3 text-sm text-amber"
+          >
+            <span className="pill pill-amber pill-rule">Note</span>
+            <span>Left out of this version: {droppedKeywords.join(", ")}.</span>
+          </div>
+        )}
+        <div ref={proofRef} className="mt-5">
           <ProofDiff diff={diff} baseLabel="Your full resume" targetLabel="The version for this job" />
         </div>
       </section>
 
       <SaveBar width="max-w-7xl">
-        <p className="text-sm text-graphite">{summary}.</p>
-        {/* The one Enter presses comes first; on the page it is on the right. */}
-        <div className="flex flex-row-reverse flex-wrap gap-2">
+        <p className="font-display text-sm font-medium text-ink-muted">{summary}.</p>
+        <div className="flex flex-wrap gap-2">
           <SubmitButton pending="Building the PDF…">Save this version</SubmitButton>
           {summary !== SAME_AS_MASTER && (
             <SubmitButton quiet pending="Building the PDF…" name="unchanged" value="1">
@@ -188,13 +289,13 @@ function Offer({
   onAsk: () => void;
 }) {
   const settings = (label: string) => (
-    <Link href="/settings" className="text-blue-pencil">
+    <Link href="/settings" className="font-medium text-blue-pencil hover:underline">
       {label}
     </Link>
   );
   if (suggester(status) === "keywords") {
     return (
-      <p className="mt-2 text-graphite">
+      <p className="mt-2 text-sm text-ink-muted">
         An AI model can also suggest small changes to your sentences, and you approve each one.{" "}
         {settings("Turn this on in Settings")}.
       </p>
@@ -202,7 +303,7 @@ function Offer({
   }
   if (!status.ready) {
     return (
-      <p className="mt-2 text-graphite">
+      <p className="mt-2 text-sm text-ink-muted">
         An AI model can also suggest small changes to your sentences, and you approve each one.{" "}
         {status.provider === "openai"
           ? settings("Add your OpenAI key in Settings")
@@ -214,7 +315,7 @@ function Offer({
   const online = status.provider === "openai";
   return (
     <>
-      <p className="mt-2 text-graphite">
+      <p className="mt-2 text-sm text-ink-muted">
         {online ? (
           <>
             This sends the job description and your summary, jobs, projects and skills to{" "}
@@ -223,12 +324,12 @@ function Offer({
           </>
         ) : (
           <>
-            {status.ollama_model} runs on this Mac, so nothing is sent anywhere. It can take a minute
-            or two.
+            <strong className="font-semibold text-ink">{status.ollama_model}</strong> runs on this Mac, so
+            nothing is sent anywhere. It can take a minute or two.
           </>
         )}
       </p>
-      <button type="button" className="btn-quiet mt-3" onClick={onAsk} disabled={asking} aria-busy={asking}>
+      <button type="button" className="btn-quiet mt-4" onClick={onAsk} disabled={asking} aria-busy={asking}>
         {asking ? "Reading the job…" : "Suggest better wording"}
       </button>
     </>

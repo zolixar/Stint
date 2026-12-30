@@ -13,14 +13,26 @@
 			</array>
 		</dict>
 	</array>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>local.stint.mobile.refresh</string>
+	</array>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_stint._tcp</string>
+	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Stint scans the pairing code on your Mac's screen.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Stint connects to your Mac on this Wi-Fi network to sync your applications and PDFs.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+	</array>
 </dict>
 </plist>

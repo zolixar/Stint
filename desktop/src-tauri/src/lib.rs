@@ -13,27 +13,30 @@
 use std::env;
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{SocketAddr, TcpStream};
+use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
 use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent};
 use tauri::{AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_opener::OpenerExt;
 
-const API_PORT: u16 = 8000;
-const WEB_PORT: u16 = 3210;
+const DEFAULT_API_PORT: u16 = 8000;
+const DEFAULT_WEB_PORT: u16 = 3210;
 const OLLAMA_PORT: u16 = 11434;
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(120);
 const STOP_GRACE: Duration = Duration::from_secs(5);
 /// What the Retry link on the splash page leads to. The window never goes there.
 const RETRY_SCHEME: &str = "stint-retry";
+/// What the Open log link on the splash error screen leads to.
+const OPEN_LOG_SCHEME: &str = "stint-open-log";
 /// A service that keeps crashing is started again this often within `CRASH_WINDOW`.
 const MAX_RESTARTS: usize = 3;
 const CRASH_WINDOW: Duration = Duration::from_secs(600);
@@ -49,9 +52,26 @@ struct Running {
     stopping: bool,
 }
 
+/// Serializes child reaping so `RunEvent::Exit` always waits for any in-flight `reap()`.
+#[derive(Default)]
+struct ReapLock(Mutex<()>);
+
 /// Whether a thread is starting the services or looking after them.
 #[derive(Default)]
 struct Supervised(AtomicBool);
+
+/// Bumped on explicit "Restart Services" so an older supervisor exits promptly.
+#[derive(Default)]
+struct RunEpoch(AtomicU64);
+
+/// Active loopback ports for the backend API and web server.
+struct ActivePorts(Mutex<(u16, u16)>);
+
+impl Default for ActivePorts {
+    fn default() -> Self {
+        Self(Mutex::new((DEFAULT_API_PORT, DEFAULT_WEB_PORT)))
+    }
+}
 
 /// The script behind the latest splash status, replayed on `PageLoadEvent::Finished` so fast
 /// errors are never dropped.
@@ -78,6 +98,42 @@ impl StartupError {
     fn quitting() -> Self {
         Self { message: "Stint is quitting.".into(), hint: String::new(), quitting: true }
     }
+}
+
+fn env_port(name: &str) -> Option<u16> {
+    env::var(name).ok().and_then(|v| v.trim().parse::<u16>().ok()).filter(|&p| p > 0)
+}
+
+fn pick_free_port() -> Result<u16, StartupError> {
+    let listener = TcpListener::bind(("127.0.0.1", 0))
+        .map_err(|e| StartupError::new(format!("Could not pick a local port: {e}"), "Try again."))?;
+    listener
+        .local_addr()
+        .map(|a| a.port())
+        .map_err(|e| StartupError::new(format!("Could not read local port: {e}"), "Try again."))
+}
+
+/// Reuse Stint if already healthy on `preferred`, else use `preferred` if free, else pick an
+/// ephemeral loopback port unless `pinned` by environment variable.
+fn choose_port(
+    preferred: u16,
+    pinned: bool,
+    reusable: impl Fn(u16) -> bool,
+    occupied: impl Fn(u16) -> bool,
+) -> Result<(u16, bool), StartupError> {
+    if reusable(preferred) {
+        return Ok((preferred, true));
+    }
+    if !occupied(preferred) {
+        return Ok((preferred, false));
+    }
+    if pinned {
+        return Err(StartupError::new(
+            format!("Port {preferred} is already in use by another program."),
+            format!("Close whatever is listening on port {preferred}, then try again."),
+        ));
+    }
+    Ok((pick_free_port()?, false))
 }
 
 fn tcp_open(addr: SocketAddr) -> bool {
@@ -233,8 +289,8 @@ fn marked_path(line: &str) -> Option<String> {
     Some(path.trim_end().to_owned()).filter(|p| !p.is_empty())
 }
 
-/// Ask the shell as you use it in a terminal, since many tools add themselves to PATH in
-/// `.zshrc`. If that takes too long or fails, ask without the interactive part.
+/// Ask the login shell for the user's PATH first (fast, skips slow interactive hooks), falling back
+/// to an interactive login shell if needed.
 fn login_shell_path() -> Option<String> {
     let shell = env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_owned());
     let base = Path::new(&shell).file_name().and_then(|n| n.to_str()).unwrap_or("zsh");
@@ -244,7 +300,7 @@ fn login_shell_path() -> Option<String> {
     };
     match base {
         "fish" => ask(&shell, "-lc", &format!("printf '\\n{PATH_MARKER}%s\\n' (string join : $PATH)")),
-        "zsh" | "bash" | "sh" | "ksh" => ask(&shell, "-ilc", &print).or_else(|| ask(&shell, "-lc", &print)),
+        "zsh" | "bash" | "sh" | "ksh" => ask(&shell, "-lc", &print).or_else(|| ask(&shell, "-ilc", &print)),
         _ => ask("/bin/zsh", "-lc", &print),
     }
 }
@@ -256,12 +312,13 @@ fn shell_prints_path(program: &str, flags: &str, script: &str, patience: Duratio
     let mut child = command.spawn().ok()?;
     let stdout = child.stdout.take()?;
     let (found, answer) = mpsc::channel();
-    // Something a profile leaves running can hold the output open for good, so nothing here waits
-    // for its end: the thread reports the line as soon as it comes and drains the rest.
+    // Something a profile leaves running can hold the output open for good, so stop reading as soon
+    // as the marker arrives and never block on EOF.
     thread::spawn(move || {
         for line in BufReader::new(stdout).split(b'\n').map_while(Result::ok) {
             if let Some(path) = marked_path(&String::from_utf8_lossy(&line)) {
                 let _ = found.send(path);
+                break;
             }
         }
     });
@@ -322,14 +379,19 @@ fn spawn_logged(
     Ok(log_path)
 }
 
-fn start_backend(root: &Path, path: &str, children: &Children) -> Result<Option<PathBuf>, StartupError> {
-    if backend_healthy(API_PORT) {
+fn start_backend(
+    root: &Path,
+    path: &str,
+    api_port: u16,
+    children: &Children,
+) -> Result<Option<PathBuf>, StartupError> {
+    if backend_healthy(api_port) {
         return Ok(None);
     }
-    if tcp_open(SocketAddr::from(([127, 0, 0, 1], API_PORT))) {
+    if tcp_open(SocketAddr::from(([127, 0, 0, 1], api_port))) {
         return Err(StartupError::new(
-            format!("Port {API_PORT} is already in use by another program."),
-            format!("Close whatever is listening on port {API_PORT}, then try again."),
+            format!("Port {api_port} is already in use by another program."),
+            format!("Close whatever is listening on port {api_port}, then try again."),
         ));
     }
     let backend = root.join("backend");
@@ -343,7 +405,7 @@ fn start_backend(root: &Path, path: &str, children: &Children) -> Result<Option<
     let mut command = Command::new(uvicorn);
     // OAuth redirects carry a one-time code in the query string. Keep it out of backend.log.
     command
-        .args(["app.main:app", "--host", "127.0.0.1", "--port", &API_PORT.to_string(), "--no-access-log"])
+        .args(["app.main:app", "--host", "127.0.0.1", "--port", &api_port.to_string(), "--no-access-log"])
         .current_dir(&backend);
     // The folder watcher is the desktop app's job; the web-only setup leaves it off.
     let env_file = fs::read_to_string(backend.join(".env")).unwrap_or_default();
@@ -359,14 +421,20 @@ fn dev_node_options(current: Option<String>) -> String {
     format!("{} --import ./src/lib/dev-guard.mjs", current.unwrap_or_default()).trim_start().to_owned()
 }
 
-fn start_web(root: &Path, path: &str, children: &Children) -> Result<Option<PathBuf>, StartupError> {
-    if web_healthy(WEB_PORT) {
+fn start_web(
+    root: &Path,
+    path: &str,
+    api_port: u16,
+    web_port: u16,
+    children: &Children,
+) -> Result<Option<PathBuf>, StartupError> {
+    if web_healthy(web_port) {
         return Ok(None);
     }
-    if tcp_open(SocketAddr::from(([127, 0, 0, 1], WEB_PORT))) {
+    if tcp_open(SocketAddr::from(([127, 0, 0, 1], web_port))) {
         return Err(StartupError::new(
-            format!("Port {WEB_PORT} is already in use by another program."),
-            format!("Close whatever is listening on port {WEB_PORT}, then try again."),
+            format!("Port {web_port} is already in use by another program."),
+            format!("Close whatever is listening on port {web_port}, then try again."),
         ));
     }
     let web = root.join("web");
@@ -388,9 +456,9 @@ fn start_web(root: &Path, path: &str, children: &Children) -> Result<Option<Path
     let mode = if built && !env_truthy("STINT_WEB_DEV") { "start" } else { "dev" };
     let mut command = Command::new(next);
     command
-        .args([mode, "--hostname", "127.0.0.1", "--port", &WEB_PORT.to_string()])
+        .args([mode, "--hostname", "127.0.0.1", "--port", &web_port.to_string()])
         .current_dir(&web)
-        .env("STINT_API_URL", format!("http://127.0.0.1:{API_PORT}"));
+        .env("STINT_API_URL", format!("http://127.0.0.1:{api_port}"));
     if mode == "dev" {
         command.env("NODE_OPTIONS", dev_node_options(env::var("NODE_OPTIONS").ok()));
     }
@@ -404,27 +472,45 @@ fn ollama_chosen(raw: &str) -> bool {
     config["provider"] == "ollama" && config["chosen"] == true
 }
 
+/// Whether a named child managed by this app is still running.
+fn has_running_child(children: &Children, name: &str) -> bool {
+    let mut running = lock(&children.0);
+    let _ = take_exited(&mut running.list, |n| n == name);
+    running.list.iter().any(|(n, _)| *n == name)
+}
+
 /// Asks the running engine, which knows both the choice made in Settings and the one in `.env`.
 /// It takes up to two seconds to answer, because it looks whether Ollama is there.
-fn needs_ollama() -> bool {
+fn needs_ollama(api_port: u16) -> bool {
     !ollama_open(OLLAMA_PORT)
-        && http_probe(API_PORT, "/api/system/tailoring", Duration::from_secs(4))
+        && http_probe(api_port, "/api/system/tailoring", Duration::from_secs(4))
             .is_some_and(|raw| ollama_chosen(&raw))
+}
+
+fn spawn_ollama(ollama: &Path, path: &str, children: &Children) -> Result<bool, StartupError> {
+    if has_running_child(children, "ollama") {
+        return Ok(false);
+    }
+    let mut command = Command::new(ollama);
+    command.arg("serve");
+    match spawn_logged("ollama", command, path, children) {
+        Ok(_) => Ok(true),
+        Err(err) if err.quitting => Err(err),
+        Err(_) => Ok(false),
+    }
 }
 
 /// Start Ollama if it was chosen and isn't running yet. Without it suggestions are simply off, and
 /// Settings says how to get it.
-fn start_ollama(path: &str, children: &Children) -> Result<(), StartupError> {
-    if !needs_ollama() {
-        return Ok(());
+fn start_ollama(api_port: u16, path: &str, children: &Children) -> Result<bool, StartupError> {
+    if has_running_child(children, "ollama") {
+        return Ok(true);
     }
-    let Some(ollama) = find_in_path("ollama", path) else { return Ok(()) };
-    let mut command = Command::new(ollama);
-    command.arg("serve");
-    match spawn_logged("ollama", command, path, children) {
-        Err(err) if err.quitting => Err(err),
-        _ => Ok(()),
+    let Some(ollama) = find_in_path("ollama", path) else { return Ok(false) };
+    if !needs_ollama(api_port) {
+        return Ok(false);
     }
+    spawn_ollama(&ollama, path, children)
 }
 
 /// Take a child that ended off the list, with anything it left running. Its number may soon belong
@@ -501,28 +587,60 @@ fn show_error(app: &AppHandle, window: &WebviewWindow, err: &StartupError) {
     }
 }
 
-fn boot(app: &AppHandle, window: &WebviewWindow, root: &Path, path: &str) -> Result<(), StartupError> {
-    let children = app.state::<Children>();
-    let backend_log = start_backend(root, path, &children)?;
-    let web_log = start_web(root, path, &children)?;
+struct Booted {
+    api_port: u16,
+    web_port: u16,
+    ollama_started: bool,
+}
 
-    wait_for(|| backend_healthy(API_PORT), API_PORT, "backend", backend_log.as_deref(), &children)?;
-    start_ollama(path, &children)?;
-    wait_for(|| web_healthy(WEB_PORT), WEB_PORT, "web", web_log.as_deref(), &children)?;
+fn boot(
+    app: &AppHandle,
+    window: &WebviewWindow,
+    root: &Path,
+    path: &str,
+) -> Result<Booted, StartupError> {
+    let children = app.state::<Children>();
+    let env_api = env_port("STINT_API_PORT");
+    let env_web = env_port("STINT_WEB_PORT");
+    let preferred_api = env_api.unwrap_or(DEFAULT_API_PORT);
+    let preferred_web = env_web.unwrap_or(DEFAULT_WEB_PORT);
+    let is_busy = |p: u16| tcp_open(SocketAddr::from(([127, 0, 0, 1], p)));
+    let (api_port, api_reused) =
+        choose_port(preferred_api, env_api.is_some(), backend_healthy, is_busy)?;
+    let can_reuse_web = |p: u16| (api_reused || api_port == preferred_api) && web_healthy(p);
+    let (web_port, _) = choose_port(preferred_web, env_web.is_some(), can_reuse_web, is_busy)?;
+    *lock(&app.state::<ActivePorts>().0) = (api_port, web_port);
+
+    let backend_log = start_backend(root, path, api_port, &children)?;
+    let web_log = start_web(root, path, api_port, web_port, &children)?;
+
+    wait_for(|| backend_healthy(api_port), api_port, "backend", backend_log.as_deref(), &children)?;
+    let ollama_started = start_ollama(api_port, path, &children)?;
+    wait_for(|| web_healthy(web_port), web_port, "web", web_log.as_deref(), &children)?;
 
     // Replaced rather than followed, so going back never ends on this page, which would say
     // "Starting" for good.
-    on_splash(app, window, format!("window.location.replace(\"http://127.0.0.1:{WEB_PORT}/\")"));
-    Ok(())
+    on_splash(app, window, format!("window.location.replace(\"http://127.0.0.1:{web_port}/\")"));
+    Ok(Booted { api_port, web_port, ollama_started })
 }
 
-/// Look after the services until the app quits. One that crashes is started again without touching
-/// the window, which may hold something you typed. Returns when that doesn't help.
-fn supervise(root: &Path, path: &str, children: &Children) -> StartupError {
+/// Look after the services until the app quits or restarts. One that crashes is started again
+/// without touching the window, which may hold something you typed. Returns when that doesn't help.
+fn supervise(
+    app: &AppHandle,
+    epoch: u64,
+    root: &Path,
+    path: &str,
+    booted: Booted,
+    children: &Children,
+) -> StartupError {
     let mut crashes: Vec<Instant> = Vec::new();
-    let mut offered_ollama = false;
-    for tick in 0u32.. {
+    let mut offered_ollama = booted.ollama_started;
+    for tick in 1u32.. {
         thread::sleep(Duration::from_secs(1));
+        if app.state::<RunEpoch>().0.load(Ordering::SeqCst) != epoch {
+            return StartupError::quitting();
+        }
         let ended = {
             let mut running = lock(&children.0);
             if running.stopping {
@@ -542,9 +660,9 @@ fn supervise(root: &Path, path: &str, children: &Children) -> StartupError {
             crashes.push(Instant::now());
             thread::sleep(Duration::from_millis(500)); // for its port to be free again
             let restarted = if name == "web" {
-                start_web(root, path, children)
+                start_web(root, path, booted.api_port, booted.web_port, children)
             } else {
-                start_backend(root, path, children)
+                start_backend(root, path, booted.api_port, children)
             };
             if let Err(err) = restarted {
                 return err;
@@ -552,11 +670,15 @@ fn supervise(root: &Path, path: &str, children: &Children) -> StartupError {
         }
         // Someone may choose a model on this Mac while Stint is open.
         if tick % 5 == 0 {
-            let wanted = needs_ollama();
-            if wanted && !offered_ollama {
-                let _ = start_ollama(path, children);
+            if let Some(ollama) = find_in_path("ollama", path) {
+                if !has_running_child(children, "ollama") {
+                    let wanted = needs_ollama(booted.api_port);
+                    if wanted && !offered_ollama {
+                        let _ = spawn_ollama(&ollama, path, children);
+                    }
+                    offered_ollama = wanted;
+                }
             }
-            offered_ollama = wanted;
         }
     }
     unreachable!("the loop above only ends by returning")
@@ -568,11 +690,13 @@ fn launch(app: &AppHandle, window: &WebviewWindow) {
     if app.state::<Supervised>().0.swap(true, Ordering::SeqCst) {
         return;
     }
+    show_status(app, window, "working", "Starting", "");
+    let epoch = app.state::<RunEpoch>().0.load(Ordering::SeqCst);
     let (app, window) = (app.clone(), window.clone());
     thread::spawn(move || {
         let (root, path) = (repo_root(), search_path());
         let err = match boot(&app, &window, &root, &path) {
-            Ok(()) => supervise(&root, &path, &app.state::<Children>()),
+            Ok(booted) => supervise(&app, epoch, &root, &path, booted, &app.state::<Children>()),
             Err(err) => err,
         };
         if !err.quitting {
@@ -583,11 +707,49 @@ fn launch(app: &AppHandle, window: &WebviewWindow) {
     });
 }
 
+fn restart_services(app: &AppHandle) {
+    let app = app.clone();
+    app.state::<RunEpoch>().0.fetch_add(1, Ordering::SeqCst);
+    if let Some(window) = app.get_webview_window("main") {
+        show_status(&app, &window, "working", "Restarting", "");
+        let _ = window.navigate(Url::parse("tauri://localhost/index.html").expect("static url"));
+    }
+    thread::spawn(move || {
+        let deadline = Instant::now() + STOP_GRACE + Duration::from_secs(2);
+        while app.state::<Supervised>().0.load(Ordering::SeqCst) && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(100));
+        }
+        stop_children(&app, false);
+        if let Some(window) = app.get_webview_window("main") {
+            launch(&app, &window);
+        }
+    });
+}
+
+fn reveal_logs(app: &AppHandle) {
+    let logs = data_dir().join("logs");
+    let _ = DirBuilder::new().recursive(true).mode(0o700).create(&logs);
+    let newest_log = fs::read_dir(&logs)
+        .ok()
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|ext| ext == "log"))
+        .max_by_key(|p| p.metadata().and_then(|m| m.modified()).ok());
+    let opener = app.opener();
+    if let Some(file) = newest_log {
+        let _ = opener.reveal_item_in_dir(file);
+    } else {
+        let _ = opener.open_path(logs.to_string_lossy(), None::<&str>);
+    }
+}
+
 /// Only the bundled splash page and Stint's own web server stay inside the window.
-fn is_local(url: &Url) -> bool {
+fn is_local(url: &Url, web_port: u16) -> bool {
     match url.scheme() {
         "tauri" | "asset" | "about" | "blob" => true,
-        "http" => matches!(url.host_str(), Some("127.0.0.1" | "localhost")) && url.port() == Some(WEB_PORT),
+        "http" => matches!(url.host_str(), Some("127.0.0.1" | "localhost")) && url.port() == Some(web_port),
         _ => false,
     }
 }
@@ -601,12 +763,12 @@ fn open_externally(app: &AppHandle, url: &Url) {
 /// Choose a non-colliding path in `folder` for a file saved from inside WKWebView.
 fn unique_download_path(folder: &Path, suggested: &Path) -> PathBuf {
     let _ = fs::create_dir_all(folder);
-    // A leading dot would hide the file from Finder.
+    // Leading dots (or whitespace before them) would hide the file from Finder.
     let clean: String = suggested
         .file_name()
         .map(|n| n.to_string_lossy().chars().filter(|c| !c.is_control()).collect())
         .unwrap_or_default();
-    let file_name = match clean.trim_start_matches('.').trim() {
+    let file_name = match clean.trim_start_matches(|c: char| c == '.' || c.is_whitespace()).trim_end() {
         "" => "stint-resume.pdf",
         name => name,
     };
@@ -651,8 +813,14 @@ fn reap(child: &mut Child, deadline: Instant) {
     let _ = child.wait();
 }
 
-/// Stop everything this app started. When `quitting`, nothing can be started after it.
+/// Stop everything this app started. When `quitting`, nothing can be started after it and any
+/// in-flight reap from an earlier failure finishes before this returns.
 fn stop_children(app: &AppHandle, quitting: bool) {
+    if quitting {
+        lock(&app.state::<Children>().0).stopping = true;
+    }
+    let reap_lock = app.state::<ReapLock>();
+    let _reap_guard = lock(&reap_lock.0);
     let mut list = {
         let children = app.state::<Children>();
         let mut running = lock(&children.0);
@@ -666,6 +834,53 @@ fn stop_children(app: &AppHandle, quitting: bool) {
     for (_, child) in &mut list {
         reap(child, deadline);
     }
+}
+
+fn build_menu(app: &tauri::App) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    let open_browser = MenuItemBuilder::with_id("open-browser", "Open in Browser")
+        .accelerator("CmdOrCtrl+Shift+O")
+        .build(app)?;
+    let logs = MenuItemBuilder::with_id("reveal-logs", "Reveal Logs in Finder")
+        .accelerator("CmdOrCtrl+Shift+L")
+        .build(app)?;
+    let restart = MenuItemBuilder::with_id("restart-services", "Restart Services")
+        .accelerator("CmdOrCtrl+Shift+R")
+        .build(app)?;
+
+    let app_menu = SubmenuBuilder::new(app, "Stint")
+        .about(None)
+        .separator()
+        .item(&open_browser)
+        .item(&logs)
+        .item(&restart)
+        .separator()
+        .services()
+        .separator()
+        .hide()
+        .hide_others()
+        .show_all()
+        .separator()
+        .quit()
+        .build()?;
+
+    let edit_menu = SubmenuBuilder::new(app, "Edit")
+        .undo()
+        .redo()
+        .separator()
+        .cut()
+        .copy()
+        .paste()
+        .select_all()
+        .build()?;
+
+    let window_menu = SubmenuBuilder::new(app, "Window")
+        .minimize()
+        .maximize()
+        .separator()
+        .close_window()
+        .build()?;
+
+    MenuBuilder::new(app).item(&app_menu).item(&edit_menu).item(&window_menu).build()
 }
 
 /// Quitting from the menu runs `RunEvent::Exit`, but a terminate signal (logout, `kill`, Ctrl-C
@@ -687,9 +902,25 @@ pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(Children::default())
+        .manage(ReapLock::default())
         .manage(SplashStatus::default())
         .manage(Supervised::default())
+        .manage(RunEpoch::default())
+        .manage(ActivePorts::default())
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "open-browser" => {
+                let (_, web_port) = *lock(&app.state::<ActivePorts>().0);
+                if let Ok(url) = Url::parse(&format!("http://127.0.0.1:{web_port}/")) {
+                    open_externally(app, &url);
+                }
+            }
+            "reveal-logs" => reveal_logs(app),
+            "restart-services" => restart_services(app),
+            _ => {}
+        })
         .setup(|app| {
+            let menu = build_menu(app)?;
+            app.set_menu(menu)?;
             let handle = app.handle().clone();
             let nav_handle = handle.clone();
             let popup_handle = handle.clone();
@@ -716,7 +947,12 @@ pub fn run() {
                         }
                         return false;
                     }
-                    if is_local(url) {
+                    if url.scheme() == OPEN_LOG_SCHEME {
+                        reveal_logs(&nav_handle);
+                        return false;
+                    }
+                    let (_, web_port) = *lock(&nav_handle.state::<ActivePorts>().0);
+                    if is_local(url, web_port) {
                         return true;
                     }
                     open_externally(&nav_handle, url);
@@ -876,6 +1112,7 @@ mod tests {
         std::os::unix::fs::symlink("/nowhere", folder.join("Resume (2).pdf")).unwrap();
         assert_eq!(place("Resume.pdf"), "Resume (3).pdf");
         assert_eq!(place("..hidden\n.pdf"), "hidden.pdf");
+        assert_eq!(place(" .hidden.pdf"), "hidden.pdf");
         assert_eq!(place("..."), "stint-resume.pdf");
         for n in 3..=999 {
             fs::write(folder.join(format!("Resume ({n}).pdf")), "").unwrap();
@@ -915,15 +1152,47 @@ mod tests {
 
     #[test]
     fn local_url_filter_blocks_data_and_foreign_ports() {
-        assert!(is_local(&Url::parse("http://127.0.0.1:3210/").unwrap()));
-        assert!(is_local(&Url::parse("tauri://localhost/index.html").unwrap()));
-        assert!(!is_local(&Url::parse("data:text/html,<h1>hi</h1>").unwrap()));
-        assert!(!is_local(&Url::parse("http://127.0.0.1:9999/").unwrap()));
+        assert!(is_local(&Url::parse("http://127.0.0.1:3210/").unwrap(), 3210));
+        assert!(is_local(&Url::parse("http://127.0.0.1:41234/").unwrap(), 41234));
+        assert!(!is_local(&Url::parse("http://127.0.0.1:3210/").unwrap(), 41234));
+        assert!(is_local(&Url::parse("tauri://localhost/index.html").unwrap(), 3210));
+        assert!(!is_local(&Url::parse("data:text/html,<h1>hi</h1>").unwrap(), 3210));
+        assert!(!is_local(&Url::parse("http://127.0.0.1:9999/").unwrap(), 3210));
         // On a Mac this name leads to 127.0.0.1, so it would open any port, the API's included.
-        assert!(!is_local(&Url::parse("http://tauri.localhost:9999/").unwrap()));
-        assert!(!is_local(&Url::parse("http://tauri.localhost:3210/").unwrap()));
-        assert!(!is_local(&Url::parse("http://tauri.localhost/").unwrap()));
-        assert!(!is_local(&Url::parse("https://example.com/").unwrap()));
+        assert!(!is_local(&Url::parse("http://tauri.localhost:9999/").unwrap(), 3210));
+        assert!(!is_local(&Url::parse("http://tauri.localhost:3210/").unwrap(), 3210));
+        assert!(!is_local(&Url::parse("http://tauri.localhost/").unwrap(), 3210));
+        assert!(!is_local(&Url::parse("https://example.com/").unwrap(), 3210));
+    }
+
+    #[test]
+    fn choose_port_reuses_falls_back_or_respects_pinned_port() {
+        // Reuses Stint when already healthy on preferred port
+        assert_eq!(choose_port(8000, false, |_| true, |_| true).ok(), Some((8000, true)));
+        // Uses preferred when free
+        assert_eq!(choose_port(8000, false, |_| false, |_| false).ok(), Some((8000, false)));
+        // Falls back to an ephemeral port when preferred is occupied by another program
+        let (picked, reused) = choose_port(8000, false, |_| false, |_| true).ok().unwrap();
+        assert!(!reused);
+        assert_ne!(picked, 8000);
+        assert!(picked > 0);
+        // Errors clearly when pinned via env var and occupied
+        assert!(choose_port(8000, true, |_| false, |_| true).is_err());
+    }
+
+    #[test]
+    fn has_running_child_tracks_live_and_exited_children() {
+        let children = Children::default();
+        let live = Command::new("/bin/sleep").arg("5").process_group(0).spawn().unwrap();
+        lock(&children.0).list.push(("ollama", live));
+        assert!(has_running_child(&children, "ollama"));
+        assert!(!has_running_child(&children, "backend"));
+        let mut list = std::mem::take(&mut lock(&children.0).list);
+        for (_, child) in &mut list {
+            signal_group(child, libc::SIGKILL);
+            let _ = child.wait();
+        }
+        assert!(!has_running_child(&children, "ollama"));
     }
 
     #[test]

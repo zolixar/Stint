@@ -28,31 +28,54 @@ private struct ApplicationDetail: View {
         List {
             Group {
                 Section {
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 8) {
+                            Text(application.status.label.uppercased())
+                                .font(.system(size: 10.5, weight: .heavy, design: .rounded))
+                                .tracking(0.8)
+                                .foregroundStyle(application.status.accentColor)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 4)
+                                .background(application.status.accentColor.opacity(0.15), in: Capsule())
+                            if application.isSample {
+                                Text("SAMPLE")
+                                    .font(.system(size: 10.5, weight: .heavy, design: .rounded))
+                                    .tracking(0.8)
+                                    .foregroundStyle(.graphite)
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 4)
+                                    .background(Color.well, in: Capsule())
+                            }
+                        }
                         Text(application.company)
-                            .font(.system(.largeTitle, design: .serif, weight: .semibold))
+                            .font(.system(.largeTitle, design: .rounded, weight: .bold))
+                            .foregroundStyle(.ink)
                             .accessibilityAddTraits(.isHeader)
-                        Text(application.role).foregroundStyle(.graphite)
+                        Text(application.role)
+                            .font(.system(.body, design: .rounded, weight: .medium))
+                            .foregroundStyle(.graphite)
                         if application.isSample {
                             Text("Sample data from your Mac. Stint won't remind you about it.")
                                 .font(.footnote)
-                                .foregroundStyle(.graphite)
+                                .foregroundStyle(.inkFaint)
                         }
                     }
                     .listRowBackground(Color.clear)
-                    .listRowInsets(.init(top: 0, leading: 4, bottom: 0, trailing: 4))
+                    .listRowInsets(.init(top: 4, leading: 4, bottom: 4, trailing: 4))
                 }
                 papers
                 Section {
                     Picker("Stage", selection: status) {
                         ForEach(ApplicationStatus.allCases, id: \.self) { Text($0.label).tag($0) }
                     }
+                    .font(.system(.body, design: .rounded, weight: .medium))
                     if !application.status.isClosed {
                         followUp
-                        if application.nextFollowUpAt != nil, model.permission == .notAsked {
+                        if !application.isSample, application.nextFollowUpAt != nil, model.permission == .notAsked {
                             Button("Turn on notifications on this iPhone") {
                                 Task { await model.allowReminders() }
                             }
+                            .font(.system(.subheadline, design: .rounded, weight: .semibold))
                         }
                     }
                 } footer: {
@@ -69,8 +92,7 @@ private struct ApplicationDetail: View {
         .navigationTitle(application.company)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            // The company is already the page's own title.
-            ToolbarItem(placement: .principal) { Text("") .accessibilityHidden(true) }
+            ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) }
         }
         .sensoryFeedback(.success, trigger: hapticCount)
         .sheet(isPresented: $picksDate) {
@@ -108,9 +130,12 @@ private struct ApplicationDetail: View {
                 if let date = application.nextFollowUpAt {
                     let late = calendar.days(from: model.today, to: date) < 0
                     Text("\(date.formatted(.dateTime.month().day())), \(DayText.relative(date, now: model.today))")
-                        .foregroundStyle(late ? .redPencil : .bluePencil)
+                        .font(.system(.subheadline, design: .rounded, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(late ? .redPencil : .greenLift)
                 } else {
                     Text("Set a reminder")
+                        .font(.system(.subheadline, design: .rounded, weight: .semibold))
                 }
             }
         }
@@ -119,14 +144,18 @@ private struct ApplicationDetail: View {
     private var afterInterview: some View {
         Section {
             Button("Waiting to hear back, remind me in 5 days") { remind(inDays: 5) }
+                .font(.system(.body, design: .rounded, weight: .medium))
             Button("They made an offer") {
                 model.setStatus(application.id, to: .offer)
                 hapticCount += 1
             }
+            .font(.system(.body, design: .rounded, weight: .semibold))
+            .foregroundStyle(DS.Colors.green)
             Button("They said no") { model.setStatus(application.id, to: .rejected) }
+                .font(.system(.body, design: .rounded, weight: .medium))
                 .foregroundStyle(.redPencil)
         } header: {
-            SectionTitle("How did the interview go?")
+            SectionTitle("How did the interview go?", dotColor: DS.Colors.amber)
         }
     }
 
@@ -145,19 +174,37 @@ private struct ApplicationDetail: View {
                     .foregroundStyle(.graphite)
             }
             if application.status == .interview, let brief = application.brief {
-                NavigationLink("Interview brief") {
+                NavigationLink {
                     BriefView(company: application.company, brief: brief)
+                } label: {
+                    HStack(spacing: 12) {
+                        TintedIconTile(systemName: "checklist", color: DS.Colors.amber)
+                        Text("Interview brief")
+                            .font(.system(.body, design: .rounded, weight: .semibold))
+                    }
                 }
             }
             if let description = application.description, !description.isEmpty {
-                NavigationLink("Job description") {
+                NavigationLink {
                     JobDescriptionView(company: application.company, markdown: description)
+                } label: {
+                    HStack(spacing: 12) {
+                        TintedIconTile(systemName: "doc.text", color: DS.Colors.blue)
+                        Text("Job description")
+                            .font(.system(.body, design: .rounded, weight: .semibold))
+                    }
                 }
             } else {
                 Text("You haven't saved the job description on your Mac.").foregroundStyle(.graphite)
             }
             if let url = application.listingURL {
-                Link("Open the listing in Safari", destination: url)
+                Link(destination: url) {
+                    HStack(spacing: 12) {
+                        TintedIconTile(systemName: "safari", color: DS.Colors.teal)
+                        Text("Open the listing in Safari")
+                            .font(.system(.body, design: .rounded, weight: .medium))
+                    }
+                }
             }
         }
     }
@@ -180,9 +227,24 @@ private struct ApplicationDetail: View {
             ForEach(Array(application.history.enumerated().reversed()), id: \.offset) { _, item in
                 LabeledContent {
                     Text(item.changedAt, format: .dateTime.month().day())
+                        .font(.system(.subheadline, design: .rounded, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(.graphite)
                 } label: {
-                    Text(item.toStatus.label)
-                    if item.source == .email { Text("From an email") }
+                    HStack(spacing: 8) {
+                        Circle()
+                            .fill(item.toStatus.accentColor)
+                            .frame(width: 7, height: 7)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(item.toStatus.label)
+                                .font(.system(.body, design: .rounded, weight: .semibold))
+                            if item.source == .email {
+                                Text("From an email")
+                                    .font(.caption)
+                                    .foregroundStyle(.graphite)
+                            }
+                        }
+                    }
                 }
             }
         } header: {
@@ -196,11 +258,21 @@ private struct DocumentRow: View {
     let isSaved: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(document.title)
-            Text(detail).font(.footnote).foregroundStyle(.graphite)
+        HStack(spacing: 12) {
+            TintedIconTile(
+                systemName: isSaved ? "doc.richtext.fill" : "arrow.down.doc",
+                color: isSaved ? DS.Colors.green : DS.Colors.slate
+            )
+            VStack(alignment: .leading, spacing: 3) {
+                Text(document.title)
+                    .font(.system(.body, design: .rounded, weight: .semibold))
+                Text(detail)
+                    .font(.footnote)
+                    .monospacedDigit()
+                    .foregroundStyle(.graphite)
+            }
+            .foregroundStyle(isSaved ? .ink : .graphite)
         }
-        .foregroundStyle(isSaved ? .ink : .graphite)
     }
 
     private var detail: String {
@@ -211,7 +283,6 @@ private struct DocumentRow: View {
 
 private struct FollowUpPicker: View {
     let onSave: (Date) -> Void
-    /// Reminders come at 9 am, so today only while that is ahead.
     private let earliest: Date
     @Environment(\.dismiss) private var dismiss
     @State private var date: Date
@@ -241,6 +312,7 @@ private struct FollowUpPicker: View {
                         onSave(Calendar.current.morning(of: date))
                         dismiss()
                     }
+                    .fontWeight(.semibold)
                 }
             }
         }

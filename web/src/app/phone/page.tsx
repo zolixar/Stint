@@ -18,7 +18,7 @@ export default function PhonePage() {
         Have the PDF you sent and the job description on your iPhone, with follow-up reminders. It all
         works without a connection and catches up when you&apos;re back on this Mac&apos;s Wi-Fi.
       </PageHeader>
-      <Suspense fallback={<p className="mt-8 text-graphite">Checking phone access…</p>}>
+      <Suspense fallback={<p className="mt-8 text-sm text-ink-muted">Checking phone access…</p>}>
         <PhoneView />
       </Suspense>
     </div>
@@ -30,32 +30,43 @@ async function PhoneView() {
   const access = await unwrap(api.GET("/api/mobile"));
 
   return (
-    <>
-      <section aria-labelledby="access" className="mt-8">
-        <h2 id="access" className="font-serif text-xl font-semibold">
-          {access.running
-            ? "Phone access is on"
-            : access.enabled
-              ? "Phone access couldn't start"
-              : "Phone access is off"}
-        </h2>
+    <div className="mt-8 space-y-6">
+      <section
+        aria-labelledby="access"
+        className={`card-glass p-6 ${access.running ? "card-glass-accent" : access.error ? "card-glass-danger" : ""}`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="access" className="heading-section">
+            {access.running
+              ? "Phone access is on"
+              : access.enabled
+                ? "Phone access couldn't start"
+                : "Phone access is off"}
+          </h2>
+          <span className={access.running ? "pill pill-green" : access.error ? "pill pill-red" : "pill"}>
+            {access.running ? "LAN HTTPS Active" : access.error ? "Error" : "Off"}
+          </span>
+        </div>
         {access.running ? (
-          <p className="mt-1 max-w-prose text-sm text-graphite">
+          <p className="mt-2 max-w-prose text-sm text-ink-muted">
             Your phone talks to this Mac directly, over an encrypted connection, while Stint is open.
             Nothing goes through the internet.
           </p>
         ) : (
-          <p className="mt-1 max-w-prose text-sm text-graphite">
+          <p className="mt-2 max-w-prose text-sm text-ink-muted">
             Turn it on to pair your iPhone over your own Wi-Fi. Phones you haven&apos;t paired can&apos;t
             read anything, and your full resume and emails never go to the phone.
           </p>
         )}
         {access.error && (
-          <p role="alert" className="mt-3 border-l-2 border-red-pencil bg-red-wash px-3 py-2 text-sm text-red-pencil">
+          <p
+            role="alert"
+            className="mt-4 rounded-[14px] border border-[rgba(255,69,58,0.28)] bg-red-wash px-4 py-3 text-sm text-red-pencil"
+          >
             {access.error}
           </p>
         )}
-        <div className="mt-4 flex flex-wrap gap-2">
+        <div className="mt-5 flex flex-wrap gap-2">
           {!access.running && (
             <ActionForm action={setPhoneAccess} aria-label="Turn on phone access">
               <input type="hidden" name="enabled" value="true" />
@@ -76,26 +87,29 @@ async function PhoneView() {
       </section>
 
       {(access.running || access.devices.length > 0) && (
-        <section aria-labelledby="phones" className="mt-10">
-          <h2 id="phones" className="font-serif text-xl font-semibold">
-            Paired phones
-          </h2>
+        <section aria-labelledby="phones" className="card-glass p-6">
+          <div className="flex items-center justify-between gap-2">
+            <h2 id="phones" className="heading-section">
+              Paired phones
+            </h2>
+            <span className="pill tabular">{access.devices.length}</span>
+          </div>
           {access.devices.length === 0 ? (
-            <p className="mt-1 text-graphite">No phone is paired yet.</p>
+            <p className="mt-2 text-sm text-ink-muted">No phone is paired yet.</p>
           ) : (
-            <ul className="mt-3 border-t border-rule">
+            <ul className="mt-4 divide-y divide-hair-soft">
               {access.devices.map((d) => (
-                <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-rule py-3">
+                <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 py-3.5 first:pt-0 last:pb-0">
                   <div>
-                    <p className="font-medium">{d.name}</p>
-                    <p className="text-sm text-graphite">
+                    <p className="font-display font-semibold text-ink">{d.name}</p>
+                    <p className="mt-0.5 text-xs text-ink-muted tabular">
                       Paired {formatDate(d.created_at)},{" "}
                       {d.last_seen_at ? `last synced ${formatTime(d.last_seen_at)}` : "not synced yet"}
                     </p>
                   </div>
                   <ActionForm action={removePhone}>
                     <input type="hidden" name="device_id" value={d.id} />
-                    <SubmitButton quiet pending="Removing…">
+                    <SubmitButton danger pending="Removing…">
                       Remove<span className="sr-only"> {d.name}</span>
                     </SubmitButton>
                   </ActionForm>
@@ -104,7 +118,7 @@ async function PhoneView() {
             </ul>
           )}
           {access.devices.length > 0 && (
-            <p className="mt-2 max-w-prose text-sm text-graphite">
+            <p className="mt-3 max-w-prose text-xs text-ink-faint">
               A removed phone is cut off right away, and erases its copies the next time it reaches
               this Mac. Until then, what it already downloaded stays on it.
             </p>
@@ -112,6 +126,6 @@ async function PhoneView() {
           {access.running && <PhonePairing devices={access.devices.map(({ id, name }) => ({ id, name }))} />}
         </section>
       )}
-    </>
+    </div>
   );
 }

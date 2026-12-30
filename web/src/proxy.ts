@@ -2,8 +2,8 @@ import type { NextRequest } from "next/server";
 
 import { isLocal } from "@/lib/local-host.mjs";
 
-const refuse = (status: number, error: string, message: string) =>
-  Response.json({ error, message, detail: {} }, { status });
+const refuse = (status: number, error: string, message: string, headers?: HeadersInit) =>
+  Response.json({ error, message, detail: {} }, { status, headers });
 
 /** The web page a request comes from is on this computer. A sandboxed frame says "null". */
 function isLocalOrigin(origin: string): boolean {
@@ -25,7 +25,9 @@ export function proxy(request: NextRequest) {
   }
   if (["GET", "HEAD"].includes(request.method)) return;
   if (request.nextUrl.pathname.startsWith("/backend/")) {
-    return refuse(405, "read_only", "This address only answers GET requests.");
+    return refuse(405, "read_only", "This address only answers GET requests.", {
+      Allow: "GET, HEAD",
+    });
   }
   const origin = request.headers.get("origin");
   if (request.method !== "OPTIONS" && origin !== null && !isLocalOrigin(origin)) {

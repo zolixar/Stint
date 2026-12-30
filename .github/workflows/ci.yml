@@ -83,7 +83,9 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Verify the API types are up to date
-        run: pnpm exec openapi-typescript openapi.json | diff -u src/lib/api/schema.d.ts -
+        run: |
+          set -o pipefail
+          pnpm exec openapi-typescript openapi.json | diff -u src/lib/api/schema.d.ts -
 
       - name: Typecheck, lint, test, and build
         run: |

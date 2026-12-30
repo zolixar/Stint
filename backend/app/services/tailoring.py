@@ -55,7 +55,7 @@ MAX_SUMMARY_LENGTH = 1000
 # words: "3 US offices" and "5 HR teams" are plain counts.
 _QUANTITY = re.compile(
     r"(?P<prefix>[$€£¥+-])?(?P<num>\d+(?:[.,]\d+)*)"
-    r"(?:\s?(?P<percent>%)|(?P<times>×)"
+    r"(?:\s?(?P<percent>%)|\s?(?P<times>×)"
     r"|(?:\s?(?P<apart>ms|ns|[µμ]s|min|hrs|kb|mb|gb|tb|pb)|(?P<joined>us|hr|x|k|m|b|s|h))\b)?",
     re.IGNORECASE,
 )
@@ -67,7 +67,7 @@ _WORD = re.compile(r"[\w'+#./-]+")
 
 def _quantities(text: str) -> Counter[str]:
     out: Counter[str] = Counter()
-    for m in _QUANTITY.finditer(text):
+    for m in _QUANTITY.finditer(normalize(text)):
         prefix = m.group("prefix") or ""
         num = m.group("num").replace(",", "")
         unit = m["percent"] or m["times"] or m["apart"] or m["joined"] or ""

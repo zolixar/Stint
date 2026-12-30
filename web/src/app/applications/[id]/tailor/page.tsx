@@ -17,7 +17,7 @@ export function generateMetadata({
 
 export default function TailorPage({ params, searchParams }: PageProps<"/applications/[id]/tailor">) {
   return (
-    <Suspense fallback={<p className="text-graphite">Matching your resume to the job…</p>}>
+    <Suspense fallback={<p className="text-sm text-ink-muted">Matching your resume to the job…</p>}>
       <TailorView params={params} searchParams={searchParams} />
     </Suspense>
   );
@@ -86,23 +86,21 @@ async function TailorView({
       </PageHeader>
 
       {masters.length > 1 && (
-        <nav aria-label="Resume to use" className="mt-5 flex flex-wrap items-center gap-2 text-sm">
-          <span className="text-graphite">Made from</span>
-          {masters.map((m) => (
-            <Link
-              key={m.id}
-              prefetch={false}
-              href={`/applications/${id}/tailor?master=${m.id}`}
-              aria-current={master.id === m.id ? "page" : undefined}
-              className={`rounded-[3px] border px-2.5 py-1 no-underline ${
-                master.id === m.id
-                  ? "border-ink bg-wash font-medium text-ink"
-                  : "border-rule text-graphite hover:text-ink"
-              }`}
-            >
-              {m.name}
-            </Link>
-          ))}
+        <nav aria-label="Resume to use" className="mt-6 flex flex-wrap items-center gap-3 text-sm">
+          <span className="eyebrow">Made from</span>
+          <div className="seg-track">
+            {masters.map((m) => (
+              <Link
+                key={m.id}
+                prefetch={false}
+                href={`/applications/${id}/tailor?master=${m.id}`}
+                aria-current={master.id === m.id ? "page" : undefined}
+                className="seg-item"
+              >
+                {m.name}
+              </Link>
+            ))}
+          </div>
         </nav>
       )}
 
@@ -113,6 +111,7 @@ async function TailorView({
         suggest={suggest}
         masterId={master.id}
         applicationId={id}
+        haveKeywords={brief.requirements.filter((r) => r.coverage !== "missing").map((r) => r.keyword)}
         asked={<Asked requirements={brief.requirements} masterId={master.id} />}
       />
     </>
@@ -124,35 +123,54 @@ function Asked({ requirements, masterId }: { requirements: Requirement[]; master
   const have = requirements.filter((r) => r.coverage !== "missing").map((r) => r.keyword);
   const missing = requirements.filter((r) => r.coverage === "missing").map((r) => r.keyword);
   return (
-    <section aria-labelledby="asked">
-      <h2 id="asked" className="font-serif text-xl font-semibold">
-        What the job asks for
-      </h2>
+    <section aria-labelledby="asked" className="card-glass p-5">
+      <div className="flex items-center justify-between gap-2">
+        <h2 id="asked" className="heading-section">
+          What the job asks for
+        </h2>
+        {requirements.length > 0 && (
+          <span className="pill pill-green tabular">
+            {have.length} / {requirements.length}
+          </span>
+        )}
+      </div>
       {requirements.length === 0 ? (
-        <p className="mt-2 text-graphite">
+        <p className="mt-2 text-sm text-ink-muted">
           Stint looks for technical terms and for the skills in your resume, and found none in this
           description. It can&apos;t tell what to put first.
         </p>
       ) : (
-        <dl className="mt-3 space-y-3">
+        <dl className="mt-4 space-y-4">
           {have.length > 0 && (
             <div>
-              <dt className="text-sm text-graphite">In your resume</dt>
-              <dd>{have.join(", ")}</dd>
+              <dt className="eyebrow mb-2">In your resume</dt>
+              <dd className="flex flex-wrap gap-1.5">
+                {have.map((kw) => (
+                  <span key={kw} className="pill pill-green">
+                    {kw}
+                  </span>
+                ))}
+              </dd>
             </div>
           )}
           {missing.length > 0 && (
             <div>
-              <dt className="text-sm text-graphite">Not in your resume</dt>
-              <dd className="text-red-pencil">{missing.join(", ")}</dd>
+              <dt className="eyebrow mb-2">Not in your resume</dt>
+              <dd className="flex flex-wrap gap-1.5">
+                {missing.map((kw) => (
+                  <span key={kw} className="pill pill-red">
+                    {kw}
+                  </span>
+                ))}
+              </dd>
             </div>
           )}
         </dl>
       )}
       {missing.length > 0 && (
-        <p className="mt-3 text-sm text-graphite">
+        <p className="mt-4 text-xs text-ink-muted">
           Done one of these for real?{" "}
-          <Link href={`/resumes/${masterId}/edit`} className="text-blue-pencil">
+          <Link href={`/resumes/${masterId}/edit`} className="font-medium text-blue-pencil hover:underline">
             Add it to your resume
           </Link>{" "}
           first.

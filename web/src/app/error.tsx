@@ -28,7 +28,7 @@ export default function ErrorPage({
   }, [error]);
 
   return (
-    <div className="max-w-prose">
+    <div className="card-glass card-glass-danger max-w-xl p-7">
       <PageHeader title={offline ? "Stint's engine isn't running" : "This page couldn't load"}>
         {offline
           ? "Quit Stint and open it again. Everything you saved is still on this Mac."
@@ -38,11 +38,15 @@ export default function ErrorPage({
         {pending ? "Trying…" : "Try again"}
       </button>
       {offline && (
-        <details className="mt-10 text-sm text-graphite">
-          <summary className="cursor-pointer">Running Stint from a terminal?</summary>
+        <details className="mt-6 border-t border-hair-soft pt-4 text-sm text-ink-muted">
+          <summary className="cursor-pointer font-display font-semibold text-ink">
+            Running Stint from a terminal?
+          </summary>
           <p className="mt-2">
-            In <code className="font-mono">backend/</code>, run{" "}
-            <code className="font-mono">.venv/bin/uvicorn app.main:app --no-access-log</code>
+            In <code className="rounded-[6px] bg-well px-1.5 py-0.5 font-mono text-xs text-ink">backend/</code>, run{" "}
+            <code className="rounded-[6px] bg-well px-1.5 py-0.5 font-mono text-xs text-ink">
+              .venv/bin/uvicorn app.main:app --no-access-log
+            </code>
           </p>
         </details>
       )}

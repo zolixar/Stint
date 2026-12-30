@@ -116,7 +116,7 @@ function FormStatus() {
   return (
     <>
       {state?.ok && (
-        <p role="status" className="mt-2 text-sm text-graphite">
+        <p role="status" className="mt-2.5 font-display text-sm font-semibold text-brand-lift">
           {state.ok}
         </p>
       )}
@@ -129,7 +129,7 @@ export function FormError({ children }: { children: ReactNode }) {
   return (
     <p
       role="alert"
-      className="mt-3 border-l-2 border-red-pencil bg-red-wash px-3 py-2 text-sm whitespace-pre-wrap text-red-pencil"
+      className="mt-3 rounded-[16px] border border-[rgba(255,69,58,0.28)] bg-red-wash px-4 py-3 text-sm whitespace-pre-wrap text-red-pencil"
     >
       {children}
     </p>
@@ -141,6 +141,7 @@ export function SubmitButton({
   children,
   pending: pendingLabel,
   quiet = false,
+  danger = false,
   disabled = false,
   name,
   value,
@@ -148,6 +149,7 @@ export function SubmitButton({
   children: ReactNode;
   pending: string;
   quiet?: boolean;
+  danger?: boolean;
   disabled?: boolean;
   name?: string;
   value?: string;
@@ -159,7 +161,7 @@ export function SubmitButton({
       type="submit"
       name={name}
       value={value}
-      className={quiet ? "btn-quiet" : "btn"}
+      className={danger ? "btn-danger" : quiet ? "btn-quiet" : "btn"}
       disabled={pending || disabled}
       aria-busy={mine}
     >
@@ -169,15 +171,17 @@ export function SubmitButton({
 }
 
 /**
- * The end of a long form, always in reach, with what went wrong: below the form that would be out
- * of sight. Give the form `statusInBar`. `width` is that of the page above it.
+ * Floating sticky bottom action bar (Section 8.9): stays in reach over long forms and shows
+ * validation or action errors cleanly inside its container.
  */
 export function SaveBar({ width, children }: { width: string; children: ReactNode }) {
   return (
-    <div className="sticky bottom-0 z-20 -mx-5 mt-10 border-t border-ink bg-paper px-5 py-3 md:-mx-10 md:px-10">
-      <div className={`flex flex-wrap items-center justify-between gap-x-6 gap-y-2 ${width}`}>{children}</div>
-      <div className={`max-h-[40vh] overflow-y-auto ${width}`}>
-        <FormStatus />
+    <div className={`sticky bottom-4 z-20 mt-10 ${width}`}>
+      <div className="card-glass rounded-[24px] px-5 py-3.5 shadow-[var(--shadow-bar)]">
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2.5">{children}</div>
+        <div className="max-h-[38vh] overflow-y-auto">
+          <FormStatus />
+        </div>
       </div>
     </div>
   );
@@ -219,7 +223,7 @@ export function StatusSelect({
     <div>
       <div className="flex items-center gap-2">
         {heading && (
-          <label className="text-sm text-graphite" htmlFor={id}>
+          <label className="font-display text-xs font-semibold text-ink-muted" htmlFor={id}>
             {heading}
           </label>
         )}
@@ -231,7 +235,7 @@ export function StatusSelect({
           disabled={pending}
           aria-busy={pending}
           onChange={(e) => onChange(e.target.value as ApplicationStatus)}
-          className="rounded-[3px] border border-rule bg-sheet py-1 pr-7 pl-2 text-sm disabled:opacity-60"
+          className="cursor-pointer rounded-[12px] border border-hair bg-well px-3 py-1.5 font-display text-xs font-semibold text-ink transition-colors hover:bg-well-hover disabled:opacity-60"
         >
           {STATUSES.map((s) => (
             <option key={s} value={s}>
@@ -270,16 +274,18 @@ export function ConfirmDeleteForm({
   return (
     <ActionForm action={action}>
       <input type="hidden" name={hiddenName} value={hiddenValue} />
-      <p className="mb-3 text-sm text-graphite">{description}</p>
+      <p className="mb-3 text-sm text-ink-muted">{description}</p>
       {armed ? (
         <div className="flex flex-wrap items-center gap-2">
-          <SubmitButton pending="Deleting…">{confirmLabel}</SubmitButton>
+          <SubmitButton danger pending="Deleting…">
+            {confirmLabel}
+          </SubmitButton>
           <button type="button" className="btn-quiet" onClick={() => setArmed(false)}>
             Cancel
           </button>
         </div>
       ) : (
-        <button type="button" className="btn-quiet" onClick={() => setArmed(true)}>
+        <button type="button" className="btn-danger" onClick={() => setArmed(true)}>
           {label}
         </button>
       )}
@@ -343,7 +349,7 @@ export function FollowUpForm({
   const id = useId();
   return (
     <>
-      <ActionForm action={action} aria-label="Follow-up reminder" className="flex flex-wrap gap-1.5">
+      <ActionForm action={action} aria-label="Follow-up reminder" className="flex flex-wrap gap-2">
         <input type="hidden" name="application_id" value={applicationId} />
         <SubmitButton quiet pending="Saving…" name="remind_in" value="3">
           In 3 days
@@ -357,19 +363,19 @@ export function FollowUpForm({
           </SubmitButton>
         )}
       </ActionForm>
-      <ActionForm action={action} aria-label="Follow-up on a day you pick" className="mt-3">
+      <ActionForm action={action} aria-label="Follow-up on a day you pick" className="mt-4">
         <input type="hidden" name="application_id" value={applicationId} />
         <label className="label" htmlFor={id}>
           Or pick a day
         </label>
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-2">
           <input
             key={date}
             id={id}
             name="next_follow_up_at"
             type="date"
             defaultValue={date}
-            className="field w-auto"
+            className="field w-auto tabular"
           />
           <SubmitButton quiet pending="Saving…">
             Save

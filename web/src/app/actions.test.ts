@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { refresh, setCookie, answer } = vi.hoisted(() => {
+const { refresh, setCookie, deleteCookie, answer } = vi.hoisted(() => {
   const answer = vi.fn<(request: Request) => Promise<Response>>();
   globalThis.fetch = ((request: Request) => answer(request)) as typeof fetch; // the client keeps the first one
-  return { refresh: vi.fn(), setCookie: vi.fn(), answer };
+  return { refresh: vi.fn(), setCookie: vi.fn(), deleteCookie: vi.fn(), answer };
 });
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ refresh, revalidatePath: vi.fn() }));
-vi.mock("next/headers", () => ({ cookies: async () => ({ set: setCookie }) }));
+vi.mock("next/headers", () => ({ cookies: async () => ({ set: setCookie, delete: deleteCookie }) }));
 vi.mock("next/server", () => ({ after: vi.fn() }));
 vi.mock("next/navigation", () => ({
   redirect: (path: string) => {
@@ -80,7 +80,21 @@ describe("building the PDF", () => {
     });
     const state = await actions.compileVersion(null, form({ version_id: "7" }));
     expect(state).toEqual({ ok: "The PDF is ready, but Stint couldn't check it: The check broke." });
+    expect(deleteCookie).toHaveBeenCalledWith({ name: "stint-build-problem", path: "/versions/7" });
     expect(refresh).toHaveBeenCalled();
+  });
+
+  it("clamps oversized build-problem messages before storing them in a cookie", async () => {
+    const huge = "é".repeat(1200);
+    backend({
+      "POST /api/resumes/versions": { json: { id: 8 } },
+      "POST /api/resumes/8/compile": { status: 422, json: { message: huge } },
+    });
+    const made = actions.createVersion(null, form({ master_id: "1", tailored_json: '{"a":1}' }));
+    await expect(made).rejects.toThrow("went to /versions/8");
+    const savedValue = setCookie.mock.calls[0][1] as string;
+    expect(Buffer.byteLength(encodeURIComponent(savedValue))).toBeLessThanOrEqual(1000);
+    expect(savedValue.endsWith("…")).toBe(true);
   });
 
   it("takes the reason along to the page of a new version", async () => {

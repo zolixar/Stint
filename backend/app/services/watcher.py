@@ -145,7 +145,11 @@ def _open_regular(path: Path) -> int | None:
         fd = os.open(path, flags)
     except OSError:
         return None
-    info = os.fstat(fd)
+    try:
+        info = os.fstat(fd)
+    except OSError:
+        os.close(fd)
+        return None
     if stat.S_ISREG(info.st_mode) and 0 < info.st_size <= MAX_PDF_BYTES:
         return fd
     os.close(fd)
@@ -249,12 +253,52 @@ def ingest(session: Session, settings: Settings, path: Path) -> LibraryFile | No
                 if is_new:
                     os.replace(tmp, store)
                 session.commit()
-            except Exception as exc:
+            except IntegrityError:
                 session.rollback()
-                if is_new:
+                # If a concurrently deleted application caused an FK error, keep the file unlinked.
+                if row.job_application_id is not None and (
+                    session.exec(
+                        select(LibraryFile.id).where(
+                            LibraryFile.source_path == source, LibraryFile.sha256 == sha
+                        )
+                    ).first()
+                    is None
+                ):
+                    row = LibraryFile(
+                        source_path=source,
+                        sha256=sha,
+                        revision=revision,
+                        size_bytes=copied,
+                        page_count=pages,
+                        stored_path=settings.portable(store),
+                    )
+                    session.add(row)
+                    try:
+                        session.commit()
+                        session.refresh(row)
+                        log.info("versioned %s (revision %d)", source, revision)
+                        return row
+                    except IntegrityError:
+                        session.rollback()
+                if (
+                    is_new
+                    and session.exec(
+                        select(LibraryFile.id).where(LibraryFile.sha256 == sha)
+                    ).first()
+                    is None
+                ):
                     store.unlink(missing_ok=True)
-                if isinstance(exc, IntegrityError):
-                    return None  # another copy of Stint was first, or the application is gone
+                return None  # another copy of Stint was first
+            except Exception:
+                session.rollback()
+                if (
+                    is_new
+                    and session.exec(
+                        select(LibraryFile.id).where(LibraryFile.sha256 == sha)
+                    ).first()
+                    is None
+                ):
+                    store.unlink(missing_ok=True)
                 raise
             session.refresh(row)
             log.info("versioned %s (revision %d)", source, revision)
@@ -270,11 +314,19 @@ def existing_dirs(settings: Settings) -> list[Path]:
 def _pdfs(folder: Path) -> list[Path]:
     found: list[Path] = []
     resolved_root = folder.resolve()
-    for root, dirs, files in folder.walk():  # prune bundles instead of walking into them
+    for root, dirs, files in resolved_root.walk():  # prune bundles instead of walking into them
         dirs[:] = [
-            d for d in dirs if not d.startswith(".") and not d.lower().endswith(_BUNDLE_SUFFIXES)
+            d
+            for d in dirs
+            if not d.startswith(".")
+            and not d.lower().endswith(_BUNDLE_SUFFIXES)
+            and not (root / d).is_symlink()
         ]
-        found += [root / f for f in files if _is_pdf(root / f, root=resolved_root)]
+        found += [
+            root / f
+            for f in files
+            if not (root / f).is_symlink() and _is_pdf(root / f, root=resolved_root)
+        ]
     return sorted(found)
 
 

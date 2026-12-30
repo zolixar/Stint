@@ -2,7 +2,7 @@ import { CLOSED_STATUSES, type Application } from "@/lib/api/types";
 import { dayDelta, formatDate, plural } from "@/lib/format";
 
 /** What an application needs from you next, in the order things happen. */
-export type Step =
+type Step =
   | "add-resume"
   | "add-description"
   | "tailor"

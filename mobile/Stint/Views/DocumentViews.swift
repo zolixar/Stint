@@ -24,12 +24,14 @@ struct PDFScreen: View {
             }
         }
         .onAppear {
-            guard pdf == nil else { return }
+            guard pdf == nil, !isBroken else { return }
             pdf = PDFDocument(url: url)
-            isBroken = pdf == nil
+            if pdf == nil {
+                isBroken = true
+                model.discardPDF(document, notify: false)
+            }
         }
-        // Only on the way out: without the file, the link to this screen goes away.
-        .onDisappear { if isBroken { model.discardPDF(document) } }
+        .onDisappear { if isBroken { model.discardPDF(document, notify: true) } }
         .navigationTitle(document.kind == .compiled ? "Your resume" : document.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -79,12 +81,12 @@ struct BriefView: View {
             Group {
                 if !brief.notes.isEmpty {
                     Section {
-                        ForEach(brief.notes, id: \.self) { Text($0).foregroundStyle(.graphite) }
+                        ForEach(brief.notes, id: \.self) { Text($0).foregroundStyle(.lockAmber) }
                     }
                 }
-                group(.missing, "Gaps", "They ask for these and your resume doesn't show them. Have an honest answer ready.")
-                group(.cut, "Left out of this version", "These are in your full resume, so you can bring them up.")
-                group(.shown, "On your resume", "Expect questions about each of these.")
+                group(.missing, "Gaps", DS.Colors.red, "They ask for these and your resume doesn't show them. Have an honest answer ready.")
+                group(.cut, "Left out of this version", DS.Colors.blue, "These are in your full resume, so you can bring them up.")
+                group(.shown, "On your resume", DS.Colors.green, "Expect questions about each of these.")
             }
             .listRowBackground(Color.sheet)
         }
@@ -94,21 +96,26 @@ struct BriefView: View {
     }
 
     @ViewBuilder
-    private func group(_ coverage: InterviewBrief.Coverage, _ title: String, _ hint: String) -> some View {
+    private func group(_ coverage: InterviewBrief.Coverage, _ title: String, _ dot: Color, _ hint: String) -> some View {
         let points = brief.points.filter { $0.coverage == coverage }
         if !points.isEmpty {
             Section {
                 ForEach(points, id: \.keyword) { point in
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(point.keyword).font(.headline)
-                        if let evidence = point.evidence {
-                            Text(evidence).font(.system(.subheadline, design: .serif)).foregroundStyle(.graphite)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(point.keyword)
+                            .font(.system(.headline, design: .rounded, weight: .bold))
+                            .foregroundStyle(.ink)
+                        ForEach(point.evidenceLines, id: \.self) { line in
+                            Text(line)
+                                .font(.subheadline)
+                                .foregroundStyle(.graphite)
                         }
                     }
+                    .padding(.vertical, 2)
                     .accessibilityElement(children: .combine)
                 }
             } header: {
-                SectionTitle(title)
+                SectionTitle(title, count: points.count, dotColor: dot)
             } footer: {
                 Text(hint)
             }
@@ -127,12 +134,12 @@ struct JobDescriptionView: View {
                     switch block {
                     case .heading(let text):
                         Text(ListingText.inline(text))
-                            .font(.system(.title3, design: .serif, weight: .semibold))
+                            .font(.system(.title3, design: .rounded, weight: .bold))
                             .padding(.top, 8)
                             .accessibilityAddTraits(.isHeader)
                     case .bullet(let text, let marker):
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(marker).foregroundStyle(.graphite)
+                            Text(marker).foregroundStyle(.inkFaint)
                             Text(ListingText.inline(text))
                         }
                     case .paragraph(let text):
@@ -142,8 +149,10 @@ struct JobDescriptionView: View {
             }
             .foregroundStyle(.ink)
             .textSelection(.enabled)
-            .frame(maxWidth: 640, alignment: .leading)
             .padding(20)
+            .topLitCard(radius: DS.Radius.card)
+            .frame(maxWidth: 640, alignment: .leading)
+            .padding(16)
             .frame(maxWidth: .infinity)
         }
         .background(Color.paper)

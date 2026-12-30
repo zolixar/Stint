@@ -17,23 +17,51 @@ struct SettingsView: View {
             List {
                 Group {
                     Section {
-                        LabeledContent("Paired with", value: model.connection?.name ?? "")
-                        SyncLine()
-                        Button("Sync now") { Task { await model.sync() } }
-                            .disabled(model.syncState == .syncing)
+                        HStack(spacing: 12) {
+                            TintedIconTile(systemName: "laptopcomputer", color: DS.Colors.green)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(model.connection?.name ?? "")
+                                    .font(.system(.body, design: .rounded, weight: .semibold))
+                                SyncLine()
+                            }
+                        }
+                        Button {
+                            Task { await model.sync() }
+                        } label: {
+                            Label("Sync now", systemImage: "arrow.clockwise")
+                                .font(.system(.body, design: .rounded, weight: .semibold))
+                        }
+                        .disabled(model.syncState == .syncing)
                     }
                     Section {
                         switch model.permission {
                         case nil: ProgressView()
-                        case .allowed: Text("Follow-up reminders are on")
+                        case .allowed:
+                            HStack(spacing: 12) {
+                                TintedIconTile(systemName: "bell.badge.fill", color: DS.Colors.green)
+                                Text("Follow-up reminders are on")
+                                    .font(.system(.body, design: .rounded, weight: .medium))
+                            }
                         case .notAsked:
-                            Button("Turn on follow-up reminders") {
+                            Button {
                                 Task { await model.allowReminders() }
+                            } label: {
+                                HStack(spacing: 12) {
+                                    TintedIconTile(systemName: "bell.badge", color: DS.Colors.amber)
+                                    Text("Turn on follow-up reminders")
+                                        .font(.system(.body, design: .rounded, weight: .semibold))
+                                }
                             }
                         case .denied:
-                            Button("Allow notifications in Settings") {
+                            Button {
                                 if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
                                     openURL(url)
+                                }
+                            } label: {
+                                HStack(spacing: 12) {
+                                    TintedIconTile(systemName: "bell.slash", color: DS.Colors.red)
+                                    Text("Allow notifications in Settings")
+                                        .font(.system(.body, design: .rounded, weight: .semibold))
                                 }
                             }
                         }
@@ -42,7 +70,15 @@ struct SettingsView: View {
                     }
                     Section {
                         if CodeScanner.isSupported {
-                            Button("Scan a new code") { scans = true }
+                            Button {
+                                scans = true
+                            } label: {
+                                HStack(spacing: 12) {
+                                    TintedIconTile(systemName: "qrcode.viewfinder", color: DS.Colors.blue)
+                                    Text("Scan a new code")
+                                        .font(.system(.body, design: .rounded, weight: .semibold))
+                                }
+                            }
                         }
                         LabeledContent("Paste the link") {
                             PasteButton(payloadType: String.self) { strings in
@@ -56,7 +92,16 @@ struct SettingsView: View {
                         Text("If this iPhone stopped finding your Mac. The copies here stay until the new pairing works.")
                     }
                     Section {
-                        Button("Unpair this iPhone", role: .destructive) { confirmsUnpair = true }
+                        Button(role: .destructive) {
+                            confirmsUnpair = true
+                        } label: {
+                            HStack(spacing: 12) {
+                                TintedIconTile(systemName: "trash", color: DS.Colors.destructive)
+                                Text("Unpair this iPhone")
+                                    .font(.system(.body, design: .rounded, weight: .semibold))
+                                    .foregroundStyle(.redPencil)
+                            }
+                        }
                     } footer: {
                         Text("Erases the applications and PDFs on this iPhone. Nothing on your Mac changes.")
                     }
@@ -67,10 +112,15 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }.fontWeight(.semibold)
+                }
             }
             .sheet(isPresented: $scans) {
-                if let scanned { pair(scanned) }
+                if let found = scanned {
+                    scanned = nil
+                    pair(found)
+                }
             } content: {
                 CodeScanner { scanned = $0 }
             }

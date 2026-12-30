@@ -19,7 +19,7 @@ export default function FilesPage() {
         For resumes you make outside Stint. Save the PDF in one of these folders and Stint keeps a copy,
         so the exact file you sent is still here after you overwrite it.
       </PageHeader>
-      <Suspense fallback={<p className="mt-8 text-graphite">Loading files…</p>}>
+      <Suspense fallback={<p className="mt-8 text-sm text-ink-muted">Loading files…</p>}>
         <FilesView />
       </Suspense>
     </div>
@@ -37,21 +37,29 @@ async function FilesView() {
   const appOptions = applications.map(({ id, company }) => ({ id, company }));
 
   return (
-    <>
-      <section aria-labelledby="folders" className="mt-8">
-        <h2 id="folders" className="font-serif text-xl font-semibold">
-          Folders
-        </h2>
-        <p className="mt-1 text-sm text-graphite">
+    <div className="mt-8 space-y-6">
+      <section aria-labelledby="folders" className="card-glass p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="folders" className="heading-section">
+            Watched folders
+          </h2>
+          <span className={status.watching ? "pill pill-green" : "pill"}>
+            {status.watching ? "Watching live" : "Manual scan"}
+          </span>
+        </div>
+        <p className="mt-1.5 text-sm text-ink-muted">
           {status.watching
-            ? "Stint watches them while it's open."
+            ? "Stint watches these folders automatically while it's open."
             : "The Mac app watches them while it's open. Here you can look for new PDFs by hand."}
         </p>
-        <ul className="mt-3 space-y-1 font-mono text-sm">
+        <ul className="mt-4 space-y-2">
           {status.folders.map((f) => (
-            <li key={f.path} className={f.exists ? undefined : "text-graphite"}>
-              {f.path}
-              {!f.exists && <span className="font-sans"> (you haven&apos;t made this folder yet)</span>}
+            <li
+              key={f.path}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] bg-ground/60 px-3.5 py-2.5 font-mono text-xs"
+            >
+              <span className={f.exists ? "text-ink" : "text-ink-faint"}>{f.path}</span>
+              {!f.exists && <span className="pill">Not created yet</span>}
             </li>
           ))}
         </ul>
@@ -60,45 +68,53 @@ async function FilesView() {
         </div>
       </section>
 
-      <section aria-labelledby="pdfs" className="mt-10">
-        <h2 id="pdfs" className="font-serif text-xl font-semibold">
-          PDFs
-        </h2>
+      <section aria-labelledby="pdfs" className="card-glass p-6">
+        <div className="flex items-center justify-between gap-2">
+          <h2 id="pdfs" className="heading-section">
+            PDFs
+          </h2>
+          <span className="pill tabular">{files.length}</span>
+        </div>
         {files.length === 0 ? (
-          <p className="mt-2 text-graphite">No PDFs found yet.</p>
+          <p className="mt-3 text-sm text-ink-muted">No PDFs found yet.</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="mt-3 w-full border-collapse text-left text-sm">
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-ink text-graphite">
-                  <th scope="col" className="py-2 pr-4 font-normal">File</th>
-                  <th scope="col" className="py-2 pr-4 font-normal">Seen</th>
-                  <th scope="col" className="py-2 font-normal">Belongs to</th>
+                <tr className="border-b border-hair text-xs uppercase tracking-[0.06em] text-ink-faint">
+                  <th scope="col" className="py-2.5 pr-4 font-display font-semibold">File</th>
+                  <th scope="col" className="py-2.5 pr-4 font-display font-semibold">Seen</th>
+                  <th scope="col" className="py-2.5 font-display font-semibold">Belongs to</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y divide-hair-soft">
                 {files.map((f) => {
                   const company = f.job_application_id ? companyOf.get(f.job_application_id) : undefined;
                   return (
-                    <tr key={f.id} className="border-b border-rule align-top">
-                      <td className="py-3 pr-4">
+                    <tr key={f.id} className="align-top">
+                      <td className="py-3.5 pr-4">
                         <a
                           href={`/backend/library/files/${f.id}/pdf`}
                           target="_blank"
                           rel="noreferrer"
-                          className="font-medium text-blue-pencil"
+                          className="font-display font-semibold text-blue-pencil no-underline hover:underline"
                         >
                           {f.name}
                         </a>
-                        <span className="block text-xs text-graphite">
+                        <span className="mt-0.5 block text-xs text-ink-muted tabular">
                           {f.page_count !== null && plural(f.page_count, "page")}
                           {f.revision > 1 && `, saved over ${plural(f.revision - 1, "time")}`}
                         </span>
                       </td>
-                      <td className="py-3 pr-4 whitespace-nowrap">{formatDate(f.first_seen_at)}</td>
-                      <td className="py-3">
+                      <td className="py-3.5 pr-4 whitespace-nowrap tabular text-ink-muted">
+                        {formatDate(f.first_seen_at)}
+                      </td>
+                      <td className="py-3.5">
                         {f.resume_version_id ? (
-                          <Link href={`/versions/${f.resume_version_id}`} className="text-blue-pencil">
+                          <Link
+                            href={`/versions/${f.resume_version_id}`}
+                            className="font-medium text-blue-pencil hover:underline"
+                          >
                             {company ? `Your version for ${company}` : "A version from Stint"}
                           </Link>
                         ) : (
@@ -115,7 +131,7 @@ async function FilesView() {
                           </ActionForm>
                         )}
                         {f.match_reason && (
-                          <span className="mt-1 block text-xs text-graphite">{f.match_reason}</span>
+                          <span className="mt-1.5 block text-xs text-ink-faint">{f.match_reason}</span>
                         )}
                       </td>
                     </tr>
@@ -126,6 +142,6 @@ async function FilesView() {
           </div>
         )}
       </section>
-    </>
+    </div>
   );
 }

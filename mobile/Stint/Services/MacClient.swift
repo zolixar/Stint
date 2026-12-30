@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import Network
 import Security
 
 enum APIError: Error, Equatable {
@@ -33,17 +34,35 @@ protocol MacAPI: Sendable {
     func unpair() async throws(APIError)
 }
 
+struct MacEndpoint: Hashable, Sendable {
+    let host: String
+    let port: Int
+}
+
 /// Trusts exactly one certificate: the one whose fingerprint was in the pairing code. Made for
 /// one request, so it can tell what became of that one while others are under way.
-private final class CertificatePin: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+final class CertificatePin: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     private let fingerprint: String
     private let lock = NSLock()
     private var rejected = false
 
-    init(fingerprint: String) { self.fingerprint = fingerprint }
+    init(fingerprint: String) { self.fingerprint = fingerprint.lowercased() }
 
     /// Something answered, with another certificate.
     var didReject: Bool { lock.withLock { rejected } }
+
+    /// Verifies a leaf certificate against the paired SHA-256 fingerprint.
+    func matches(leaf: SecCertificate) -> Bool {
+        matches(certificateData: SecCertificateCopyData(leaf) as Data)
+    }
+
+    func matches(certificateData: Data) -> Bool {
+        if SHA256.hash(data: certificateData).hex == fingerprint {
+            return true
+        }
+        lock.withLock { rejected = true }
+        return false
+    }
 
     func urlSession(
         _ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge
@@ -54,10 +73,9 @@ private final class CertificatePin: NSObject, URLSessionTaskDelegate, @unchecked
               let leaf = chain.first
         else { return (.cancelAuthenticationChallenge, nil) }
 
-        if SHA256.hash(data: SecCertificateCopyData(leaf) as Data).hex == fingerprint {
+        if matches(leaf: leaf) {
             return (.useCredential, URLCredential(trust: trust))
         }
-        lock.withLock { rejected = true }
         return (.cancelAuthenticationChallenge, nil)
     }
 
@@ -70,10 +88,16 @@ private final class CertificatePin: NSObject, URLSessionTaskDelegate, @unchecked
 
 private final class HostPreference: @unchecked Sendable {
     private let lock = NSLock()
-    private var preferred: String?
+    private var preferred: MacEndpoint?
 
-    var current: String? { lock.withLock { preferred } }
-    func remember(_ host: String?) { lock.withLock { preferred = host } }
+    var current: MacEndpoint? { lock.withLock { preferred } }
+    func remember(_ endpoint: MacEndpoint?) { lock.withLock { preferred = endpoint } }
+
+    /// Places the last-working endpoint first so it gets the head start in a host race.
+    func ordered(_ endpoints: [MacEndpoint]) -> [MacEndpoint] {
+        guard let preferred = current else { return endpoints }
+        return [preferred] + endpoints.filter { $0 != preferred }
+    }
 }
 
 /// Finds the address that answers without waiting out the ones that don't. On some networks the
@@ -81,30 +105,138 @@ private final class HostPreference: @unchecked Sendable {
 enum HostRace {
     enum Answer: Sendable, Equatable { case right, wrongComputer, none }
 
-    /// The first host that answers rightly. Each starts a moment after the one before it, so the
-    /// first, which is the most lasting one, wins when all of them work.
-    static func winner(
-        of hosts: [String], headStart: Duration = .milliseconds(300),
-        ask: @escaping @Sendable (String) async -> Answer
-    ) async -> Result<String, APIError> {
-        await withTaskGroup(of: (String, Answer).self) { group in
-            for (place, host) in hosts.enumerated() {
+    /// The first candidate that answers rightly. Each starts a moment after the one before it, so
+    /// the first, which is the most lasting or recently used one, wins when all of them work.
+    static func winner<Candidate: Sendable>(
+        of candidates: [Candidate], headStart: Duration = .milliseconds(300),
+        ask: @escaping @Sendable (Candidate) async -> Answer
+    ) async -> Result<Candidate, APIError> {
+        await withTaskGroup(of: (Candidate, Answer).self) { group in
+            for (place, candidate) in candidates.enumerated() {
                 group.addTask {
-                    do { try await Task.sleep(for: headStart * place) } catch { return (host, .none) }
-                    return (host, await ask(host))
+                    do { try await Task.sleep(for: headStart * place) } catch { return (candidate, .none) }
+                    return (candidate, await ask(candidate))
                 }
             }
             var failure = APIError.unreachable
-            for await (host, answer) in group {
+            for await (candidate, answer) in group {
                 switch answer {
                 case .right:
                     group.cancelAll()
-                    return .success(host)
+                    return .success(candidate)
                 case .wrongComputer: failure = .wrongComputer
                 case .none: break
                 }
             }
             return .failure(failure)
+        }
+    }
+}
+
+/// Finds a paired Mac that changed IP address on the local network via `_stint._tcp` Bonjour.
+/// Matches the advertised `fp=` TXT prefix, and the caller still pins the full SHA-256 certificate.
+enum BonjourDiscovery {
+    private final class State: @unchecked Sendable {
+        private let lock = NSLock()
+        private var finished = false
+        private var browser: NWBrowser?
+        private var connections: [NWConnection] = []
+        private var continuation: CheckedContinuation<[MacEndpoint], Never>?
+
+        func start(_ browser: NWBrowser, continuation: CheckedContinuation<[MacEndpoint], Never>) {
+            lock.withLock {
+                self.browser = browser
+                self.continuation = continuation
+            }
+        }
+
+        func track(_ connection: NWConnection) {
+            lock.withLock {
+                guard !finished else {
+                    connection.cancel()
+                    return
+                }
+                connections.append(connection)
+            }
+        }
+
+        func finish(with endpoints: [MacEndpoint]) {
+            let (cont, browser, conns): (CheckedContinuation<[MacEndpoint], Never>?, NWBrowser?, [NWConnection]) =
+                lock.withLock {
+                    guard !finished else { return (nil, nil, []) }
+                    finished = true
+                    let c = continuation
+                    let b = browser
+                    let list = connections
+                    continuation = nil
+                    browser = nil
+                    connections = []
+                    return (c, b, list)
+                }
+            browser?.cancel()
+            for conn in conns { conn.cancel() }
+            cont?.resume(returning: endpoints)
+        }
+    }
+
+    static func find(fingerprint: String, timeout: Duration = .seconds(2)) async -> [MacEndpoint] {
+        let prefix = String(fingerprint.lowercased().prefix(16))
+        guard prefix.count == 16 else { return [] }
+
+        return await withCheckedContinuation { continuation in
+            let queue = DispatchQueue(label: "local.stint.bonjour")
+            let browser = NWBrowser(
+                for: .bonjourWithTXTRecord(type: "_stint._tcp", domain: "local."),
+                using: .tcp)
+            let state = State()
+            state.start(browser, continuation: continuation)
+
+            browser.browseResultsChangedHandler = { results, _ in
+                for result in results {
+                    guard case .bonjour(let txt) = result.metadata,
+                          case .string(let fp) = txt.getEntry(for: "fp"),
+                          fp.lowercased() == prefix
+                    else { continue }
+                    resolve(result.endpoint, queue: queue, state: state)
+                }
+            }
+            browser.stateUpdateHandler = { browserState in
+                if case .failed = browserState { state.finish(with: []) }
+            }
+            browser.start(queue: queue)
+
+            let delay = max(0.2, Double(timeout.components.seconds) + Double(timeout.components.attoseconds) / 1e18)
+            queue.asyncAfter(deadline: .now() + delay) { state.finish(with: []) }
+        }
+    }
+
+    private static func resolve(_ endpoint: NWEndpoint, queue: DispatchQueue, state: State) {
+        let conn = NWConnection(to: endpoint, using: .tcp)
+        state.track(conn)
+        conn.stateUpdateHandler = { connState in
+            guard case .ready = connState else { return }
+            if case .hostPort(let host, let port) = conn.currentPath?.remoteEndpoint,
+               let resolved = formatHost(host), port.rawValue > 0
+            {
+                state.finish(with: [MacEndpoint(host: resolved, port: Int(port.rawValue))])
+            }
+        }
+        conn.start(queue: queue)
+    }
+
+    private static func formatHost(_ host: NWEndpoint.Host) -> String? {
+        switch host {
+        case .ipv4(let addr):
+            let raw = "\(addr)".split(separator: "%").first.map(String.init) ?? ""
+            return raw.isEmpty ? nil : raw
+        case .ipv6(let addr):
+            let raw = "\(addr)".split(separator: "%").first.map(String.init) ?? ""
+            guard !raw.isEmpty, !raw.lowercased().hasPrefix("fe80:") else { return nil }
+            return raw
+        case .name(let name, _):
+            return name.isEmpty ? nil : name
+        @unknown default:
+            return nil
         }
     }
 }
@@ -115,27 +247,30 @@ extension Sequence<UInt8> {
 
 /// Talks HTTPS to the Mac, remembering the last working address so PDF downloads stay fast.
 final class MacClient: MacAPI {
-    private let hosts: [String]
-    private let port: Int
+    private let endpoints: [MacEndpoint]
     private let token: String?
     private let fingerprint: String
     private let session: URLSession
     private let preference = HostPreference()
+    private let discover: (@Sendable (String) async -> [MacEndpoint])?
 
-    init(_ connection: MacConnection) {
-        hosts = connection.hosts
-        port = connection.port
+    init(
+        _ connection: MacConnection,
+        discover: (@Sendable (String) async -> [MacEndpoint])? = { await BonjourDiscovery.find(fingerprint: $0) }
+    ) {
+        endpoints = connection.hosts.map { MacEndpoint(host: $0, port: connection.port) }
         token = connection.token
         fingerprint = connection.fingerprint
         session = Self.makeSession()
+        self.discover = discover
     }
 
     private init(_ link: PairingLink) {
-        hosts = link.hosts
-        port = link.port
+        endpoints = link.hosts.map { MacEndpoint(host: $0, port: link.port) }
         token = nil
         fingerprint = link.fingerprint
         session = Self.makeSession()
+        discover = nil
     }
 
     deinit { session.finishTasksAndInvalidate() }
@@ -207,10 +342,12 @@ final class MacClient: MacAPI {
 
     /// One request to one address. Whatever it answers counts, errors included.
     private func ask(
-        _ host: String, _ method: String, _ path: String, headers: [String: String] = [:],
+        _ endpoint: MacEndpoint, _ method: String, _ path: String, headers: [String: String] = [:],
         body: Data? = nil, token: String? = nil
     ) async -> Outcome {
-        guard let url = Self.url(host: host, port: port, path: path) else { return .none(.none) }
+        guard let url = Self.url(host: endpoint.host, port: endpoint.port, path: path) else {
+            return .none(.none)
+        }
         var request = URLRequest(url: url)
         request.httpMethod = method
         request.httpBody = body
@@ -224,32 +361,55 @@ final class MacClient: MacAPI {
         return .answered(data, http)
     }
 
-    /// Sent to the address that worked last. When there is none, or it stopped answering, all of
-    /// them are asked for something harmless first, so a one-time code is only ever sent once.
+    /// Races the preferred address first (300 ms head start) alongside the saved addresses so a
+    /// stale Wi-Fi IP fails over quickly instead of stalling for 8 s. Falls back to Bonjour
+    /// rediscovery if every saved address is unreachable.
     private func request(
         _ method: String, _ path: String, headers: [String: String] = [:], body: Data? = nil
     ) async throws(APIError) -> (Data, HTTPURLResponse) {
-        func send(to host: String) async throws(APIError) -> (Data, HTTPURLResponse)? {
-            guard case .answered(let data, let response) = await ask(
-                host, method, path, headers: headers, body: body, token: token)
-            else { return nil }
-            try Self.check(response, data)
-            return (data, response)
-        }
-        if let host = preference.current {
-            if let answer = try await send(to: host) { return answer }
-            if Task.isCancelled { throw .unreachable }
-            preference.remember(nil)
-        }
-        let host = try await HostRace.winner(of: hosts) { [self] host in
-            // Without a token the Mac says no, which is answer enough.
-            switch await ask(host, "GET", "sync") {
-            case .answered: .right
-            case .none(let answer): answer
+        func send(to endpoint: MacEndpoint) async throws(APIError) -> (Data, HTTPURLResponse) {
+            switch await ask(endpoint, method, path, headers: headers, body: body, token: token) {
+            case .answered(let data, let response):
+                try Self.check(response, data)
+                return (data, response)
+            case .none(.wrongComputer):
+                throw .wrongComputer
+            case .none:
+                throw .unreachable
             }
-        }.get()
-        guard let answer = try await send(to: host) else { throw .unreachable }
-        preference.remember(host)
+        }
+        func probe(_ candidates: [MacEndpoint]) async -> Result<MacEndpoint, APIError> {
+            await HostRace.winner(of: candidates) { [self] endpoint in
+                // Without a token the Mac says no, which is answer enough.
+                switch await ask(endpoint, "GET", "sync") {
+                case .answered: .right
+                case .none(let answer): answer
+                }
+            }
+        }
+
+        let ordered = preference.ordered(endpoints)
+        let chosen: MacEndpoint
+        switch await probe(ordered) {
+        case .success(let winner):
+            chosen = winner
+        case .failure(.unreachable):
+            if let discover, !Task.isCancelled {
+                let fresh = await discover(fingerprint).filter { !ordered.contains($0) }
+                if !fresh.isEmpty {
+                    chosen = try await probe(fresh).get()
+                    break
+                }
+            }
+            preference.remember(nil)
+            throw .unreachable
+        case .failure(let error):
+            preference.remember(nil)
+            throw error
+        }
+
+        let answer = try await send(to: chosen)
+        preference.remember(chosen)
         return answer
     }
 

@@ -466,7 +466,12 @@ def test_interviews_carry_their_talking_points(
     add_application(client, status="Applied", archived_jd_markdown=jd)
     rows = phone.get("/mobile/v1/sync", headers=pair(client, phone)).json()["applications"]
     points = {p["keyword"]: p for p in rows[0]["brief"]["points"]}
-    assert points["Rust"] == {"keyword": "Rust", "coverage": "missing", "evidence": None}
+    assert points["Rust"] == {
+        "keyword": "Rust",
+        "coverage": "missing",
+        "evidence": None,
+        "evidences": [],
+    }
     assert points["Kafka"]["coverage"] == "shown" and "Kafka" in points["Kafka"]["evidence"]
     assert rows[1]["brief"] is None and rows[1]["sample"] is False
 

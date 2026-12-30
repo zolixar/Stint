@@ -42,7 +42,9 @@ class MobileTalkingPoint(BaseModel):
     keyword: str
     coverage: Coverage
     evidence: str | None
-    """The line of the resume that shows it. None when it is missing."""
+    """The first line of the resume that shows it. None when it is missing."""
+    evidences: list[str] = Field(default_factory=list)
+    """All lines of the resume that show it, up to a concise waiting-room list."""
 
 
 class MobileBrief(BaseModel):

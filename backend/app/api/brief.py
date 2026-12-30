@@ -61,23 +61,32 @@ def _safe_filename(company: str) -> str:
     return f"brief-{slug or 'application'}.pdf"
 
 
-def _built(settings: Settings, application_id: int, data: dict[str, Any]) -> tuple[str, bytes]:
-    """The PDF for this content and its fingerprint. Built once and kept until the content or
-    the template changes."""
+def _cache_key(data: dict[str, Any]) -> str:
     digest = hashlib.sha256(BRIEF_TEMPLATE.read_bytes())
     digest.update(json.dumps(data, sort_keys=True).encode())
-    key = digest.hexdigest()
+    return digest.hexdigest()
+
+
+def _built(settings: Settings, application_id: int, data: dict[str, Any], key: str) -> bytes:
+    """The PDF for this content. Built once and kept until the content or the template changes."""
     folder = settings.data_dir / "briefs"
     out = folder / f"application-{application_id}-{key[:16]}.pdf"
-    try:
-        return key, out.read_bytes()
-    except OSError:
-        compile_typst(data, out, settings, template=BRIEF_TEMPLATE)
-    pdf = out.read_bytes()
-    for old in brief_files(settings, application_id):
-        if old != out:
-            old.unlink(missing_ok=True)
-    return key, pdf
+    for attempt in range(2):
+        try:
+            return out.read_bytes()
+        except OSError:
+            compile_typst(data, out, settings, template=BRIEF_TEMPLATE)
+            try:
+                pdf = out.read_bytes()
+            except OSError:
+                if attempt == 1:
+                    raise
+                continue
+            for old in brief_files(settings, application_id):
+                if old != out:
+                    old.unlink(missing_ok=True)
+            return pdf
+    raise AssertionError("unreachable")
 
 
 @router.get("/{application_id}/brief.pdf", response_class=FileResponse)
@@ -103,7 +112,7 @@ def brief_pdf(
         ],
         "jd": brief.jd_markdown,
     }
-    key, pdf = _built(settings, application_id, data)
+    key = _cache_key(data)
     headers = {
         **PDF_HEADERS,
         "ETag": f'"{key}"',
@@ -112,4 +121,5 @@ def brief_pdf(
     }
     if etag_matches(if_none_match, headers["ETag"]):
         return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
+    pdf = _built(settings, application_id, data, key)
     return Response(pdf, media_type="application/pdf", headers=headers)

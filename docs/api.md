@@ -57,12 +57,24 @@ The main API listens on `http://127.0.0.1:8000` in the documented setup. It has 
 
 ## Phone API
 
-Turn on phone access to start the separate HTTPS server on port `8010`. Every route except pairing requires a device bearer token. The server turns away requests with an `Origin`, which browsers send and the app doesn't, names other than its own addresses, and bodies over 64 KB. Five wrong codes end a pairing code. See the [phone API implementation](../backend/app/mobile_app.py) and [sync models](../backend/app/schemas/mobile.py).
+Turn on phone access to start the separate HTTPS server on port `8010` (advertising `_stint._tcp` via Bonjour on macOS so paired phones survive DHCP IP changes while still pinning the exact leaf certificate). Every route except pairing requires a device bearer token. The server turns away requests with an `Origin`, which browsers send and the app doesn't, names other than its own addresses, and bodies over 64 KB (returning a uniform `413` error body). Five wrong codes end a pairing code. See the [phone API implementation](../backend/app/mobile_app.py) and [sync models](../backend/app/schemas/mobile.py).
 
 | Method | Path | What it does |
 |---|---|---|
 | `POST` | `/mobile/v1/pair` | Exchange one-time code for a per-device bearer token |
-| `GET` | `/mobile/v1/sync` | Applications, documents, history, and the brief of each one at the interview stage. Returns `304` if unchanged (`If-None-Match`) |
+| `GET` | `/mobile/v1/sync` | Applications, documents, history, and the brief (with up to 3 evidence lines per keyword) of each one at the interview stage. Returns `304` if unchanged (`If-None-Match`) |
 | `GET` | `/mobile/v1/pdfs/{sha256}` | Fetch a linked PDF by content hash, or `404` if bytes changed/removed |
 | `PATCH` | `/mobile/v1/applications/{id}` | Update status or follow-up date. Returns `409` on status conflict |
 | `DELETE` | `/mobile/v1/device` | Unpair this phone |
+
+## Maintenance CLI
+
+Run from `backend/` with `.venv/bin/python -m app.cli`:
+
+| Command | What it does |
+|---|---|
+| `seed [path] [--name ...] [--demo]` | Load a resume JSON file as a master resume (optionally with demo applications) |
+| `openapi` | Print the main API OpenAPI JSON schema (used by `web/pnpm gen:api`) |
+| `backup <archive.tar.gz>` | Save an online SQLite snapshot plus `pdfs/`, `library/`, `snapshots/`, and `tailoring.json` (excludes private keys and logs) |
+| `restore <archive.tar.gz> [--force]` | Safely validate and restore a backup archive into `STINT_DATA_DIR` |
+| `gc [--apply]` | Verify SHA-256 hashes of referenced artifacts and report (or with `--apply`, prune) unreferenced files |

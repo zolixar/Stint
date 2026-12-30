@@ -14,40 +14,49 @@ type Provider = TailoringStatus["provider"];
 export function TailoringSettings({ status }: { status: TailoringStatus }) {
   const [choice, setChoice] = useState<Provider>(suggester(status));
   const [replacing, setReplacing] = useState(false);
+  const [removedNotice, setRemovedNotice] = useState<string | null>(null);
   const askKey = status.openai_key === null || replacing;
 
-  const option = (value: Provider, title: string, text: ReactNode, more?: ReactNode) => (
-    <div className="border-b border-rule py-4">
-      <label className="flex cursor-pointer gap-3">
-        <input
-          type="radio"
-          name="provider"
-          value={value}
-          checked={choice === value}
-          onChange={() => setChoice(value)}
-          className="mt-1 size-4 shrink-0 accent-ink"
-        />
-        <span>
-          <span className="font-semibold">{title}</span>
-          <span className="mt-0.5 block max-w-prose text-graphite">{text}</span>
-        </span>
-      </label>
-      {choice === value && more && <div className="mt-3 max-w-lg pl-7">{more}</div>}
-    </div>
-  );
+  const option = (value: Provider, title: string, text: ReactNode, more?: ReactNode) => {
+    const selected = choice === value;
+    return (
+      <div
+        className={`rounded-[16px] border p-4 transition-colors ${
+          selected ? "border-brand/45 bg-ground/60" : "border-hair-soft bg-ground/25 hover:border-hair"
+        }`}
+      >
+        <label className="flex cursor-pointer gap-3.5">
+          <input
+            type="radio"
+            name="provider"
+            value={value}
+            checked={selected}
+            onChange={() => setChoice(value)}
+            className="mt-1 size-4 shrink-0 accent-[var(--green)]"
+          />
+          <span>
+            <span className="font-display font-semibold text-ink">{title}</span>
+            <span className="mt-0.5 block max-w-prose text-sm text-ink-muted">{text}</span>
+          </span>
+        </label>
+        {selected && more && <div className="mt-3.5 max-w-lg pl-7">{more}</div>}
+      </div>
+    );
+  };
 
   return (
     <>
       <ActionForm
         action={async (prev, form) => {
+          setRemovedNotice(null);
           const state = await chooseTailoring(prev, form);
           if (state?.ok) setReplacing(false);
           return state;
         }}
         aria-label="Wording suggestions"
-        className="mt-4"
+        className="mt-5"
       >
-        <fieldset className="border-t border-rule">
+        <fieldset className="space-y-3">
           <legend className="sr-only">Wording suggestions</legend>
           {option(
             "keywords",
@@ -78,7 +87,7 @@ export function TailoringSettings({ status }: { status: TailoringStatus }) {
                           href="https://platform.openai.com/api-keys"
                           target="_blank"
                           rel="noreferrer"
-                          className="text-blue-pencil"
+                          className="font-medium text-blue-pencil hover:underline"
                         >
                           platform.openai.com
                         </a>
@@ -91,13 +100,13 @@ export function TailoringSettings({ status }: { status: TailoringStatus }) {
               />
             ) : (
               <>
-                <p className="text-graphite">
+                <p className="text-sm text-ink-muted">
                   {status.openai_key === "app"
                     ? "Your key is saved in this Mac's keychain."
                     : "Using the key from Stint's .env file."}{" "}
-                  Model: {status.openai_model}.
+                  Model: <code className="font-mono text-xs text-ink">{status.openai_model}</code>.
                 </p>
-                <button type="button" className="btn-quiet mt-2" onClick={() => setReplacing(true)}>
+                <button type="button" className="btn-quiet mt-2.5" onClick={() => setReplacing(true)}>
                   Use another key
                 </button>
               </>
@@ -108,41 +117,60 @@ export function TailoringSettings({ status }: { status: TailoringStatus }) {
             "A model on this Mac",
             "Runs in a free app called Ollama, so nothing leaves this Mac. It takes a download of several gigabytes and a fairly powerful Mac.",
             status.provider === "ollama" && status.ready ? (
-              <p className="text-graphite">Ollama is running with {status.ollama_model}.</p>
+              <p className="flex items-center gap-2 text-sm text-brand-lift">
+                <span className="pill pill-green">Running</span>
+                <span>{status.ollama_model}</span>
+              </p>
             ) : (
-              <ol className="list-decimal space-y-1.5 pl-5 text-graphite">
+              <ol className="list-decimal space-y-1.5 pl-5 text-sm text-ink-muted">
                 <li>
                   Install Ollama from{" "}
-                  <a href="https://ollama.com/download" target="_blank" rel="noreferrer" className="text-blue-pencil">
+                  <a
+                    href="https://ollama.com/download"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-medium text-blue-pencil hover:underline"
+                  >
                     ollama.com
                   </a>{" "}
                   and open it.
                 </li>
                 <li>
                   In the Terminal app, run{" "}
-                  <code className="font-mono text-sm text-ink select-all">ollama pull {status.ollama_model}</code>
+                  <code className="rounded-[6px] bg-well px-1.5 py-0.5 font-mono text-xs text-ink select-all">
+                    ollama pull {status.ollama_model}
+                  </code>
                 </li>
                 <li>Save this choice.</li>
               </ol>
             ),
           )}
         </fieldset>
-        <div className="mt-4">
+        <div className="mt-5">
           <SubmitButton pending="Saving…">Save</SubmitButton>
         </div>
       </ActionForm>
-      {/* A form of its own, so that Enter in the one above can only ever save. */}
+
       {status.openai_key === "app" && (
         <ActionForm
-          action={() => forgetApiKey()}
+          action={async () => {
+            const state = await forgetApiKey();
+            if (state?.ok) setRemovedNotice(state.ok);
+            return state;
+          }}
           aria-label="Saved API key"
-          className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-rule pt-4"
+          className="mt-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-hair-soft pt-4"
         >
-          <p className="text-sm text-graphite">Your OpenAI key is in this Mac&apos;s keychain.</p>
-          <SubmitButton quiet pending="Removing…">
+          <p className="text-sm text-ink-muted">Your OpenAI key is in this Mac&apos;s keychain.</p>
+          <SubmitButton danger pending="Removing…">
             Remove this key
           </SubmitButton>
         </ActionForm>
+      )}
+      {removedNotice && (
+        <p role="status" className="mt-4 font-display text-sm font-semibold text-brand-lift">
+          {removedNotice}
+        </p>
       )}
     </>
   );

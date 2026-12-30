@@ -15,7 +15,7 @@ export default function SettingsPage() {
   return (
     <div className="max-w-3xl">
       <PageHeader title="Settings" />
-      <Suspense fallback={<p className="mt-8 text-graphite">Loading settings…</p>}>
+      <Suspense fallback={<p className="mt-8 text-sm text-ink-muted">Loading settings…</p>}>
         <Settings />
       </Suspense>
     </div>
@@ -32,7 +32,7 @@ async function Settings() {
   const empty = workspace.resumes === 0 && workspace.applications === 0;
 
   return (
-    <div className="mt-8 space-y-14">
+    <div className="mt-8 space-y-6">
       <Section
         id="wording"
         title="Wording suggestions"
@@ -42,7 +42,7 @@ async function Settings() {
       </Section>
 
       <Section id="tools" title="Tools Stint uses" text="Free programs that run on this Mac.">
-        <ul className="mt-4 divide-y divide-rule border-y border-rule">
+        <ul className="mt-4 divide-y divide-hair-soft">
           {tools
             .filter((t) => t.name in TOOLS)
             .map((t) => (
@@ -56,14 +56,25 @@ async function Settings() {
         title="Your data"
         text={
           <>
-            Everything is in <code className="font-mono text-sm text-ink">{workspace.data_dir}</code> on this Mac.
-            Copy that folder to back it up.
+            Everything is in{" "}
+            <code className="rounded-[6px] bg-well px-1.5 py-0.5 font-mono text-xs text-ink">
+              {workspace.data_dir}
+            </code>{" "}
+            on this Mac. Copy that folder or run{" "}
+            <code className="rounded-[6px] bg-well px-1.5 py-0.5 font-mono text-xs text-ink">
+              python -m app.cli backup
+            </code>{" "}
+            to back it up.
           </>
         }
       >
         {(workspace.sample || empty) && (
-          <ActionForm action={workspace.sample ? removeSample : loadSample} aria-label="Sample data" className="mt-4">
-            <p className="mb-3 max-w-prose text-graphite">
+          <ActionForm
+            action={workspace.sample ? removeSample : loadSample}
+            aria-label="Sample data"
+            className="mt-5 border-t border-hair-soft pt-4"
+          >
+            <p className="mb-3 max-w-prose text-sm text-ink-muted">
               {workspace.sample
                 ? "The sample resume and applications are still in it. Removing them leaves everything you added yourself."
                 : "It's empty. You can fill it with a made-up person's resume and applications to look around."}
@@ -90,11 +101,11 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <section id={id} aria-labelledby={`${id}-heading`} className="scroll-mt-6">
-      <h2 id={`${id}-heading`} className="font-serif text-xl font-semibold">
+    <section id={id} aria-labelledby={`${id}-heading`} className="card-glass scroll-mt-6 p-6">
+      <h2 id={`${id}-heading`} className="heading-section">
         {title}
       </h2>
-      <p className="mt-1 max-w-prose text-graphite">{text}</p>
+      <p className="mt-1.5 max-w-prose text-sm text-ink-muted">{text}</p>
       {children}
     </section>
   );
@@ -108,18 +119,18 @@ const TOOLS: Record<string, { name: string; use: string }> = {
 function Tool({ tool }: { tool: ToolStatus }) {
   const { name, use } = TOOLS[tool.name];
   return (
-    <li className="py-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-        <p className="font-semibold">{name}</p>
-        <p className={`text-sm ${tool.available ? "text-graphite" : "text-red-pencil"}`}>
+    <li className="py-4 first:pt-0 last:pb-0">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <p className="font-display font-semibold text-ink">{name}</p>
+        <span className={tool.available ? "pill pill-green" : "pill pill-red"}>
           {tool.available ? "Installed" : "Missing"}
-        </p>
+        </span>
       </div>
-      <p className="text-graphite">{use}</p>
+      <p className="mt-1 text-sm text-ink-muted">{use}</p>
       {!tool.available && (
-        <p className="mt-2 text-graphite">
-          Run this in the Terminal app, then reload this page:{" "}
-          <code className="mt-1 block w-fit border border-rule bg-sheet px-2.5 py-1.5 font-mono text-sm text-ink select-all">
+        <p className="mt-2 text-xs text-ink-muted">
+          Run this in the Terminal app, then reload this page:
+          <code className="mt-1.5 block w-fit rounded-[10px] border border-hair bg-ground px-3 py-1.5 font-mono text-xs text-ink select-all">
             {tool.install_hint}
           </code>
         </p>

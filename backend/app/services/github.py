@@ -18,8 +18,9 @@ from urllib.parse import urlsplit
 import httpx
 
 from app.config import Settings
-from app.services.ats import term_pattern
+from app.services.ats import mentions, term_pattern
 from app.services.io import atomic_write_text
+from app.services.lexicon import spellings
 
 API = "https://api.github.com"
 CACHE_TTL = timedelta(hours=6)
@@ -29,7 +30,11 @@ LANGUAGE_FETCH_LIMIT = 20
 _LANGUAGE_ALIASES = {
     "golang": "go",
     "postgres": "plpgsql",
+    "postgresql": "plpgsql",
     "bash": "shell",
+    "node.js": "javascript",
+    "nodejs": "javascript",
+    "react.js": "javascript",
 }
 
 
@@ -234,11 +239,13 @@ def _fetch(
 
 def _language_share(repo: Repo, keyword: str) -> tuple[str, float] | None:
     total = sum(repo.languages.values())
-    wanted = _LANGUAGE_ALIASES.get(keyword.lower(), keyword.lower())
+    wanted = {
+        _LANGUAGE_ALIASES.get(alias.lower(), alias.lower()) for alias in spellings(keyword)
+    }
     for name, size in repo.languages.items():
-        if name.lower() == wanted:
+        if name.lower() in wanted:
             return name, (size / total if total else 0.0)
-    if repo.language and repo.language.lower() == wanted and not repo.languages:
+    if repo.language and repo.language.lower() in wanted and not repo.languages:
         return repo.language, 1.0
     return None
 
@@ -253,21 +260,25 @@ def match_repos(
         matched: list[str] = []
         reasons: list[str] = []
         topics_text = " ".join(t.replace("-", " ").replace("_", " ") for t in repo.topics)
-        prose = f"{repo.name.replace('-', ' ').replace('_', ' ')} {repo.description or ''}"
+        topics_lower = {t.lower() for t in repo.topics}
+        name_text = repo.name.replace("-", " ").replace("_", " ")
+        prose = f"{name_text} {repo.description or ''}"
         for kw in keywords:
+            aliases = spellings(kw)
             # Topics and repo names are predominantly lowercase, so match case-insensitively there.
-            ci_pattern = term_pattern(kw, case_insensitive=True)
-            prose_pattern = term_pattern(kw)
+            ci_patterns = [term_pattern(a, case_insensitive=True) for a in aliases]
             best, why = 0.0, ""
             if share := _language_share(repo, kw):
                 name, fraction = share
                 if fraction >= 0.05:
                     best, why = 3 * min(1.0, fraction * 2), f"{name} is {fraction:.0%} of the code"
-            if best < 2 and (ci_pattern.search(topics_text) or kw.lower() in repo.topics):
+            if best < 2 and (
+                any(p.search(topics_text) for p in ci_patterns)
+                or any(a.lower() in topics_lower for a in aliases)
+            ):
                 best, why = 2.0, f"tagged {kw}"
             if best < 1.5 and (
-                prose_pattern.search(prose)
-                or ci_pattern.search(repo.name.replace("-", " ").replace("_", " "))
+                mentions(prose, kw) or any(p.search(name_text) for p in ci_patterns)
             ):
                 best, why = 1.5, f"mentions {kw}"
             if best:

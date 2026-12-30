@@ -19,7 +19,7 @@ export function generateMetadata({
 export default function BriefPage({ params }: PageProps<"/applications/[id]/brief">) {
   return (
     <div className="max-w-5xl">
-      <Suspense fallback={<p className="text-graphite">Preparing the brief…</p>}>
+      <Suspense fallback={<p className="text-sm text-ink-muted">Preparing the brief…</p>}>
         <BriefView params={params} />
       </Suspense>
     </div>
@@ -51,15 +51,15 @@ async function BriefView({ params }: { params: Promise<{ id: string }> }) {
           </a>
         }
       >
-        <p className="text-lg">
+        <p className="font-display text-base font-medium text-ink">
           {brief.role} at {brief.company}
         </p>
-        <p className="mt-1 text-sm">
+        <p className="mt-1 text-sm text-ink-muted">
           {brief.applied_at && `Applied ${formatDate(brief.applied_at)}. `}
           {brief.version_id && (
             <>
               Compared with{" "}
-              <Link href={`/versions/${brief.version_id}`} className="text-blue-pencil">
+              <Link href={`/versions/${brief.version_id}`} className="font-medium text-blue-pencil hover:underline">
                 the resume you made for this job
               </Link>
               .
@@ -69,15 +69,15 @@ async function BriefView({ params }: { params: Promise<{ id: string }> }) {
       </PageHeader>
 
       {brief.notes.length > 0 && (
-        <ul className="mt-4 space-y-1 text-sm text-amber">
+        <ul className="card-glass card-glass-warn mt-6 space-y-1.5 p-4 text-sm text-amber">
           {brief.notes.map((n) => (
             <li key={n}>{n}</li>
           ))}
         </ul>
       )}
 
-      <div className="mt-10 grid gap-12 lg:grid-cols-[1fr_18rem]">
-        <div className="space-y-10">
+      <div className="mt-8 grid items-start gap-6 lg:grid-cols-[1fr_19rem]">
+        <div className="space-y-5">
           {hasRequirements ? (
             <>
               <Group
@@ -102,53 +102,56 @@ async function BriefView({ params }: { params: Promise<{ id: string }> }) {
                 <Group
                   title={brief.version_id ? "On the resume you sent" : "In your resume"}
                   lede="Expect questions about each. Know the story behind every line."
-                  tone="ink"
+                  tone="green"
                   items={shown}
                 />
               )}
             </>
           ) : (
-            <p className="max-w-prose text-graphite">
-              {brief.jd_markdown
-                ? "Stint looks for technical terms and the skills in your resume, and found none in this description."
-                : "Save the job description on the application page first. Stint compares your resume with it."}
-            </p>
+            <div className="card-glass p-6">
+              <p className="max-w-prose text-ink-muted">
+                {brief.jd_markdown
+                  ? "Stint looks for technical terms and the skills in your resume, and found none in this description."
+                  : "Save the job description on the application page first. Stint compares your resume with it."}
+              </p>
+            </div>
           )}
         </div>
 
-        <aside className="space-y-10">
+        <aside className="space-y-5">
           {brief.jd_markdown && (
-            <section aria-labelledby="repos">
-              <h2 id="repos" className="font-serif text-xl font-semibold">
+            <section aria-labelledby="repos" className="card-glass p-5">
+              <h2 id="repos" className="heading-card">
                 Projects to mention
               </h2>
-              <Suspense fallback={<p className="mt-2 text-sm text-graphite">Checking GitHub…</p>}>
+              <Suspense fallback={<p className="mt-2 text-sm text-ink-muted">Checking GitHub…</p>}>
                 <GitHubMatches applicationId={id} />
               </Suspense>
             </section>
           )}
-          <section aria-labelledby="timeline">
-            <h2 id="timeline" className="font-serif text-xl font-semibold">
+          <section aria-labelledby="timeline" className="card-glass p-5">
+            <h2 id="timeline" className="heading-card">
               Email so far
             </h2>
             {brief.timeline.length ? (
-              <ol className="mt-3 space-y-2 text-sm">
+              <ol className="mt-3 divide-y divide-hair-soft text-sm">
                 {brief.timeline.map((t, i) => (
-                  <li key={i}>
-                    <span className="text-graphite">{formatDate(t.received_at)}:</span> {t.subject}
+                  <li key={i} className="py-2 first:pt-0 last:pb-0">
+                    <span className="font-mono text-xs text-ink-faint tabular">{formatDate(t.received_at)}</span>
+                    <p className="mt-0.5 text-ink">{t.subject}</p>
                   </li>
                 ))}
               </ol>
             ) : (
-              <p className="mt-2 text-sm text-graphite">None in Stint.</p>
+              <p className="mt-2 text-sm text-ink-muted">None in Stint.</p>
             )}
           </section>
         </aside>
       </div>
 
       {brief.jd_markdown && (
-        <details className="mt-12 border-t border-rule pt-6">
-          <summary className="cursor-pointer font-serif text-xl font-semibold">
+        <details className="card-glass mt-6 p-6">
+          <summary className="cursor-pointer font-display text-base font-semibold text-ink">
             Job description
           </summary>
           <div className="mt-4">
@@ -160,7 +163,11 @@ async function BriefView({ params }: { params: Promise<{ id: string }> }) {
   );
 }
 
-const TONE = { red: "border-red-pencil", blue: "border-blue-pencil", ink: "border-ink" } as const;
+const GROUP_STYLE = {
+  red: { card: "card-glass-danger", pill: "pill-red", dot: "var(--red)" },
+  blue: { card: "", pill: "pill-blue", dot: "var(--cat-blue)" },
+  green: { card: "card-glass-accent", pill: "pill-green", dot: "var(--green)" },
+} as const;
 
 function Group({
   title,
@@ -170,27 +177,32 @@ function Group({
 }: {
   title: string;
   lede: string;
-  tone: keyof typeof TONE;
+  tone: keyof typeof GROUP_STYLE;
   items: Requirement[];
 }) {
+  const s = GROUP_STYLE[tone];
   return (
-    <section aria-label={title} className={`border-l-2 pl-5 ${TONE[tone]}`}>
-      <h2 className="font-serif text-xl font-semibold">
-        {title} <span className="font-sans text-base font-normal text-graphite">{items.length || ""}</span>
-      </h2>
-      <p className="mt-1 max-w-prose text-sm text-graphite">{lede}</p>
+    <section aria-label={title} className={`card-glass p-6 ${items.length > 0 ? s.card : ""}`}>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="heading-section flex items-center gap-2.5">
+          <span aria-hidden className="size-2.5 rounded-full" style={{ background: s.dot }} />
+          {title}
+        </h2>
+        {items.length > 0 && <span className={`pill ${s.pill} tabular`}>{items.length}</span>}
+      </div>
+      <p className="mt-1.5 max-w-prose text-sm text-ink-muted">{lede}</p>
       {items.length > 0 && (
-        <ul className="mt-4 space-y-3">
+        <ul className="mt-4 divide-y divide-hair-soft">
           {items.map((r) => (
-            <li key={r.keyword}>
-              <span className="font-semibold">{r.keyword}</span>
+            <li key={r.keyword} className="py-3 first:pt-0 last:pb-0">
+              <span className="font-display text-sm font-bold text-ink">{r.keyword}</span>
               {r.evidence.slice(0, 2).map((e) => (
-                <p key={`${e.where}-${e.ref}`} className="mt-0.5 font-serif text-[0.95rem] leading-relaxed">
+                <p key={`${e.where}-${e.ref}`} className="mt-1 text-[0.92rem] leading-relaxed text-ink-muted">
                   {e.text}
                 </p>
               ))}
               {r.evidence.length > 2 && (
-                <p className="text-xs text-graphite">and {plural(r.evidence.length - 2, "more line")}</p>
+                <p className="mt-1 text-xs text-ink-faint">and {plural(r.evidence.length - 2, "more line")}</p>
               )}
             </li>
           ))}

@@ -29,7 +29,13 @@ from app.models import (
     utcnow,
 )
 from app.schemas.email import ChangeRead, SyncReportRead, new_report
-from app.services.email.classify import RULES, Classification, MailMessage, classify
+from app.services.email.classify import (
+    ASSESSMENT_DOMAINS,
+    RULES,
+    Classification,
+    MailMessage,
+    classify,
+)
 from app.services.email.match import Match, match_application
 from app.services.io import atomic_write_text
 
@@ -166,7 +172,9 @@ class OtherMail:
 
     def __init__(self, data_dir: Path, provider: str) -> None:
         self._file = data_dir / "cache" / "mail" / f"{provider}.json"
-        rules = "\n".join(f"{status} {pattern.pattern}" for status, _, pattern in RULES)
+        rules = "\n".join(
+            [*(f"{status} {pattern.pattern}" for status, _, pattern in RULES), *ASSESSMENT_DOMAINS]
+        )
         self._rules = hashlib.sha256(rules.encode()).hexdigest()[:16]
 
     def load(self) -> list[str]:

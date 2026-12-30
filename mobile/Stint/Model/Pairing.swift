@@ -30,9 +30,12 @@ struct PairingLink: Equatable, Identifiable, Sendable {
               fingerprint.wholeMatch(of: /[0-9a-f]{64}/) != nil,
               let code = values("code").first
         else { return nil }
-        // Host names, IPv4 and IPv6 addresses. A name with a colon in it is none of these.
+        // Host names, IPv4 and unscoped IPv6 addresses. Zone IDs (`%`) and ports are rejected.
         let hosts = values("host").filter {
-            $0.contains(":") ? IPv6Address($0) != nil : $0.wholeMatch(of: /[A-Za-z0-9.\-]+/) != nil
+            if $0.contains(":") {
+                return !$0.contains("%") && IPv6Address($0) != nil
+            }
+            return $0.wholeMatch(of: /[A-Za-z0-9.\-]+/) != nil
         }
         guard !hosts.isEmpty else { return nil }
         self.name = values("name").first ?? "your Mac"

@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Testing
 
@@ -72,6 +73,26 @@ struct JSONTests {
         #expect(app.brief?.points.last?.evidence == "Built it on Kafka.")
         // An older Stint on the Mac sends neither.
         #expect(!application().isSample)
+        #expect(app.brief?.points.last?.evidenceLines == ["Built it on Kafka."])
+    }
+
+    @Test func readsMultipleEvidencesAndSearchesOffline() throws {
+        let json = """
+            {"id": 9, "company": "Quayside", "role": "Engineer", "status": "Interview", "job_url": null,
+             "description": "Build low-latency gRPC backends in Go.", "applied_at": null,
+             "next_follow_up_at": null, "last_email_at": null,
+             "updated_at": "2026-12-19T22:29:11Z", "documents": [], "history": [],
+             "brief": {"notes": ["Ask about on-call rotation."], "points": [
+                {"keyword": "Kafka", "coverage": "shown", "evidence": "First line.",
+                 "evidences": ["First line.", "Second Kafka line."]}]}}
+            """
+        let app = try StintJSON.decoder.decode(JobApplication.self, from: Data(json.utf8))
+        #expect(app.brief?.points.first?.evidenceLines == ["First line.", "Second Kafka line."])
+        #expect(app.matches(search: "grpc"))
+        #expect(app.matches(search: "kafka"))
+        #expect(app.matches(search: "Second Kafka"))
+        #expect(app.matches(search: "on-call"))
+        #expect(!app.matches(search: "Rust"))
     }
 
     @Test func aResumeFromStintSaysWhatItIs() {
@@ -115,10 +136,11 @@ struct PairingLinkTests {
         #expect(parseLink(query.replacingOccurrences(of: "FP", with: fingerprint)) == nil)
     }
 
-    @Test func acceptsIPv6Hosts() throws {
+    @Test func acceptsIPv6HostsAndRefusesScopedZoneIDs() throws {
         let link = try #require(parseLink(
             "v=1&name=Mac&host=fe80::1&host=2001:db8::1&port=8010&fp=\(fingerprint)&code=x"))
         #expect(link.hosts == ["fe80::1", "2001:db8::1"])
+        #expect(parseLink("v=1&host=fe80::1%25en0&port=8010&fp=\(fingerprint)&code=x") == nil)
     }
 
     @Test func aNameWithAPortInItIsNoAddress() {
@@ -168,6 +190,33 @@ struct MacAddressTests {
         }
         #expect(found == .failure(.wrongComputer))
         #expect(await HostRace.winner(of: ["a", "b"], headStart: .zero) { _ in .none } == .failure(.unreachable))
+    }
+}
+
+struct CertificatePinTests {
+    @Test func acceptsMatchingFingerprintAndRejectsMismatch() {
+        let certBytes = Data("pinned-leaf-certificate".utf8)
+        let fp = SHA256.hash(data: certBytes).hex
+        let pin = CertificatePin(fingerprint: fp.uppercased())
+        #expect(pin.matches(certificateData: certBytes))
+        #expect(!pin.didReject)
+
+        let otherPin = CertificatePin(fingerprint: fp)
+        #expect(!otherPin.matches(certificateData: Data("different-leaf".utf8)))
+        #expect(otherPin.didReject)
+    }
+
+    @Test func refusesHTTPRedirects() async {
+        let pin = CertificatePin(fingerprint: String(repeating: "0", count: 64))
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.finishTasksAndInvalidate() }
+        let url = URL(string: "https://127.0.0.1:8010/mobile/v1/sync")!
+        let task = session.dataTask(with: url)
+        let response = HTTPURLResponse(url: url, statusCode: 302, httpVersion: nil, headerFields: nil)!
+        let next = URLRequest(url: URL(string: "https://evil.example/")!)
+        let redirected = await pin.urlSession(
+            session, task: task, willPerformHTTPRedirection: response, newRequest: next)
+        #expect(redirected == nil)
     }
 }
 

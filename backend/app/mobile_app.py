@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import ipaddress
+import re
 import secrets
 import threading
 import time
@@ -51,6 +52,14 @@ LAST_SEEN_EVERY = timedelta(seconds=60)
 """Often enough for "last synced", without a write for every request."""
 
 
+_BRACKET_HOST = re.compile(r"^\[([0-9a-fA-F:]+)\](?::\d+)?$")
+
+
+class _BodyTooLarge(HTTPException):
+    def __init__(self, message: str) -> None:
+        super().__init__(status.HTTP_413_CONTENT_TOO_LARGE, message)
+
+
 class PhoneOnly:
     """Turns away what the Stint app on a phone never sends, before anything reads it.
 
@@ -63,11 +72,29 @@ class PhoneOnly:
         self.bind_host = bind_host.lower()
 
     def _knows(self, host: str) -> bool:
-        name = host.rsplit(":", 1)[0] if host.count(":") == 1 else host
+        if not host:
+            return False
         if host.startswith("["):
-            name = host[1:].split("]", 1)[0]
+            match = _BRACKET_HOST.fullmatch(host)
+            if not match:
+                return False
+            name = match.group(1)
+        elif host.count(":") == 1:
+            name, port = host.rsplit(":", 1)
+            if not port.isdecimal():
+                return False
+        elif ":" in host:
+            return False
+        else:
+            name = host
         name = name.lower().rstrip(".")
-        if name == "localhost" or name.endswith(".local") or name == self.bind_host:
+        if not name:
+            return False
+        if (
+            name == "localhost"
+            or (name.endswith(".local") and len(name) > len(".local"))
+            or name == self.bind_host
+        ):
             return True
         try:
             ipaddress.ip_address(name)
@@ -101,7 +128,7 @@ class PhoneOnly:
             message = await receive()
             size += len(message.get("body", b""))
             if size > MAX_BODY_BYTES:  # sent in pieces, without saying how much it would be
-                raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, too_large)
+                raise _BodyTooLarge(too_large)
             return message
 
         await self.app(scope, limited, send)
@@ -264,6 +291,11 @@ def create_mobile_app(engine: Engine, pairings: Pairings, settings: Settings) ->
     app.state.engine = engine
     app.state.settings = settings
     app.add_middleware(PhoneOnly, bind_host=settings.mobile_host)
+
+    @app.exception_handler(_BodyTooLarge)
+    async def _too_large(_: object, exc: _BodyTooLarge) -> JSONResponse:
+        return error_response(status.HTTP_413_CONTENT_TOO_LARGE, "too_large", str(exc.detail))
+
     pair_rate = _Rate(PAIR_ATTEMPTS, PAIR_WINDOW_S)
 
     @app.post("/mobile/v1/pair", response_model=PairResponse)

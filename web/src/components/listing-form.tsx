@@ -35,12 +35,12 @@ export function LinkStart() {
           autoComplete="off"
           className="field min-w-0 flex-1 basis-48"
         />
-        <button type="submit" className="btn min-h-[2.4rem]" disabled={pending}>
+        <button type="submit" className="btn" disabled={pending}>
           {pending ? "Opening…" : "Add this job"}
         </button>
       </div>
-      <p className="mt-2 text-sm">
-        <Link href="/applications/new" className="text-blue-pencil">
+      <p className="mt-2 text-xs">
+        <Link href="/applications/new" className="font-medium text-blue-pencil hover:underline">
           Or type it in
         </Link>
       </p>
@@ -69,7 +69,6 @@ export function ListingForm({ link: given }: { link: string }) {
         return;
       }
       const found = res.listing;
-      // Never empty a field you've already filled in.
       setValues((v) => ({
         company: found.company ?? v.company,
         role: found.role ?? v.role,
@@ -88,7 +87,6 @@ export function ListingForm({ link: given }: { link: string }) {
       );
     });
 
-  // Arriving from the guide with a link: read it without asking for another click.
   const readGiven = useEffectEvent(read);
   const started = useRef(false);
   useEffect(() => {
@@ -109,11 +107,11 @@ export function ListingForm({ link: given }: { link: string }) {
         setNote(null);
         setError(null);
       }}
-      className="mt-8 space-y-6"
+      className="card-glass mt-7 space-y-6 p-6"
       aria-label="New application"
     >
       <div>
-        <div className="flex flex-wrap items-end gap-2">
+        <div className="flex flex-wrap items-end gap-2.5">
           <TextField
             label="Link to the listing"
             name="job_url"
@@ -122,7 +120,6 @@ export function ListingForm({ link: given }: { link: string }) {
             value={link}
             onChange={(e) => setLink(e.target.value)}
             onKeyDown={(e) => {
-              // Enter here means "read this link", not "add the job".
               if (e.key !== "Enter" || !link.trim()) return;
               e.preventDefault();
               read();
@@ -131,7 +128,7 @@ export function ListingForm({ link: given }: { link: string }) {
           />
           <button
             type="button"
-            className="btn-quiet min-h-[2.4rem]"
+            className="btn-quiet min-h-[2.5rem]"
             disabled={reading || !link.trim()}
             aria-busy={reading}
             onClick={read}
@@ -142,13 +139,13 @@ export function ListingForm({ link: given }: { link: string }) {
         {error ? (
           <FormError>{error}</FormError>
         ) : (
-          <p role="status" className={`mt-1.5 text-sm ${note ? "text-blue-pencil" : "text-graphite"}`}>
+          <p role="status" className={`mt-2 text-xs ${note ? "font-medium text-brand-lift" : "text-ink-muted"}`}>
             {note ?? "Stint opens the page to read it, and keeps a copy in case it's taken down."}
           </p>
         )}
       </div>
 
-      <div className="grid gap-x-5 gap-y-6 sm:grid-cols-2">
+      <div className="grid gap-x-5 gap-y-5 sm:grid-cols-2">
         <TextField label="Company" name="company" required value={values.company} onChange={set("company")} />
         <TextField label="Role" name="role" required value={values.role} onChange={set("role")} />
       </div>
@@ -167,9 +164,11 @@ export function ListingForm({ link: given }: { link: string }) {
           </option>
         ))}
       </SelectField>
-      <SubmitButton pending="Adding…" disabled={reading}>
-        Add job
-      </SubmitButton>
+      <div className="pt-1">
+        <SubmitButton pending="Adding…" disabled={reading}>
+          Add job
+        </SubmitButton>
+      </div>
     </ActionForm>
   );
 }

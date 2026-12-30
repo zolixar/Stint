@@ -16,6 +16,16 @@ import {
 import { formatDate, relativeDays } from "@/lib/format";
 import { nextStep } from "@/lib/next-step";
 
+const STAGE_DOT: Record<ApplicationStatus, string> = {
+  Saved: "var(--cat-slate)",
+  Applied: "var(--cat-blue)",
+  OA: "var(--cat-purple)",
+  Interview: "var(--amber)",
+  Offer: "var(--green)",
+  Ghosted: "var(--ink-faint)",
+  Rejected: "var(--cat-coral)",
+};
+
 /** Every application by stage, each with the one thing it needs next. */
 export function PipelineList({
   applications,
@@ -42,9 +52,9 @@ export function PipelineList({
   const byStatus = groupByStatus(filtered);
 
   return (
-    <div className="mt-10">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rule pb-4">
-        <div className="flex flex-wrap items-center gap-3">
+    <div className="mt-8">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-4">
           <label className="sr-only" htmlFor={filterId}>
             Filter applications
           </label>
@@ -54,31 +64,38 @@ export function PipelineList({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Filter by company or role…"
-            className="field w-64 text-sm"
+            className="field field-pill w-64 text-sm sm:w-72"
           />
           {closedCount > 0 && (
-            <label className="flex cursor-pointer items-center gap-2 text-sm text-graphite">
-              <input
-                type="checkbox"
-                checked={hideClosed}
-                onChange={(e) => setHideClosed(e.target.checked)}
-                className="size-3.5 accent-ink"
-              />
-              Hide closed ({closedCount})
-            </label>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={hideClosed}
+              onClick={() => setHideClosed((v) => !v)}
+              className="inline-flex cursor-pointer items-center gap-2.5 text-sm text-ink-muted hover:text-ink"
+            >
+              <span className="switch-control" data-checked={hideClosed ? "true" : "false"} aria-hidden>
+                <span className="switch-thumb" />
+              </span>
+              <span className="font-display font-medium">
+                Hide closed <span className="tabular text-ink-faint">({closedCount})</span>
+              </span>
+            </button>
           )}
         </div>
         {(needle || hideClosed) && (
-          <p className="text-sm text-graphite">
+          <p className="pill tabular">
             Showing {filtered.length} of {applications.length}
           </p>
         )}
       </div>
 
       {filtered.length === 0 ? (
-        <p className="mt-8 text-graphite">No applications match.</p>
+        <div className="card-glass mt-6 p-8 text-center">
+          <p className="text-ink-muted">No applications match.</p>
+        </div>
       ) : (
-        <div className="mt-10 space-y-12">
+        <div className="mt-6 space-y-5">
           {STATUSES.filter((s) => byStatus.get(s)!.length > 0).map((s) => (
             <StageGroup key={s} status={s} rows={byStatus.get(s)!} hasResume={hasResume} now={now} />
           ))}
@@ -102,58 +119,86 @@ function StageGroup({
   const closed = CLOSED_STATUSES.has(status);
   const headingId = `stage-${status}`;
   return (
-    <section aria-labelledby={headingId} className={closed ? "text-graphite" : undefined}>
-      <h2 id={headingId} className="scroll-mt-6 font-serif text-xl font-semibold text-ink">
-        {STATUS_LABEL[status]}{" "}
-        <span className="font-sans text-base font-normal text-graphite">{rows.length}</span>
-      </h2>
-      <table className="mt-3 w-full table-fixed border-collapse text-left">
+    <section
+      aria-labelledby={headingId}
+      className={`card-glass p-5 sm:p-6 ${status === "Offer" ? "card-glass-accent" : ""} ${
+        closed ? "opacity-85" : ""
+      }`}
+    >
+      <div className="flex items-center justify-between gap-3 pb-3">
+        <h2 id={headingId} className="heading-section flex scroll-mt-6 items-center gap-2.5">
+          <span
+            aria-hidden
+            className="size-2.5 rounded-full"
+            style={{ background: STAGE_DOT[status] }}
+          />
+          {STATUS_LABEL[status]}
+        </h2>
+        <span className="pill tabular">{rows.length}</span>
+      </div>
+      <table className="w-full table-fixed border-collapse text-left">
         <colgroup>
           <col />
-          <col className="hidden w-32 lg:table-column" />
-          <col className="hidden w-52 md:table-column" />
-          <col className="w-48" />
+          <col className="hidden w-28 xl:table-column" />
+          <col className="hidden w-48 lg:table-column" />
+          <col className="w-40" />
         </colgroup>
-        <thead className="sr-only md:not-sr-only">
-          <tr className="border-b border-rule text-sm text-graphite">
-            <th scope="col" className="py-2 pr-4 font-normal">Company and role</th>
-            <th scope="col" className="hidden py-2 pr-4 font-normal lg:table-cell">Applied</th>
-            <th scope="col" className="hidden py-2 pr-4 font-normal md:table-cell">Next step</th>
-            <th scope="col" className="py-2 font-normal">Stage</th>
+        <thead className="sr-only lg:not-sr-only">
+          <tr className="border-y border-hair-soft text-xs font-semibold uppercase tracking-[0.06em] text-ink-faint">
+            <th scope="col" className="py-2.5 pr-4 font-display">
+              Company and role
+            </th>
+            <th scope="col" className="hidden py-2.5 pr-4 font-display xl:table-cell">
+              Applied
+            </th>
+            <th scope="col" className="hidden py-2.5 pr-4 font-display lg:table-cell">
+              Next step
+            </th>
+            <th scope="col" className="py-2.5 font-display">
+              Stage
+            </th>
           </tr>
         </thead>
-        <tbody>
+        <tbody className="divide-y divide-hair-soft">
           {rows.map((a) => {
             const next = nextStep(a, hasResume, now);
             const step = next.step !== "closed" && (
               <Link
                 href={next.href}
-                className={next.late ? "text-red-pencil" : next.step === "wait" ? "text-graphite" : "text-blue-pencil"}
+                className={`inline-flex items-center font-display text-xs font-semibold no-underline hover:underline ${
+                  next.late
+                    ? "pill pill-red"
+                    : next.step === "wait"
+                      ? "text-ink-muted"
+                      : "text-brand-lift"
+                }`}
               >
                 {next.label}
               </Link>
             );
             return (
-              <tr key={a.id} className="border-b border-rule align-top last:border-b-0">
-                <td className="py-3 pr-4">
+              <tr key={a.id} className="align-middle transition-colors hover:bg-well/25">
+                <td className="min-w-0 break-words py-3.5 pr-4">
                   <Link
                     href={`/applications/${a.id}`}
-                    className="font-medium text-ink no-underline hover:underline"
+                    className="font-display text-[0.95rem] font-semibold text-ink no-underline hover:underline"
                   >
                     {a.company}
                   </Link>
-                  <div className="text-sm text-graphite">{a.role}</div>
-                  {step && <div className="mt-1 text-sm md:hidden">{step}</div>}
+                  <div className="mt-0.5 text-sm text-ink-muted">{a.role}</div>
+                  {step && <div className="mt-1.5 lg:hidden">{step}</div>}
                 </td>
-                <td className="hidden py-3 pr-4 text-sm lg:table-cell">
+                <td className="hidden py-3.5 pr-4 text-sm tabular xl:table-cell">
                   {a.applied_at ? (
-                    <span title={formatDate(a.applied_at, now)}>{relativeDays(a.applied_at, now)}</span>
+                    <span className="text-ink-muted" title={formatDate(a.applied_at, now)}>
+                      {relativeDays(a.applied_at, now)}
+                    </span>
                   ) : (
-                    <span className="text-graphite">Not yet</span>
+                    <span className="text-ink-faint">Not yet</span>
                   )}
                 </td>
-                <td className="hidden py-3 pr-4 text-sm md:table-cell">{step}</td>
-                <td className="py-3">
+                <td className="hidden py-3.5 pr-4 lg:table-cell">{step}</td>
+                <td className="py-3.5">
                   <StatusSelect
                     applicationId={a.id}
                     value={a.status}

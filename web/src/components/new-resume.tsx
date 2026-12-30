@@ -25,7 +25,6 @@ export function NewResume({ blank, back }: { blank: boolean; back: { href: strin
   const input = useRef<HTMLInputElement>(null);
   const hint = useId();
 
-  // A file dropped beside the box would otherwise replace the page with the file.
   useEffect(() => {
     const stay = (e: Event) => e.preventDefault();
     window.addEventListener("dragover", stay);
@@ -90,11 +89,11 @@ export function NewResume({ blank, back }: { blank: boolean; back: { href: strin
           actions={
             leaving ? (
               <div role="group" aria-label="Leave without saving" className="flex flex-wrap items-center gap-2">
-                <span className="text-sm text-graphite">What you typed isn&apos;t saved.</span>
+                <span className="text-sm text-ink-muted">What you typed isn&apos;t saved.</span>
                 <button type="button" className="btn-quiet" autoFocus onClick={() => setLeaving(false)}>
                   Keep editing
                 </button>
-                <button type="button" className="btn-quiet" onClick={() => show(null)}>
+                <button type="button" className="btn-danger" onClick={() => show(null)}>
                   Discard it
                 </button>
               </div>
@@ -124,6 +123,7 @@ export function NewResume({ blank, back }: { blank: boolean; back: { href: strin
           checkNow={Boolean(opened.file)}
           onReset={() => show(null)}
           onDirty={setDirty}
+          onEdit={() => setLeaving(false)}
         >
           {opened.unplaced.length > 0 && <Unplaced lines={opened.unplaced} />}
         </ResumeEditor>
@@ -143,48 +143,61 @@ export function NewResume({ blank, back }: { blank: boolean; back: { href: strin
         Your full resume holds everything you&apos;ve done. Stint makes a shorter, better matched version
         from it for each job, so more is better here.
       </PageHeader>
-      <div
-        onDragOver={(e) => {
-          e.preventDefault();
-          setOver(true);
-        }}
-        // Also fires on the way from the box to the text in it.
-        onDragLeave={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false);
-        }}
-        onDrop={onDrop}
-        className={`mt-8 border border-dashed px-6 py-14 text-center ${
-          over ? "border-blue-pencil bg-blue-wash" : "border-graphite bg-sheet"
-        }`}
-      >
-        <p className="font-serif text-xl font-semibold">Drop your resume here as a PDF</p>
-        <p className="mt-4">
-          <button
-            type="button"
-            className="btn"
-            aria-describedby={hint}
-            disabled={reading}
-            aria-busy={reading}
-            onClick={() => input.current?.click()}
-          >
-            {reading ? "Reading your resume…" : "Choose a PDF"}
-          </button>
-        </p>
-        <p id={hint} className="mt-4 text-sm text-graphite">
-          Stint reads it on this Mac and sends it nowhere. You check everything before it&apos;s saved.
-        </p>
-        <input
-          ref={input}
-          type="file"
-          accept=".pdf,application/pdf,.json,application/json"
-          aria-label="Resume file"
-          tabIndex={-1}
-          className="sr-only"
-          onChange={(e) => {
-            open(e.target.files?.[0]);
-            e.target.value = "";
+      <div className={`card-glass mt-8 p-5 ${over ? "card-glass-accent" : ""}`}>
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setOver(true);
           }}
-        />
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false);
+          }}
+          onDrop={onDrop}
+          className={`rounded-[20px] border border-dashed px-6 py-14 text-center transition-colors ${
+            over ? "border-brand bg-brand-tint" : "border-hair bg-ground/50"
+          }`}
+        >
+          <span
+            className="icon-tile mx-auto mb-4 size-11 rounded-[14px]"
+            style={{ "--tile-c": "var(--green)" } as React.CSSProperties}
+          >
+            <svg aria-hidden viewBox="0 0 24 24" className="size-5 fill-none stroke-current stroke-[1.9]">
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M12 16V4m0 0-4 4m4-4 4 4M4 16.5v1A2.5 2.5 0 0 0 6.5 20h11a2.5 2.5 0 0 0 2.5-2.5v-1"
+              />
+            </svg>
+          </span>
+          <p className="heading-section">Drop your resume here as a PDF</p>
+          <p className="mt-4">
+            <button
+              type="button"
+              className="btn"
+              aria-describedby={hint}
+              disabled={reading}
+              aria-busy={reading}
+              onClick={() => input.current?.click()}
+            >
+              {reading ? "Reading your resume…" : "Choose a PDF"}
+            </button>
+          </p>
+          <p id={hint} className="mt-4 text-xs text-ink-muted">
+            Stint reads it on this Mac and sends it nowhere. You check everything before it&apos;s saved.
+          </p>
+          <input
+            ref={input}
+            type="file"
+            accept=".pdf,application/pdf,.json,application/json"
+            aria-label="Resume file"
+            tabIndex={-1}
+            className="sr-only"
+            onChange={(e) => {
+              open(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+          />
+        </div>
       </div>
       {error && <FormError>{error}</FormError>}
       <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -195,7 +208,7 @@ export function NewResume({ blank, back }: { blank: boolean; back: { href: strin
         >
           Type it in instead
         </button>
-        <p className="text-sm text-graphite">A resume you saved from Stint as a .json file works too.</p>
+        <p className="text-sm text-ink-muted">A resume you saved from Stint as a .json file works too.</p>
       </div>
     </div>
   );
@@ -205,19 +218,22 @@ function Unplaced({ lines }: { lines: string[] }) {
   const [shown, setShown] = useState(true);
   if (!shown) return null;
   return (
-    <section aria-labelledby="unplaced" className="mb-10 max-w-3xl border-l-2 border-amber pl-4">
-      <h2 id="unplaced" className="font-semibold">
-        Stint wasn&apos;t sure where these lines go
-      </h2>
-      <p className="mt-0.5 text-sm text-graphite">Copy what matters into a section below.</p>
-      <ul className="mt-3 space-y-1.5 font-serif">
+    <section aria-labelledby="unplaced" className="card-glass card-glass-warn mb-8 max-w-3xl p-5">
+      <div className="flex items-center gap-2">
+        <span className="pill pill-amber pill-rule">Check</span>
+        <h2 id="unplaced" className="heading-card">
+          Stint wasn&apos;t sure where these lines go
+        </h2>
+      </div>
+      <p className="mt-1 text-xs text-ink-muted">Copy what matters into a section below.</p>
+      <ul className="mt-3 space-y-1.5 text-sm text-ink">
         {lines.map((line, i) => (
-          <li key={i} className="select-all">
+          <li key={i} className="select-all rounded-[10px] bg-ground/60 px-3 py-1.5">
             {line}
           </li>
         ))}
       </ul>
-      <button type="button" className="btn-quiet mt-3" onClick={() => setShown(false)}>
+      <button type="button" className="btn-quiet mt-4" onClick={() => setShown(false)}>
         Done with these
       </button>
     </section>

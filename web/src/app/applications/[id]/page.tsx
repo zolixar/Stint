@@ -41,7 +41,7 @@ export function generateMetadata({ params }: PageProps<"/applications/[id]">): P
 export default function ApplicationPage({ params }: PageProps<"/applications/[id]">) {
   return (
     <div className="max-w-5xl">
-      <Suspense fallback={<p className="text-graphite">Loading application…</p>}>
+      <Suspense fallback={<p className="text-sm text-ink-muted">Loading application…</p>}>
         <ApplicationView params={params} />
       </Suspense>
     </div>
@@ -75,9 +75,9 @@ async function ApplicationView({ params }: { params: Promise<{ id: string }> }) 
           />
         }
       >
-        <p className="text-lg">{a.role}</p>
+        <p className="font-display text-base font-medium text-ink">{a.role}</p>
         {a.applied_at && (
-          <p className="mt-1 text-sm">
+          <p className="mt-1 text-sm tabular text-ink-muted">
             Applied {relativeDays(a.applied_at, now)}
             {a.last_email_at && `, last email ${relativeDays(a.last_email_at, now)}`}
           </p>
@@ -87,26 +87,28 @@ async function ApplicationView({ params }: { params: Promise<{ id: string }> }) 
       <NextStepPanel application={a} resumes={resumes} latest={versions[0]} now={now} />
 
       {a.ghost.level !== "none" && (
-        <p
-          className={`mt-5 max-w-3xl border-l-2 pl-3 text-sm ${
-            a.ghost.level === "likely" ? "border-red-pencil text-red-pencil" : "border-amber text-amber"
+        <div
+          className={`card-glass mt-5 max-w-3xl px-5 py-3.5 text-sm ${
+            a.ghost.level === "likely" ? "card-glass-danger text-red-pencil" : "card-glass-warn text-amber"
           }`}
         >
-          {a.ghost.level === "likely"
-            ? "They may not really be hiring for this: "
-            : "This has been open for a while: "}
+          <span className="font-display font-semibold">
+            {a.ghost.level === "likely"
+              ? "They may not really be hiring for this: "
+              : "This has been open for a while: "}
+          </span>
           {a.ghost.reasons.join(", ")}.
-        </p>
+        </div>
       )}
 
-      <div className="mt-12 grid gap-12 lg:grid-cols-[1fr_19rem]">
+      <div className="mt-8 grid items-start gap-6 lg:grid-cols-[1fr_20rem]">
         <Description application={a} now={now} />
 
-        <aside className="space-y-10">
+        <aside className="space-y-5">
           <Aside id="versions" title="Your resume for this job">
             <Versions versions={versions} />
             {canTailor && versions.length > 0 && (
-              <Link href={`/applications/${a.id}/tailor`} className="btn-quiet mt-3 no-underline">
+              <Link href={`/applications/${a.id}/tailor`} className="btn-quiet mt-4 no-underline">
                 Tailor it again
               </Link>
             )}
@@ -116,7 +118,6 @@ async function ApplicationView({ params }: { params: Promise<{ id: string }> }) 
             <Aside id="follow-up" title="Follow-up reminder">
               <FollowUpForm
                 applicationId={a.id}
-                // YYYY-MM-DD in local time
                 date={a.next_follow_up_at ? new Date(a.next_follow_up_at).toLocaleDateString("en-CA") : ""}
                 action={updateApplication}
               />
@@ -136,32 +137,34 @@ async function ApplicationView({ params }: { params: Promise<{ id: string }> }) 
       </div>
 
       {a.archived_jd_markdown && resumes.length > 0 && (
-        <section aria-labelledby="repos-heading" className="mt-12 border-t border-rule pt-8">
-          <h2 id="repos-heading" className="font-serif text-xl font-semibold">
+        <section aria-labelledby="repos-heading" className="card-glass mt-6 p-6">
+          <h2 id="repos-heading" className="heading-section">
             Your projects that fit this job
           </h2>
-          <Suspense fallback={<p className="mt-2 text-sm text-graphite">Checking GitHub…</p>}>
+          <Suspense fallback={<p className="mt-2 text-sm text-ink-muted">Checking GitHub…</p>}>
             <GitHubMatches applicationId={a.id} />
           </Suspense>
         </section>
       )}
 
-      <section aria-label="Change or delete" className="mt-16 space-y-6 border-t border-rule pt-6">
+      <section aria-label="Change or delete" className="card-glass mt-6 space-y-6 p-6">
         <EditDetails application={a} />
-        {a.version_count === 0 ? (
-          <ConfirmDeleteForm
-            action={deleteApplication}
-            hiddenName="application_id"
-            hiddenValue={a.id}
-            description="Deleting removes this application and its saved description. It can't be undone."
-            label="Delete application"
-            confirmLabel="Yes, delete it"
-          />
-        ) : (
-          <p className="text-sm text-graphite">
-            You can&apos;t delete this application: it&apos;s your record of the resume you made for it.
-          </p>
-        )}
+        <div className="border-t border-hair-soft pt-5">
+          {a.version_count === 0 ? (
+            <ConfirmDeleteForm
+              action={deleteApplication}
+              hiddenName="application_id"
+              hiddenValue={a.id}
+              description="Deleting removes this application and its saved description. It can't be undone."
+              label="Delete application"
+              confirmLabel="Yes, delete it"
+            />
+          ) : (
+            <p className="text-sm text-ink-muted">
+              You can&apos;t delete this application: it&apos;s your record of the resume you made for it.
+            </p>
+          )}
+        </div>
       </section>
     </>
   );
@@ -169,8 +172,8 @@ async function ApplicationView({ params }: { params: Promise<{ id: string }> }) 
 
 function Aside({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
-    <section id={id} aria-labelledby={`${id}-heading`} className="scroll-mt-6">
-      <h2 id={`${id}-heading`} className="mb-2.5 font-serif text-xl font-semibold">
+    <section id={id} aria-labelledby={`${id}-heading`} className="card-glass scroll-mt-6 p-5">
+      <h2 id={`${id}-heading`} className="heading-card mb-3">
         {title}
       </h2>
       {children}
@@ -181,10 +184,10 @@ function Aside({ id, title, children }: { id: string; title: string; children: R
 function Description({ application: a, now }: { application: Application; now: Date }) {
   const saved = a.archived_jd_markdown;
   const form = (
-    <ActionForm action={updateApplication} className="mt-3 space-y-3" aria-label="Job description">
+    <ActionForm action={updateApplication} className="mt-4 space-y-3" aria-label="Job description">
       <input type="hidden" name="application_id" value={a.id} />
       <AreaField
-        key={saved ?? ""} // starts from the saved text again, while the form can still say "Saved."
+        key={saved ?? ""}
         label="The whole text of the listing"
         name="archived_jd_markdown"
         rows={12}
@@ -197,22 +200,24 @@ function Description({ application: a, now }: { application: Application; now: D
     </ActionForm>
   );
   return (
-    <section id="description" aria-labelledby="jd-heading" className="scroll-mt-6">
-      <h2 id="jd-heading" className="font-serif text-xl font-semibold">
-        Job description
-      </h2>
+    <section id="description" aria-labelledby="jd-heading" className="card-glass scroll-mt-6 p-6">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="jd-heading" className="heading-section">
+          Job description
+        </h2>
+        {saved && a.jd_first_seen_at && (
+          <span className="pill tabular">First seen {formatDate(a.jd_first_seen_at, now)}</span>
+        )}
+      </div>
       {saved ? (
         <>
-          {a.jd_first_seen_at && (
-            <p className="mt-1 text-sm text-graphite">
-              Your copy. First seen {formatDate(a.jd_first_seen_at, now)}.
-            </p>
-          )}
           <div className="mt-4">
             <JobText text={saved} />
           </div>
-          <details className="mt-6">
-            <summary className="cursor-pointer text-sm text-blue-pencil">Edit the description</summary>
+          <details className="mt-6 border-t border-hair-soft pt-4">
+            <summary className="cursor-pointer font-display text-sm font-semibold text-blue-pencil">
+              Edit the description
+            </summary>
             {form}
           </details>
         </>
@@ -224,20 +229,24 @@ function Description({ application: a, now }: { application: Application; now: D
 }
 
 function Versions({ versions }: { versions: Version[] }) {
-  if (versions.length === 0) return <p className="text-sm text-graphite">You haven&apos;t made one yet.</p>;
+  if (versions.length === 0) return <p className="text-sm text-ink-muted">You haven&apos;t made one yet.</p>;
   return (
-    <ul className="divide-y divide-rule border-y border-rule">
+    <ul className="divide-y divide-hair-soft">
       {versions.map((v) => (
-        <li key={v.id} className="py-3">
-          <Link href={`/versions/${v.id}`} className="font-medium text-ink">
+        <li key={v.id} className="py-3 first:pt-0 last:pb-0">
+          <Link href={`/versions/${v.id}`} className="font-display text-sm font-semibold text-ink no-underline hover:underline">
             Version from {formatDate(v.created_at)}
           </Link>
-          <p className="mt-0.5 text-sm text-graphite">{describeDiff(v.diff_stats)}.</p>
+          <p className="mt-0.5 text-xs text-ink-muted">{describeDiff(v.diff_stats)}.</p>
           {!v.pdf_sha256 ? (
-            <p className="mt-0.5 text-sm text-amber">The PDF isn&apos;t built yet.</p>
+            <p className="mt-1.5">
+              <span className="pill pill-amber">PDF not built</span>
+            </p>
           ) : (
             v.ats_passed === false && (
-              <p className="mt-0.5 text-sm text-red-pencil">Software may misread this PDF.</p>
+              <p className="mt-1.5">
+                <span className="pill pill-red">ATS warnings</span>
+              </p>
             )
           )}
         </li>
@@ -254,13 +263,13 @@ function Listing({ application: a, copies, now }: { application: Application; co
     <div className="space-y-3 text-sm">
       {link && (
         <p>
-          <a href={link.toString()} target="_blank" rel="noreferrer" className="break-all text-blue-pencil">
-            Open on {link.hostname.replace(/^www\./, "")}
+          <a href={link.toString()} target="_blank" rel="noreferrer" className="break-all font-medium text-blue-pencil hover:underline">
+            Open on {link.hostname.replace(/^www\./, "")} ↗
           </a>
         </p>
       )}
       {latest && (
-        <p className={latest.listing_state === "closed" ? "text-red-pencil" : "text-graphite"}>
+        <p className={latest.listing_state === "closed" ? "text-red-pencil" : "text-ink-muted"}>
           {latest.listing_state === "closed"
             ? `Closed when Stint last looked, ${relativeDays(latest.fetched_at, now)}: ${latest.closed_reason}.`
             : latest.listing_state === "open"
@@ -271,14 +280,14 @@ function Listing({ application: a, copies, now }: { application: Application; co
               href={`/backend/applications/${a.id}/snapshots/${withText.id}/text`}
               target="_blank"
               rel="noreferrer"
-              className="text-blue-pencil"
+              className="font-medium text-blue-pencil hover:underline"
             >
               Read the saved copy
             </a>
           )}
         </p>
       )}
-      <ActionForm action={snapshotListing} className="space-y-2" aria-label="Check the listing">
+      <ActionForm action={snapshotListing} className="space-y-2.5" aria-label="Check the listing">
         <input type="hidden" name="application_id" value={a.id} />
         {!a.job_url && <TextField label="Link to the listing" name="url" type="url" required placeholder="https://" />}
         <SubmitButton quiet pending="Opening the page…">
@@ -291,18 +300,19 @@ function Listing({ application: a, copies, now }: { application: Application; co
 
 function Emails({ emails, now }: { emails: EmailEvent[]; now: Date }) {
   return (
-    <ul className="space-y-3 text-sm">
+    <ul className="divide-y divide-hair-soft text-sm">
       {emails.map((e) => {
         const status = e.detected_status
           ? (STATUS_LABEL[e.detected_status as ApplicationStatus] ?? e.detected_status)
           : null;
         const quote = e.classification_reason?.split(": ").slice(1).join(": ");
         return (
-          <li key={e.id}>
-            <span className="text-graphite">{formatDate(e.received_at, now)}:</span> {e.subject}
+          <li key={e.id} className="py-2.5 first:pt-0 last:pb-0">
+            <span className="font-mono text-xs text-ink-faint tabular">{formatDate(e.received_at, now)}</span>
+            <p className="mt-0.5 text-ink">{e.subject}</p>
             {status && (
-              <span className="block text-xs text-graphite" title={e.match_reason ?? undefined}>
-                Read as {status}
+              <span className="mt-1 block text-xs text-ink-muted" title={e.match_reason ?? undefined}>
+                Read as <strong className="font-semibold text-ink">{status}</strong>
                 {quote ? `, because it says ${quote}` : ""}
               </span>
             )}
@@ -316,10 +326,12 @@ function Emails({ emails, now }: { emails: EmailEvent[]; now: Date }) {
 function EditDetails({ application: a }: { application: Application }) {
   return (
     <details>
-      <summary className="cursor-pointer text-sm text-blue-pencil">Edit the company, role or link</summary>
+      <summary className="cursor-pointer font-display text-sm font-semibold text-blue-pencil">
+        Edit the company, role or link
+      </summary>
       <ActionForm
         action={updateApplication}
-        className="mt-3 grid max-w-2xl gap-4 sm:grid-cols-2"
+        className="mt-4 grid max-w-2xl gap-4 sm:grid-cols-2"
         aria-label="Edit application"
       >
         <input type="hidden" name="application_id" value={a.id} />

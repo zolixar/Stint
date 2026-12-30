@@ -19,6 +19,7 @@ import json
 import logging
 import platform
 import secrets
+import shutil
 import socket
 import subprocess
 import threading
@@ -215,6 +216,7 @@ class MobileServer:
         self._server: _EmbeddedServer | None = None
         self._task: asyncio.Task[None] | None = None
         self._identity: Identity | None = None
+        self._bonjour: subprocess.Popen[bytes] | None = None
         self._lock = asyncio.Lock()
         self.pairings = Pairings()
         self.port = settings.mobile_port
@@ -298,12 +300,53 @@ class MobileServer:
             self._server = self._task = self._identity = None
             self.error = f"The phone server stopped while starting: {exc_info}"
             log.error(self.error)
+            return
+        self._start_bonjour(host, self.port, identity.fingerprint)
+
+    def _start_bonjour(self, bind_host: str, port: int, fingerprint: str) -> None:
+        """Advertise ``_stint._tcp`` on macOS LAN so already-paired iPhones can rediscover
+        a new IP after DHCP changes without re-pairing (still pinned to the full cert)."""
+        self._stop_bonjour()
+        if platform.system() != "Darwin":
+            return
+        with contextlib.suppress(ValueError):
+            if ipaddress.ip_address(bind_host).is_loopback:
+                return
+        dns_sd = shutil.which("dns-sd")
+        if not dns_sd:
+            return
+        try:
+            self._bonjour = subprocess.Popen(
+                [
+                    dns_sd,
+                    "-R",
+                    computer_name(),
+                    "_stint._tcp",
+                    "local",
+                    str(port),
+                    f"fp={fingerprint[:16]}",
+                ],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        except OSError:
+            self._bonjour = None
+
+    def _stop_bonjour(self) -> None:
+        proc, self._bonjour = self._bonjour, None
+        if proc is None:
+            return
+        with contextlib.suppress(OSError):
+            proc.terminate()
+            proc.wait(timeout=2)
 
     async def stop(self) -> None:
         async with self._lock:
             await self._stop_locked()
 
     async def _stop_locked(self) -> None:
+        self._stop_bonjour()
         self.pairings.cancel()
         self.error = None
         server, task = self._server, self._task
