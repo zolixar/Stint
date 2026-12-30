@@ -122,13 +122,13 @@ function Asked({ requirements, masterId }: { requirements: Requirement[]; master
   const have = requirements.filter((r) => r.coverage !== "missing").map((r) => r.keyword);
   const missing = requirements.filter((r) => r.coverage === "missing").map((r) => r.keyword);
   return (
-    <section aria-labelledby="asked" className="card-glass p-5">
+    <section aria-labelledby="asked" className="card p-5">
       <div className="flex items-center justify-between gap-2">
         <h2 id="asked" className="title-card">
           What the job asks for
         </h2>
         {requirements.length > 0 && (
-          <span className="pill pill-green tabular">
+          <span className="chip">
             {have.length} / {requirements.length}
           </span>
         )}
@@ -145,7 +145,7 @@ function Asked({ requirements, masterId }: { requirements: Requirement[]; master
               <dt className="group-label mb-2">In your resume</dt>
               <dd className="flex flex-wrap gap-1.5">
                 {have.map((kw) => (
-                  <span key={kw} className="pill pill-green">
+                  <span key={kw} className="chip">
                     {kw}
                   </span>
                 ))}
@@ -157,7 +157,7 @@ function Asked({ requirements, masterId }: { requirements: Requirement[]; master
               <dt className="group-label mb-2">Not in your resume</dt>
               <dd className="flex flex-wrap gap-1.5">
                 {missing.map((kw) => (
-                  <span key={kw} className="pill pill-red">
+                  <span key={kw} className="chip chip-missing">
                     {kw}
                   </span>
                 ))}

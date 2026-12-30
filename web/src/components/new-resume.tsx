@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, useTransition, type DragEvent } from "react";
 
 import { createMaster, readResumePdf } from "@/app/actions";
+import { Chip } from "@/components/chip";
 import { FormError } from "@/components/forms";
 import { PageHeader } from "@/components/page-header";
 import { ResumeEditor } from "@/components/resume-editor";
@@ -143,7 +144,7 @@ export function NewResume({ blank, back }: { blank: boolean; back: { href: strin
         Your full resume holds everything you&apos;ve done. Stint makes a shorter, better matched version
         from it for each job, so more is better here.
       </PageHeader>
-      <div className={`card-glass mt-8 p-5 ${over ? "card-glass-accent" : ""}`}>
+      <div className={"card mt-8 p-5"}>
         <div
           onDragOver={(e) => {
             e.preventDefault();
@@ -153,14 +154,12 @@ export function NewResume({ blank, back }: { blank: boolean; back: { href: strin
             if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false);
           }}
           onDrop={onDrop}
-          className={`rounded-[20px] border border-dashed px-6 py-14 text-center transition-colors ${
-            over ? "border-brand bg-brand-tint" : "border-hair bg-ground/50"
+          className={`rounded-inset border border-dashed border-control px-6 py-14 text-center ${
+            over ? "bg-selection" : "bg-surface"
           }`}
         >
           <span
-            className="icon-tile mx-auto mb-4 size-11 rounded-[14px]"
-            style={{ "--tile-c": "var(--green)" } as React.CSSProperties}
-          >
+            className="tile mx-auto mb-4 size-11 rounded-row">
             <svg aria-hidden viewBox="0 0 24 24" className="size-5 fill-none stroke-current stroke-[1.9]">
               <path
                 strokeLinecap="round"
@@ -218,9 +217,9 @@ function Unplaced({ lines }: { lines: string[] }) {
   const [shown, setShown] = useState(true);
   if (!shown) return null;
   return (
-    <section aria-labelledby="unplaced" className="card-glass card-glass-warn mb-8 max-w-3xl p-5">
+    <section aria-labelledby="unplaced" className="card mb-8 max-w-3xl p-5">
       <div className="flex items-center gap-2">
-        <span className="pill pill-amber">Check</span>
+        <Chip mark="attention">Check</Chip>
         <h2 id="unplaced" className="title-section">
           Stint wasn&apos;t sure where these lines go
         </h2>
@@ -228,7 +227,7 @@ function Unplaced({ lines }: { lines: string[] }) {
       <p className="mt-1 text-xs text-ink-muted">Copy what matters into a section below.</p>
       <ul className="mt-3 space-y-1.5 text-sm text-ink">
         {lines.map((line, i) => (
-          <li key={i} className="select-all rounded-[10px] bg-ground/60 px-3 py-1.5">
+          <li key={i} className="select-all rounded-tile bg-surface px-3 py-1.5">
             {line}
           </li>
         ))}

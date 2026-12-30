@@ -116,7 +116,7 @@ function FormStatus() {
   return (
     <>
       {state?.ok && (
-        <p role="status" className="mt-2.5 text-sm font-semibold text-brand-lift">
+        <p role="status" className="mt-2.5 text-sm font-semibold text-ink">
           {state.ok}
         </p>
       )}
@@ -129,7 +129,7 @@ export function FormError({ children }: { children: ReactNode }) {
   return (
     <p
       role="alert"
-      className="mt-3 rounded-[16px] border border-[rgba(255,69,58,0.28)] bg-red-wash px-4 py-3 text-sm whitespace-pre-wrap text-red-pencil"
+      className="mt-3 rounded-row bg-surface px-4 py-3 text-sm whitespace-pre-wrap text-alert"
     >
       {children}
     </p>
@@ -181,7 +181,7 @@ export function SubmitButton({
 export function SaveBar({ width, children }: { width: string; children: ReactNode }) {
   return (
     <div className={`sticky bottom-4 z-20 mt-10 ${width}`}>
-      <div className="card-glass rounded-[24px] px-5 py-3.5 shadow-[var(--shadow-bar)]">
+      <div className="card rounded-bar px-5 py-3 shadow-window">
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2.5">{children}</div>
         <div className="max-h-[38vh] overflow-y-auto">
           <FormStatus />

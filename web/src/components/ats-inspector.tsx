@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { Chip } from "@/components/chip";
 import type { ATSReport, EngineResult, Flag } from "@/lib/api/types";
 import { formatTime, plural } from "@/lib/format";
 
@@ -20,12 +21,6 @@ const SEVERITY_LABEL: Record<Flag["severity"], string> = {
   warning: "Check",
   info: "Note",
 };
-const SEVERITY_PILL: Record<Flag["severity"], string> = {
-  error: "pill pill-red",
-  warning: "pill pill-amber",
-  info: "pill",
-};
-
 const CASE_SENSITIVE_TERMS = new Set([
   "rest",
   "rag",
@@ -75,15 +70,9 @@ export function AtsInspector({ report }: { report: ATSReport }) {
 
   return (
     <div className="space-y-6">
-      <section
-        aria-labelledby="verdict"
-        className={`card-glass p-6 ${passed ? "card-glass-accent" : "card-glass-danger"}`}
-      >
+      <section aria-labelledby="verdict" className="card p-6">
         <div className="flex items-start gap-3.5">
-          <span
-            className="icon-tile mt-0.5"
-            style={{ "--tile-c": passed ? "var(--green)" : "var(--red)" } as React.CSSProperties}
-          >
+          <span className="tile mt-0.5">
             <svg aria-hidden viewBox="0 0 24 24" className="size-4 fill-none stroke-current stroke-[2.2]">
               {passed ? (
                 <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
@@ -93,7 +82,7 @@ export function AtsInspector({ report }: { report: ATSReport }) {
             </svg>
           </span>
           <div>
-            <h2 id="verdict" className={`title-card ${passed ? "" : "text-red-pencil"}`}>
+            <h2 id="verdict" className={`title-card ${passed ? "" : "text-alert"}`}>
               {verdict}
             </h2>
             <p className="mt-1.5 max-w-prose text-sm text-ink-muted">
@@ -109,10 +98,12 @@ export function AtsInspector({ report }: { report: ATSReport }) {
         </div>
 
         {flags.length > 0 && (
-          <ul className="mt-5 divide-y divide-hair-soft border-t border-hair-soft pt-3">
+          <ul className="mt-5 divide-y divide-hairline border-t border-hairline pt-3">
             {flags.map((f, i) => (
               <li key={i} className="flex flex-wrap items-baseline gap-3 py-2.5 text-sm">
-                <span className={SEVERITY_PILL[f.severity]}>{SEVERITY_LABEL[f.severity]}</span>
+                <Chip mark={f.severity === "warning" ? "attention" : undefined} wrong={f.severity === "error"}>
+                  {SEVERITY_LABEL[f.severity]}
+                </Chip>
                 <span className="min-w-0 flex-1 text-ink">
                   {f.message}
                   {f.engines.length > 0 && (
@@ -162,16 +153,16 @@ function EngineMatrix({ engines }: { engines: EngineResult[] }) {
         const good = b.exact + b.spacing_only;
         return (
           <>
-            <span className={`tabular font-semibold ${good < b.total ? "text-red-pencil" : "text-brand-lift"}`}>
+            <span className={`tabular font-semibold ${good < b.total ? "text-alert" : "text-ink"}`}>
               {good} of {b.total}
             </span>
             {b.spacing_only > 0 && (
-              <span className="block text-xs text-amber">{b.spacing_only} with broken spacing</span>
+              <span className="block text-xs text-ink">{b.spacing_only} with broken spacing</span>
             )}
             {b.checks
               .filter((c) => c.level === "missing")
               .map((c) => (
-                <span key={c.id} className="block text-xs text-red-pencil" title={c.text}>
+                <span key={c.id} className="block text-xs text-alert" title={c.text}>
                   {Math.round(c.best_overlap * 100)}% of “{c.text.split(" ").slice(0, 5).join(" ")}…”
                 </span>
               ))}
@@ -183,9 +174,9 @@ function EngineMatrix({ engines }: { engines: EngineResult[] }) {
       label: "Reading order",
       cell: (e) =>
         e.reading_order!.in_order ? (
-          <span className="text-brand-lift">Same as your resume</span>
+          <span className="text-ink">Same as your resume</span>
         ) : (
-          <span className="text-red-pencil">
+          <span className="text-alert">
             {plural(e.reading_order!.out_of_order_ids.length, "bullet")} out of order
           </span>
         ),
@@ -199,7 +190,7 @@ function EngineMatrix({ engines }: { engines: EngineResult[] }) {
         ) : (
           <>
             {bad.map((c) => (
-              <span key={c.field} className={`block ${c.level === "missing" ? "text-red-pencil" : "text-amber"}`}>
+              <span key={c.field} className={`block ${c.level === "missing" ? "text-alert" : "text-ink"}`}>
                 {c.field.replace("profile:", "")} {c.level === "missing" ? "missing" : "with broken spacing"}
               </span>
             ))}
@@ -213,7 +204,7 @@ function EngineMatrix({ engines }: { engines: EngineResult[] }) {
         e.glyph_issues.length === 0 ? (
           "None"
         ) : (
-          <span className="text-red-pencil">
+          <span className="text-alert">
             {e.glyph_issues.map((g) => `${g.count} ${g.kind.replaceAll("_", " ")}`).join(", ")}
           </span>
         ),
@@ -226,20 +217,20 @@ function EngineMatrix({ engines }: { engines: EngineResult[] }) {
             {e.keyword_coverage.matched.length} of {e.keyword_coverage.jd_keywords.length}
           </span>
         ) : (
-          <span className="text-ink-faint">No job description</span>
+          <span className="text-ink-muted">No job description</span>
         ),
     },
   ];
 
   return (
-    <section aria-labelledby="engines" className="card-glass p-6">
+    <section aria-labelledby="engines" className="card p-6">
       <h2 id="engines" className="title-card">
         Check by check
       </h2>
       <div className="mt-4 overflow-x-auto">
         <table className="w-full min-w-[40rem] border-collapse text-left text-sm">
           <thead>
-            <tr className="border-b border-hair">
+            <tr className="border-b border-hairline">
               <th scope="col" className="w-44 py-2.5 pr-4 font-normal text-ink-muted">
                 <span className="sr-only">Check</span>
               </th>
@@ -250,7 +241,7 @@ function EngineMatrix({ engines }: { engines: EngineResult[] }) {
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-hair-soft">
+          <tbody className="divide-y divide-hairline">
             {rows.map((row) => (
               <tr key={row.label} className="align-top">
                 <th scope="row" className="py-3 pr-4 font-medium text-ink-muted">
@@ -261,7 +252,7 @@ function EngineMatrix({ engines }: { engines: EngineResult[] }) {
                     {e.status === "ok" ? (
                       row.cell(e)
                     ) : (
-                      <span className="text-ink-faint">{e.status === "skipped" ? "Not installed" : "Failed"}</span>
+                      <span className="text-ink-muted">{e.status === "skipped" ? "Not installed" : "Failed"}</span>
                     )}
                   </td>
                 ))}
@@ -282,12 +273,12 @@ function Keywords({ engines }: { engines: EngineResult[] }) {
     engines.filter((e) => e.keyword_coverage).map((e) => e.keyword_coverage!.matched.length),
   );
   return (
-    <section aria-labelledby="keywords" className="card-glass max-w-4xl p-6">
+    <section aria-labelledby="keywords" className="card max-w-4xl p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="keywords" className="title-card">
           Words the job uses
         </h2>
-        <span className="pill pill-green tabular">
+        <span className="chip">
           {kc.matched.length} / {kc.jd_keywords.length}
         </span>
       </div>
@@ -295,7 +286,7 @@ function Keywords({ engines }: { engines: EngineResult[] }) {
         Technical terms and skills in the {kc.jd_source === "job_application" ? "saved" : "pasted"} job
         description, looked up word for word in your PDF.
         {counts.size > 1 && (
-          <span className="text-amber"> The programs found different ones; compare their text below.</span>
+          <span className="text-ink"> The programs found different ones; compare their text below.</span>
         )}
       </p>
       <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-[8.5rem_1fr]">
@@ -303,7 +294,7 @@ function Keywords({ engines }: { engines: EngineResult[] }) {
         <dd className="flex flex-wrap gap-1.5">
           {kc.matched.length ? (
             kc.matched.map((kw) => (
-              <span key={kw} className="pill pill-green">
+              <span key={kw} className="chip">
                 {kw}
               </span>
             ))
@@ -315,7 +306,7 @@ function Keywords({ engines }: { engines: EngineResult[] }) {
         <dd className="flex flex-wrap gap-1.5">
           {kc.missing.length ? (
             kc.missing.map((kw) => (
-              <span key={kw} className="pill pill-red">
+              <span key={kw} className="chip chip-missing">
                 {kw}
               </span>
             ))
@@ -379,7 +370,7 @@ export function highlightKeywords(raw: string, terms: string[]): ReactNode[] {
 
 function RawText({ engines }: { engines: EngineResult[] }) {
   return (
-    <section aria-labelledby="raw" className="card-glass p-6">
+    <section aria-labelledby="raw" className="card p-6">
       <h2 id="raw" className="title-card">
         What the programs read
       </h2>
@@ -392,7 +383,7 @@ function RawText({ engines }: { engines: EngineResult[] }) {
           <figure key={e.engine} className="min-w-0">
             <figcaption className="mb-2 flex items-center justify-between text-xs">
               <span className="font-semibold text-ink">{ENGINE_LABEL[e.engine]}</span>
-              <span className="pill tabular">
+              <span className="chip">
                 {e.status === "ok" ? `${e.char_count.toLocaleString("en-US")} chars` : e.status}
               </span>
             </figcaption>
@@ -400,12 +391,12 @@ function RawText({ engines }: { engines: EngineResult[] }) {
               <pre
                 tabIndex={0}
                 aria-label={`Text extracted by ${e.engine}`}
-                className="showcase-well h-80 overflow-auto p-4 font-mono text-xs leading-relaxed whitespace-pre text-[#E5E7EB] 2xl:h-[34rem]"
+                className="code-block h-80 text-xs leading-relaxed whitespace-pre 2xl:h-[34rem]"
               >
                 {highlightKeywords(e.raw_text, e.keyword_coverage?.matched ?? [])}
               </pre>
             ) : (
-              <p className="rounded-[16px] border border-dashed border-hair p-4 text-sm text-ink-muted">
+              <p className="rounded-inset border border-dashed border-control p-4 text-sm text-ink-muted">
                 {e.detail}
               </p>
             )}
@@ -419,24 +410,24 @@ function RawText({ engines }: { engines: EngineResult[] }) {
 function Fonts({ report }: { report: ATSReport }) {
   if (report.fonts.length === 0) return null;
   return (
-    <details className="card-glass max-w-3xl p-6">
+    <details className="card max-w-3xl p-6">
       <summary className="cursor-pointer text-base font-semibold text-ink">
-        Fonts in the PDF <span className="ml-2 pill tabular">{report.fonts.length}</span>
+        Fonts in the PDF <span className="chip ml-2">{report.fonts.length}</span>
       </summary>
       <table className="mt-4 w-full border-collapse text-left text-sm">
         <thead>
-          <tr className="border-b border-hair text-ink-muted">
+          <tr className="border-b border-hairline text-ink-muted">
             <th scope="col" className="py-2 pr-4 font-medium">Font</th>
             <th scope="col" className="py-2 pr-4 font-medium">Included in the file</th>
             <th scope="col" className="py-2 font-medium">Letters</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-hair-soft">
+        <tbody className="divide-y divide-hairline">
           {report.fonts.map((f) => (
             <tr key={`${f.name}-${f.subtype}`}>
               <td className="py-2.5 pr-4 font-mono text-xs">{f.name.replace(/^[A-Z]{6}\+/, "")}</td>
               <td className="py-2.5 pr-4">{f.embedded ? "Yes" : "No"}</td>
-              <td className={`py-2.5 ${f.has_to_unicode ? "text-brand-lift" : "text-red-pencil"}`}>
+              <td className={`py-2.5 ${f.has_to_unicode ? "text-ink" : "text-alert"}`}>
                 {f.has_to_unicode ? "Readable" : "May come out garbled"}
               </td>
             </tr>

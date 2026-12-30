@@ -17,14 +17,6 @@ const RANGES = [
   { days: 30, label: "Last 30 days" },
 ];
 
-const FUNNEL_COLORS: Record<(typeof FUNNEL_STEPS)[number]["key"], string> = {
-  sent: "var(--cat-blue)",
-  replied: "var(--cat-teal)",
-  advanced: "var(--cat-purple)",
-  interviewed: "var(--amber)",
-  offers: "var(--green)",
-};
-
 export default function AnalyticsPage({ searchParams }: PageProps<"/analytics">) {
   return (
     <div className="max-w-5xl">
@@ -64,7 +56,7 @@ async function AnalyticsView({
         </div>
       </nav>
       {data.funnel.sent === 0 ? (
-        <div className="card-glass mt-8 p-8 text-center">
+        <div className="card mt-8 p-8 text-center">
           <p className="mx-auto max-w-prose text-ink-muted">
             {days
               ? `You sent no applications in the last ${days} days.`
@@ -106,11 +98,11 @@ function Summary({ data }: { data: Analytics }) {
   ].filter(Boolean);
 
   return (
-    <section aria-label="Overview" className="card-glass p-6">
+    <section aria-label="Overview" className="card p-6">
       <div className="grid gap-6 sm:grid-cols-3">
         <div>
           <p className="group-label">Reply rate</p>
-          <p className="mt-1.5 text-2xl font-semibold tracking-[-0.025em] text-brand tabular">
+          <p className="mt-1.5 text-2xl font-semibold tracking-[-0.025em] tabular">
             {share ?? `${funnel.replied}/${funnel.sent}`}
           </p>
           <p className="mt-1 text-xs text-ink-muted tabular">
@@ -119,7 +111,7 @@ function Summary({ data }: { data: Analytics }) {
         </div>
         <div>
           <p className="group-label">Median wait</p>
-          <p className="mt-1.5 text-2xl font-semibold tracking-[-0.025em] text-gold tabular">
+          <p className="mt-1.5 text-2xl font-semibold tracking-[-0.025em] tabular">
             {roundedWait === null ? "—" : roundedWait === 0 ? "Same day" : plural(roundedWait, "day")}
           </p>
           <p className="mt-1 text-xs text-ink-muted">Until first response</p>
@@ -127,13 +119,13 @@ function Summary({ data }: { data: Analytics }) {
         <div>
           <p className="group-label">Open / silent</p>
           <p className="mt-1.5 text-2xl font-semibold tracking-[-0.025em] text-ink tabular">
-            {waiting} <span className="text-lg font-medium text-ink-faint">/ {no_reply}</span>
+            {waiting} <span className="text-lg font-medium text-ink-muted">/ {no_reply}</span>
           </p>
           <p className="mt-1 text-xs text-ink-muted">Waiting vs. no reply</p>
         </div>
       </div>
       {sentences.length > 0 && (
-        <p className="mt-5 border-t border-hair-soft pt-4 text-sm text-ink-muted">{sentences.join(" ")}</p>
+        <p className="mt-5 border-t border-hairline pt-4 text-sm text-ink-muted">{sentences.join(" ")}</p>
       )}
     </section>
   );
@@ -142,7 +134,7 @@ function Summary({ data }: { data: Analytics }) {
 function FunnelBars({ data }: { data: Analytics }) {
   const { funnel } = data;
   return (
-    <section aria-labelledby="funnel" className="card-glass p-6">
+    <section aria-labelledby="funnel" className="card p-6">
       <h2 id="funnel" className="title-card">
         How far they got
       </h2>
@@ -166,17 +158,9 @@ function FunnelBars({ data }: { data: Analytics }) {
                   {share && <span className="ml-1.5 text-xs text-ink-muted">{share}</span>}
                 </dd>
               </div>
-              <div className="progress-track">
-                <span
-                  aria-hidden
-                  className="progress-fill"
-                  style={{
-                    width: `${n > 0 ? Math.max(pct, 2) : 1.5}%`,
-                    background: FUNNEL_COLORS[key],
-                    opacity: n > 0 ? 1 : 0.35,
-                  }}
-                />
-              </div>
+              <span aria-hidden className="progress">
+                <span style={{ width: `${n > 0 ? Math.max(pct, 2) : 0}%` }} />
+              </span>
             </div>
           );
         })}
@@ -189,7 +173,7 @@ function ByResume({ data }: { data: Analytics }) {
   const groups = data.by_resume;
   const small = groups.length > 1 && groups.some((g) => g.funnel.sent < 10);
   return (
-    <section aria-labelledby="by-resume" className="card-glass p-6">
+    <section aria-labelledby="by-resume" className="card p-6">
       <h2 id="by-resume" className="title-card">
         By resume sent
       </h2>
@@ -201,7 +185,7 @@ function ByResume({ data }: { data: Analytics }) {
       <div className="mt-4 overflow-x-auto">
         <table className="w-full min-w-[34rem] border-collapse text-left text-sm">
           <thead>
-            <tr className="border-b border-hair text-label text-ink-muted">
+            <tr className="border-b border-hairline text-label text-ink-muted">
               <th scope="col" className="whitespace-nowrap py-2.5 pr-4 font-medium">
                 Resume
               </th>
@@ -212,7 +196,7 @@ function ByResume({ data }: { data: Analytics }) {
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-hair-soft">
+          <tbody className="divide-y divide-hairline">
             {groups.map((g) => (
               <tr key={`${g.master_id}-${g.kind}`}>
                 <th scope="row" className="py-3 pr-4 font-semibold text-ink">
@@ -245,7 +229,7 @@ function Weeks({ data }: { data: Analytics }) {
   const shown = weeks.reduce((sum, w) => sum + w.sent, 0);
   const every = Math.max(1, Math.ceil(weeks.length / 6));
   return (
-    <section aria-labelledby="weeks" className="card-glass p-6">
+    <section aria-labelledby="weeks" className="card p-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h2 id="weeks" className="title-card">
@@ -258,16 +242,16 @@ function Weeks({ data }: { data: Analytics }) {
         </div>
         <ul aria-label="Key" className="flex gap-4 text-xs font-medium text-ink-muted">
           <li className="flex items-center gap-2">
-            <span aria-hidden className="size-2.5 rounded-[3px] bg-brand" /> Got a reply
+            <span aria-hidden className="size-2.5 rounded-[3px] bg-signal" /> Got a reply
           </li>
           <li className="flex items-center gap-2">
-            <span aria-hidden className="size-2.5 rounded-[3px] bg-well-hover" /> No reply so far
+            <span aria-hidden className="size-2.5 rounded-[3px] bg-chart-rest" /> No reply so far
           </li>
         </ul>
       </div>
       {/* Generous headroom below the legend so 3-line tooltips never clip against overflow-x-auto. */}
       <div className="mt-2 max-w-3xl overflow-x-auto pt-24">
-        <ol className="flex min-w-[26rem] border-b border-hair">
+        <ol className="flex min-w-[26rem] border-b border-hairline">
           {weeks.map((w, idx) => {
             const label = formatDate(`${w.starts_on}T00:00`);
             const silent = w.sent - w.replied;
@@ -283,30 +267,30 @@ function Weeks({ data }: { data: Analytics }) {
                 key={w.starts_on}
                 tabIndex={0}
                 aria-label={`Week of ${label}: ${w.sent} sent, ${w.replied} got a reply`}
-                className="group relative flex min-w-0 flex-1 flex-col items-center justify-end rounded-t-[8px] transition-colors hover:bg-well/40"
+                className="group relative flex min-w-0 flex-1 flex-col items-center justify-end rounded-t-[8px] hover:bg-tint"
                 style={{ height: PLOT_PX + 26 }}
               >
                 {w.sent > 0 && <span className="mb-1 text-xs font-semibold text-ink-muted tabular">{w.sent}</span>}
                 <span className="flex w-full max-w-7 flex-col gap-0.5 px-0.5">
                   {silent > 0 && (
-                    <span className="block rounded-t-[6px] bg-well-hover" style={bar(silent)} />
+                    <span className="block rounded-t-[4px] bg-chart-rest" style={bar(silent)} />
                   )}
                   {w.replied > 0 && (
                     <span
-                      className={`block bg-brand ${silent === 0 ? "rounded-t-[6px]" : ""}`}
+                      className={`block bg-signal ${silent === 0 ? "rounded-t-[4px]" : ""}`}
                       style={bar(w.replied)}
                     />
                   )}
                 </span>
                 <span
                   role="presentation"
-                  className={`pointer-events-none absolute bottom-full z-10 mb-2 hidden whitespace-nowrap rounded-[12px] border border-hair bg-raised px-3 py-2 text-xs shadow-[var(--shadow-lift)] group-hover:block group-focus:block ${alignTip}`}
+                  className={`pointer-events-none absolute bottom-full z-10 mb-2 hidden whitespace-nowrap rounded-row border border-edge bg-paper px-3 py-2 text-xs shadow-window group-hover:block group-focus:block ${alignTip}`}
                 >
                   <span className="block font-semibold text-ink-muted">Week of {label}</span>
                   <span className="mt-0.5 block tabular text-ink">
                     <strong>{w.sent}</strong> sent
                   </span>
-                  <span className="block tabular text-brand-lift">
+                  <span className="block tabular text-ink">
                     <strong>{w.replied}</strong> got a reply
                   </span>
                 </span>
@@ -314,7 +298,7 @@ function Weeks({ data }: { data: Analytics }) {
             );
           })}
         </ol>
-        <div aria-hidden className="flex min-w-[26rem] text-xs text-ink-faint tabular">
+        <div aria-hidden className="flex min-w-[26rem] text-xs text-ink-muted tabular">
           {weeks.map((w, i) => (
             <span key={w.starts_on} className="flex min-w-0 flex-1 justify-center whitespace-nowrap pt-2">
               {(weeks.length - 1 - i) % every === 0 && formatDate(`${w.starts_on}T00:00`)}
@@ -328,14 +312,14 @@ function Weeks({ data }: { data: Analytics }) {
 
 function Behind({ data }: { data: Analytics }) {
   return (
-    <section aria-labelledby="behind" className="card-glass p-6">
+    <section aria-labelledby="behind" className="card p-6">
       <h2 id="behind" className="title-card">
         The applications behind these numbers
       </h2>
       <div className="mt-4 overflow-x-auto">
         <table className="w-full border-collapse text-left text-sm">
           <thead>
-            <tr className="border-b border-hair text-label text-ink-muted">
+            <tr className="border-b border-hairline text-label text-ink-muted">
               <th scope="col" className="py-2.5 pr-4 font-medium">Company and role</th>
               <th scope="col" className="py-2.5 pr-4 font-medium">Sent</th>
               <th scope="col" className="py-2.5 pr-4 font-medium">Result</th>
@@ -343,7 +327,7 @@ function Behind({ data }: { data: Analytics }) {
               <th scope="col" className="py-2.5 font-medium">Resume</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-hair-soft">
+          <tbody className="divide-y divide-hairline">
             {data.applications.map((a) => (
               <tr key={a.application_id} className="align-top">
                 <td className="py-3 pr-4">
@@ -359,11 +343,11 @@ function Behind({ data }: { data: Analytics }) {
                 <td className="py-3 pr-4 text-ink">{resultOf(a, data.reply_window_days)}</td>
                 <td className="whitespace-nowrap py-3 pr-4 tabular">
                   {a.days_to_reply !== null ? (
-                    <span className="text-brand-lift">
+                    <span className="text-ink">
                       {a.days_to_reply === 0 ? "Same day" : `After ${plural(a.days_to_reply, "day")}`}
                     </span>
                   ) : (
-                    <span className="text-ink-faint">
+                    <span className="text-ink-muted">
                       {a.outcome === "replied" ? "Date unknown" : "None"}
                     </span>
                   )}
@@ -374,7 +358,7 @@ function Behind({ data }: { data: Analytics }) {
                       Open it
                     </Link>
                   ) : (
-                    <span className="text-ink-faint">None in Stint</span>
+                    <span className="text-ink-muted">None in Stint</span>
                   )}
                 </td>
               </tr>

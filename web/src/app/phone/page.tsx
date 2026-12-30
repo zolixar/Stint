@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { removePhone, setPhoneAccess } from "@/app/actions";
+import { Chip } from "@/components/chip";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { PageHeader } from "@/components/page-header";
 import { PhonePairing } from "@/components/phone-pairing";
@@ -33,7 +34,7 @@ async function PhoneView() {
     <div className="mt-8 space-y-6">
       <section
         aria-labelledby="access"
-        className={`card-glass p-6 ${access.running ? "card-glass-accent" : access.error ? "card-glass-danger" : ""}`}
+        className="card p-6"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="access" className="title-card">
@@ -43,9 +44,9 @@ async function PhoneView() {
                 ? "Phone access couldn't start"
                 : "Phone access is off"}
           </h2>
-          <span className={access.running ? "pill pill-green" : access.error ? "pill pill-red" : "pill"}>
+          <Chip mark={access.running ? "done" : undefined} wrong={!access.running && Boolean(access.error)}>
             {access.running ? "LAN HTTPS Active" : access.error ? "Error" : "Off"}
-          </span>
+          </Chip>
         </div>
         {access.running ? (
           <p className="mt-2 max-w-prose text-sm text-ink-muted">
@@ -61,7 +62,7 @@ async function PhoneView() {
         {access.error && (
           <p
             role="alert"
-            className="mt-4 rounded-[14px] border border-[rgba(255,69,58,0.28)] bg-red-wash px-4 py-3 text-sm text-red-pencil"
+            className="mt-4 rounded-row bg-surface px-4 py-3 text-sm text-alert"
           >
             {access.error}
           </p>
@@ -87,17 +88,17 @@ async function PhoneView() {
       </section>
 
       {(access.running || access.devices.length > 0) && (
-        <section aria-labelledby="phones" className="card-glass p-6">
+        <section aria-labelledby="phones" className="card p-6">
           <div className="flex items-center justify-between gap-2">
             <h2 id="phones" className="title-card">
               Paired phones
             </h2>
-            <span className="pill tabular">{access.devices.length}</span>
+            <span className="chip">{access.devices.length}</span>
           </div>
           {access.devices.length === 0 ? (
             <p className="mt-2 text-sm text-ink-muted">No phone is paired yet.</p>
           ) : (
-            <ul className="mt-4 divide-y divide-hair-soft">
+            <ul className="mt-4 divide-y divide-hairline">
               {access.devices.map((d) => (
                 <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 py-3.5 first:pt-0 last:pb-0">
                   <div>
@@ -118,7 +119,7 @@ async function PhoneView() {
             </ul>
           )}
           {access.devices.length > 0 && (
-            <p className="mt-3 max-w-prose text-xs text-ink-faint">
+            <p className="mt-3 max-w-prose text-xs text-ink-muted">
               A removed phone is cut off right away, and erases its copies the next time it reaches
               this Mac. Until then, what it already downloaded stays on it.
             </p>

@@ -53,6 +53,17 @@ export const STATUS_LABEL: Record<ApplicationStatus, string> = {
   Ghosted: "No reply",
 };
 
+/** For the dots and bars of a stage. Its name is always written next to them. */
+export const STAGE_COLOR: Record<ApplicationStatus, string> = {
+  Saved: "var(--stage-saved)",
+  Applied: "var(--stage-applied)",
+  OA: "var(--stage-assessment)",
+  Interview: "var(--stage-interview)",
+  Offer: "var(--stage-offer)",
+  Rejected: "var(--stage-rejected)",
+  Ghosted: "var(--stage-ghosted)",
+};
+
 export function groupByStatus(applications: Application[]): Map<ApplicationStatus, Application[]> {
   const groups = new Map<ApplicationStatus, Application[]>(STATUSES.map((s) => [s, []]));
   for (const a of applications) groups.get(a.status)?.push(a);

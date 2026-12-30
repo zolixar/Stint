@@ -38,7 +38,7 @@ async function ResumeList() {
   ]);
   if (resumes.length === 0) {
     return (
-      <div className="card-glass mt-8 p-8 text-center">
+      <div className="card mt-8 p-8 text-center">
         <p className="text-ink-muted">
           You haven&apos;t added one yet. Import the PDF you have, or type it in.
         </p>
@@ -53,10 +53,10 @@ async function ResumeList() {
           <li key={r.id}>
             <Link
               href={`/resumes/${r.id}`}
-              className="card-glass group flex flex-wrap items-center justify-between gap-4 p-5 no-underline transition-transform duration-200 hover:-translate-y-0.5"
+              className="card flex flex-wrap items-center justify-between gap-4 p-5 no-underline hover:bg-surface"
             >
               <div className="flex items-center gap-3.5">
-                <span className="icon-tile" style={{ "--tile-c": "var(--cat-blue)" } as React.CSSProperties}>
+                <span className="tile">
                   <svg aria-hidden viewBox="0 0 24 24" className="size-4 fill-none stroke-current stroke-[1.9]">
                     <path
                       strokeLinecap="round"
@@ -66,15 +66,15 @@ async function ResumeList() {
                   </svg>
                 </span>
                 <div>
-                  <span className="title-section block group-hover:text-brand-lift">{r.name}</span>
+                  <span className="title-section block">{r.name}</span>
                   <span className="mt-0.5 block text-xs text-ink-muted tabular">
                     Edited {formatDate(r.updated_at)}
                   </span>
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="pill tabular">{plural(r.bullet_count, "bullet")}</span>
-                <span className="pill pill-green tabular">{plural(made, "version")}</span>
+                <span className="chip">{plural(r.bullet_count, "bullet")}</span>
+                <span className="chip">{plural(made, "version")}</span>
               </div>
             </Link>
           </li>

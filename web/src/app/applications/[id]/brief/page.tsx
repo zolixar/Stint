@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 
+import { Mark } from "@/components/chip";
 import { GitHubMatches } from "@/components/github-matches";
 import { JobText } from "@/components/job-text";
 import { PageHeader } from "@/components/page-header";
@@ -69,9 +70,12 @@ async function BriefView({ params }: { params: Promise<{ id: string }> }) {
       </PageHeader>
 
       {brief.notes.length > 0 && (
-        <ul className="card-glass card-glass-warn mt-6 space-y-1.5 p-4 text-sm text-amber">
+        <ul className="card mt-6 space-y-1.5 p-4 text-sm">
           {brief.notes.map((n) => (
-            <li key={n}>{n}</li>
+            <li key={n} className="flex items-start gap-2.5">
+              <Mark name="attention" className="mt-0.5 size-4" />
+              {n}
+            </li>
           ))}
         </ul>
       )}
@@ -87,14 +91,12 @@ async function BriefView({ params }: { params: Promise<{ id: string }> }) {
                     ? "The job asks for these and your resume doesn't show them. Prepare an honest answer: what you'd need to learn, or the closest thing you've done."
                     : "Your resume shows everything the job asks for."
                 }
-                tone="red"
                 items={missing}
               />
               {cut.length > 0 && (
                 <Group
                   title="Left out of this version"
                   lede="These are in your full resume, so you can bring them up."
-                  tone="blue"
                   items={cut}
                 />
               )}
@@ -102,13 +104,12 @@ async function BriefView({ params }: { params: Promise<{ id: string }> }) {
                 <Group
                   title={brief.version_id ? "On the resume you sent" : "In your resume"}
                   lede="Expect questions about each. Know the story behind every line."
-                  tone="green"
                   items={shown}
                 />
               )}
             </>
           ) : (
-            <div className="card-glass p-6">
+            <div className="card p-6">
               <p className="max-w-prose text-ink-muted">
                 {brief.jd_markdown
                   ? "Stint looks for technical terms and the skills in your resume, and found none in this description."
@@ -120,7 +121,7 @@ async function BriefView({ params }: { params: Promise<{ id: string }> }) {
 
         <aside className="space-y-5">
           {brief.jd_markdown && (
-            <section aria-labelledby="repos" className="card-glass p-5">
+            <section aria-labelledby="repos" className="card p-5">
               <h2 id="repos" className="title-section">
                 Projects to mention
               </h2>
@@ -129,15 +130,15 @@ async function BriefView({ params }: { params: Promise<{ id: string }> }) {
               </Suspense>
             </section>
           )}
-          <section aria-labelledby="timeline" className="card-glass p-5">
+          <section aria-labelledby="timeline" className="card p-5">
             <h2 id="timeline" className="title-section">
               Email so far
             </h2>
             {brief.timeline.length ? (
-              <ol className="mt-3 divide-y divide-hair-soft text-sm">
+              <ol className="mt-3 divide-y divide-hairline text-sm">
                 {brief.timeline.map((t, i) => (
                   <li key={i} className="py-2 first:pt-0 last:pb-0">
-                    <span className="text-xs text-ink-faint tabular">{formatDate(t.received_at)}</span>
+                    <span className="text-xs text-ink-muted tabular">{formatDate(t.received_at)}</span>
                     <p className="mt-0.5 text-ink">{t.subject}</p>
                   </li>
                 ))}
@@ -150,7 +151,7 @@ async function BriefView({ params }: { params: Promise<{ id: string }> }) {
       </div>
 
       {brief.jd_markdown && (
-        <details className="card-glass mt-6 p-6">
+        <details className="card mt-6 p-6">
           <summary className="cursor-pointer text-base font-semibold text-ink">
             Job description
           </summary>
@@ -163,36 +164,24 @@ async function BriefView({ params }: { params: Promise<{ id: string }> }) {
   );
 }
 
-const GROUP_STYLE = {
-  red: { card: "card-glass-danger", pill: "pill-red", dot: "var(--red)" },
-  blue: { card: "", pill: "pill-blue", dot: "var(--cat-blue)" },
-  green: { card: "card-glass-accent", pill: "pill-green", dot: "var(--green)" },
-} as const;
-
 function Group({
   title,
   lede,
-  tone,
   items,
 }: {
   title: string;
   lede: string;
-  tone: keyof typeof GROUP_STYLE;
   items: Requirement[];
 }) {
-  const s = GROUP_STYLE[tone];
   return (
-    <section aria-label={title} className={`card-glass p-6 ${items.length > 0 ? s.card : ""}`}>
+    <section aria-label={title} className="card p-6">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="title-card flex items-center gap-2.5">
-          <span aria-hidden className="size-2.5 rounded-full" style={{ background: s.dot }} />
-          {title}
-        </h2>
-        {items.length > 0 && <span className={`pill ${s.pill} tabular`}>{items.length}</span>}
+        <h2 className="title-card">{title}</h2>
+        {items.length > 0 && <span className="chip">{items.length}</span>}
       </div>
       <p className="mt-1.5 max-w-prose text-sm text-ink-muted">{lede}</p>
       {items.length > 0 && (
-        <ul className="mt-4 divide-y divide-hair-soft">
+        <ul className="mt-4 divide-y divide-hairline">
           {items.map((r) => (
             <li key={r.keyword} className="py-3 first:pt-0 last:pb-0">
               <span className="text-sm font-semibold text-ink">{r.keyword}</span>
@@ -202,7 +191,7 @@ function Group({
                 </p>
               ))}
               {r.evidence.length > 2 && (
-                <p className="mt-1 text-xs text-ink-faint">and {plural(r.evidence.length - 2, "more line")}</p>
+                <p className="mt-1 text-xs text-ink-muted">and {plural(r.evidence.length - 2, "more line")}</p>
               )}
             </li>
           ))}

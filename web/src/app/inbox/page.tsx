@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { assignEmail, disconnectEmail } from "@/app/actions";
+import { Chip } from "@/components/chip";
 import { ActionForm, ApplicationSelect, SubmitButton } from "@/components/forms";
 import { ConnectButton, SyncForm } from "@/components/inbox-controls";
 import { PageHeader } from "@/components/page-header";
@@ -49,11 +50,11 @@ async function InboxView() {
 
   return (
     <div className="mt-8 space-y-6">
-      <section aria-labelledby="accounts" className="card-glass p-6">
+      <section aria-labelledby="accounts" className="card p-6">
         <h2 id="accounts" className="title-card">
           Mailboxes
         </h2>
-        <ul className="mt-4 divide-y divide-hair-soft">
+        <ul className="mt-4 divide-y divide-hairline">
           {accounts.map((a) => (
             <Account key={a.provider} account={a} />
           ))}
@@ -61,7 +62,7 @@ async function InboxView() {
       </section>
 
       {connected && (
-        <section aria-labelledby="sync" className="card-glass p-6">
+        <section aria-labelledby="sync" className="card p-6">
           <h2 id="sync" className="title-card">
             Check for new mail
           </h2>
@@ -73,18 +74,18 @@ async function InboxView() {
       )}
 
       {unmatched.length > 0 && (
-        <section aria-labelledby="unmatched" className="card-glass card-glass-warn p-6">
+        <section aria-labelledby="unmatched" className="card p-6">
           <div className="flex items-center justify-between gap-2">
             <h2 id="unmatched" className="title-card">
               Emails to place
             </h2>
-            <span className="pill pill-amber tabular">{unmatched.length}</span>
+            <span className="chip">{unmatched.length}</span>
           </div>
           <p className="mt-1 text-sm text-ink-muted">
             These look like they&apos;re about a job, but Stint can&apos;t tell which. Pick the application
             and its stage follows the email.
           </p>
-          <ul className="mt-4 divide-y divide-hair-soft">
+          <ul className="mt-4 divide-y divide-hairline">
             {unmatched.map((e) => (
               <li key={e.id} className="py-4 first:pt-0 last:pb-0">
                 <p className="font-semibold text-ink">{e.subject}</p>
@@ -120,21 +121,21 @@ async function InboxView() {
       )}
 
       {recent.length > 0 && (
-        <section aria-labelledby="recent" className="card-glass p-6">
+        <section aria-labelledby="recent" className="card p-6">
           <h2 id="recent" className="title-card">
             Recent emails about jobs
           </h2>
           <div className="mt-4 overflow-x-auto">
             <table className="w-full border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-hair text-label text-ink-muted">
+                <tr className="border-b border-hairline text-label text-ink-muted">
                   <th scope="col" className="py-2.5 pr-4 font-medium">Received</th>
                   <th scope="col" className="py-2.5 pr-4 font-medium">Subject</th>
                   <th scope="col" className="py-2.5 pr-4 font-medium">Read as</th>
                   <th scope="col" className="py-2.5 font-medium">Application</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-hair-soft">
+              <tbody className="divide-y divide-hairline">
                 {recent.map((e) => (
                   <tr key={e.id} className="align-top">
                     <td className="py-3 pr-4 whitespace-nowrap tabular text-ink-muted">{formatDate(e.received_at)}</td>
@@ -142,7 +143,7 @@ async function InboxView() {
                       {e.subject}
                     </td>
                     <td className="py-3 pr-4">
-                      <span className="pill">{statusName(e.detected_status)}</span>
+                      <span className="chip">{statusName(e.detected_status)}</span>
                     </td>
                     <td className="py-3">
                       {e.job_application_id ? (
@@ -153,7 +154,7 @@ async function InboxView() {
                           {companyOf.get(e.job_application_id) ?? `#${e.job_application_id}`}
                         </Link>
                       ) : (
-                        <span className="pill pill-amber">Not placed</span>
+                        <Chip mark="attention">Not placed</Chip>
                       )}
                     </td>
                   </tr>
@@ -174,10 +175,10 @@ function Account({ account: a }: { account: EmailAccount }) {
       <div className="max-w-prose">
         <div className="flex items-center gap-2.5">
           <p className="font-semibold text-ink">{name}</p>
-          {a.connected && <span className="pill pill-green">Connected</span>}
+          {a.connected && <Chip mark="done">Connected</Chip>}
         </div>
         {a.error ? (
-          <p className="mt-1 text-sm text-red-pencil">{a.error}</p>
+          <p className="mt-1 text-sm text-alert">{a.error}</p>
         ) : a.connected ? (
           <p className="mt-1 text-sm text-ink-muted">
             Reading <strong className="font-medium text-ink">{a.account}</strong>
@@ -196,7 +197,7 @@ function Account({ account: a }: { account: EmailAccount }) {
             </p>
             <p className="mt-2">
               {a.provider === "gmail" ? "Both go" : "It goes"} in the file{" "}
-              <code className="rounded-[6px] bg-well px-1.5 py-0.5 font-mono text-xs text-ink">backend/.env</code> in
+              <code className="code">backend/.env</code> in
               Stint&apos;s folder. Then quit Stint and open it again.
             </p>
           </details>

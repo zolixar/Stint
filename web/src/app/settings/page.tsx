@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 
 import { loadSample, removeSample } from "@/app/actions";
+import { Chip } from "@/components/chip";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { PageHeader } from "@/components/page-header";
 import { TailoringSettings } from "@/components/tailoring-settings";
@@ -42,7 +43,7 @@ async function Settings() {
       </Section>
 
       <Section id="tools" title="Tools Stint uses" text="Free programs that run on this Mac.">
-        <ul className="mt-4 divide-y divide-hair-soft">
+        <ul className="mt-4 divide-y divide-hairline">
           {tools
             .filter((t) => t.name in TOOLS)
             .map((t) => (
@@ -57,11 +58,11 @@ async function Settings() {
         text={
           <>
             Everything is in{" "}
-            <code className="rounded-[6px] bg-well px-1.5 py-0.5 font-mono text-xs text-ink">
+            <code className="code">
               {workspace.data_dir}
             </code>{" "}
             on this Mac. Copy that folder or run{" "}
-            <code className="rounded-[6px] bg-well px-1.5 py-0.5 font-mono text-xs text-ink">
+            <code className="code">
               python -m app.cli backup
             </code>{" "}
             to back it up.
@@ -72,7 +73,7 @@ async function Settings() {
           <ActionForm
             action={workspace.sample ? removeSample : loadSample}
             aria-label="Sample data"
-            className="mt-5 border-t border-hair-soft pt-4"
+            className="mt-5 border-t border-hairline pt-4"
           >
             <p className="mb-3 max-w-prose text-sm text-ink-muted">
               {workspace.sample
@@ -101,7 +102,7 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <section id={id} aria-labelledby={`${id}-heading`} className="card-glass scroll-mt-6 p-6">
+    <section id={id} aria-labelledby={`${id}-heading`} className="card scroll-mt-6 p-6">
       <h2 id={`${id}-heading`} className="title-card">
         {title}
       </h2>
@@ -122,15 +123,15 @@ function Tool({ tool }: { tool: ToolStatus }) {
     <li className="py-4 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <p className="font-semibold text-ink">{name}</p>
-        <span className={tool.available ? "pill pill-green" : "pill pill-red"}>
+        <Chip mark={tool.available ? "done" : undefined} wrong={!tool.available}>
           {tool.available ? "Installed" : "Missing"}
-        </span>
+        </Chip>
       </div>
       <p className="mt-1 text-sm text-ink-muted">{use}</p>
       {!tool.available && (
         <p className="mt-2 text-xs text-ink-muted">
           Run this in the Terminal app, then reload this page:
-          <code className="mt-1.5 block w-fit rounded-[10px] border border-hair bg-ground px-3 py-1.5 font-mono text-xs text-ink select-all">
+          <code className="code mt-1.5 block w-fit rounded-tile px-3 py-1.5 select-all">
             {tool.install_hint}
           </code>
         </p>

@@ -5,6 +5,7 @@ import { Suspense } from "react";
 
 import { compileVersion, runAtsTest } from "@/app/actions";
 import { AtsInspector } from "@/components/ats-inspector";
+import { Chip } from "@/components/chip";
 import { AreaField } from "@/components/fields";
 import { ActionForm, FormError, SubmitButton } from "@/components/forms";
 import { MarkApplied } from "@/components/next-step-panel";
@@ -110,13 +111,13 @@ async function VersionView({
       <div className="mt-6">
         {tab === "pdf" &&
           (built ? (
-            <div className="card-glass p-4 sm:p-5">
-              <div className="showcase-well overflow-hidden p-2">
+            <div className="card p-4 sm:p-5">
+              <div className="mat overflow-hidden p-2">
                 <iframe
                   key={version.pdf_sha256}
                   src={`${pdf}#view=FitH`}
                   title="Your resume as a PDF"
-                  className="h-[78vh] w-full rounded-[14px] bg-white"
+                  className="h-[78vh] w-full rounded-[6px] bg-page"
                 />
               </div>
               <div className="mt-4 flex flex-wrap items-center justify-between gap-3 px-1 text-sm">
@@ -132,11 +133,11 @@ async function VersionView({
 
         {tab === "changes" &&
           (!diff ? (
-            <div className="card-glass p-6">
+            <div className="card p-6">
               <p className="text-ink-muted">The changes weren&apos;t recorded for this version.</p>
             </div>
           ) : describeDiff(diff.stats) === SAME_AS_MASTER ? (
-            <div className="card-glass p-6">
+            <div className="card p-6">
               <p className="text-ink-muted">Nothing: this is your full resume as it was that day.</p>
             </div>
           ) : (
@@ -148,14 +149,14 @@ async function VersionView({
             {report ? (
               <AtsInspector report={report} />
             ) : (
-              <div className="card-glass p-6">
+              <div className="card p-6">
                 <p className="text-ink-muted">
                   {built ? "This PDF hasn't been checked yet." : "Build the PDF first. Stint checks it right after."}
                 </p>
               </div>
             )}
             {built && (
-              <details className="card-glass mt-6 p-6" open={!report}>
+              <details className="card mt-6 p-6" open={!report}>
                 <summary className="cursor-pointer text-sm font-semibold">
                   {report ? "Check it again, or against another job" : "Check this PDF"}
                 </summary>
@@ -190,7 +191,7 @@ function Applied({ application: a }: { application: Application }) {
   if (a.status === "Saved") return <MarkApplied applicationId={a.id} />;
   if (CLOSED_STATUSES.has(a.status)) return null;
   return (
-    <p role="status" aria-live="polite" className="pill py-2 text-xs">
+    <p role="status" aria-live="polite" className="chip flex-wrap rounded-inset py-1.5 whitespace-normal">
       <span className="text-ink">
         {a.applied_at ? `Applied on ${formatDate(a.applied_at)}.` : "Applied."}
       </span>{" "}
@@ -209,12 +210,12 @@ async function NotBuilt() {
   ]);
   const typst = tools.find((t) => t.name === "typst");
   return (
-    <div className="card-glass p-6">
+    <div className="card p-6">
       <p className="text-ink-muted">
         The PDF isn&apos;t built yet. Your version is saved, so you can build it at any time.
       </p>
       {typst && !typst.available ? (
-        <p className="mt-3 rounded-[14px] border border-[rgba(255,69,58,0.28)] bg-red-wash px-4 py-3 text-sm text-red-pencil">
+        <p className="mt-3 rounded-row bg-surface px-4 py-3 text-sm text-alert">
           It needs a free tool called Typst, which isn&apos;t installed.{" "}
           <Link href="/settings#tools" className="link font-semibold">
             How to install it
@@ -237,12 +238,12 @@ function Verdict({ version, report }: { version: Version; report: ATSReport | nu
   );
   return report.passed ? (
     <p className="mt-2.5 flex flex-wrap items-center gap-2 text-sm text-ink">
-      <span className="pill pill-green">Ready to send · {plural(report.page_count, "page")}</span>
+      <Chip mark="done">Ready to send · {plural(report.page_count, "page")}</Chip>
       <span className="text-ink-muted">Software can read all of it. {check("See the check")}</span>
     </p>
   ) : (
-    <p className="mt-2.5 flex flex-wrap items-center gap-2 text-sm text-red-pencil">
-      <span className="pill pill-red">ATS warnings</span>
+    <p className="mt-2.5 flex flex-wrap items-center gap-2 text-sm text-alert">
+      <Chip wrong>ATS warnings</Chip>
       <span>Software may misread this PDF. {check("See what goes wrong")}</span>
     </p>
   );

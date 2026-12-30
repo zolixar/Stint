@@ -4,9 +4,11 @@ import Link from "next/link";
 import { useId, useState } from "react";
 
 import { setApplicationStatus } from "@/app/actions";
+import { Mark } from "@/components/chip";
 import { StatusSelect } from "@/components/forms";
 import {
   CLOSED_STATUSES,
+  STAGE_COLOR,
   STATUS_LABEL,
   STATUSES,
   groupByStatus,
@@ -15,16 +17,6 @@ import {
 } from "@/lib/api/types";
 import { formatDate, relativeDays } from "@/lib/format";
 import { nextStep } from "@/lib/next-step";
-
-const STAGE_DOT: Record<ApplicationStatus, string> = {
-  Saved: "var(--cat-slate)",
-  Applied: "var(--cat-blue)",
-  OA: "var(--cat-purple)",
-  Interview: "var(--amber)",
-  Offer: "var(--green)",
-  Ghosted: "var(--ink-faint)",
-  Rejected: "var(--cat-coral)",
-};
 
 /** Every application by stage, each with the one thing it needs next. */
 export function PipelineList({
@@ -76,20 +68,20 @@ export function PipelineList({
             >
               <span className="switch" aria-hidden />
               <span className="font-medium">
-                Hide closed <span className="tabular text-ink-faint">({closedCount})</span>
+                Hide closed <span className="tabular text-ink-muted">({closedCount})</span>
               </span>
             </button>
           )}
         </div>
         {(needle || hideClosed) && (
-          <p className="pill tabular">
+          <p className="chip">
             Showing {filtered.length} of {applications.length}
           </p>
         )}
       </div>
 
       {filtered.length === 0 ? (
-        <div className="card-glass mt-6 p-8 text-center">
+        <div className="card mt-6 p-8 text-center">
           <p className="text-ink-muted">No applications match.</p>
         </div>
       ) : (
@@ -119,20 +111,18 @@ function StageGroup({
   return (
     <section
       aria-labelledby={headingId}
-      className={`card-glass p-5 sm:p-6 ${status === "Offer" ? "card-glass-accent" : ""} ${
-        closed ? "opacity-85" : ""
-      }`}
+      className={`card p-5 sm:p-6 ${closed ? "opacity-85" : ""}`}
     >
       <div className="flex items-center justify-between gap-3 pb-3">
         <h2 id={headingId} className="title-card flex scroll-mt-6 items-center gap-2.5">
           <span
             aria-hidden
             className="size-2.5 rounded-full"
-            style={{ background: STAGE_DOT[status] }}
+            style={{ background: STAGE_COLOR[status] }}
           />
           {STATUS_LABEL[status]}
         </h2>
-        <span className="pill tabular">{rows.length}</span>
+        <span className="chip">{rows.length}</span>
       </div>
       <table className="w-full table-fixed border-collapse text-left">
         <colgroup>
@@ -142,7 +132,7 @@ function StageGroup({
           <col className="w-40" />
         </colgroup>
         <thead className="sr-only lg:not-sr-only">
-          <tr className="border-y border-hair-soft text-label text-ink-muted">
+          <tr className="border-y border-hairline text-label text-ink-muted">
             <th scope="col" className="py-2.5 pr-4 font-medium">
               Company and role
             </th>
@@ -157,25 +147,22 @@ function StageGroup({
             </th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-hair-soft">
+        <tbody className="divide-y divide-hairline">
           {rows.map((a) => {
             const next = nextStep(a, hasResume, now);
             const step = next.step !== "closed" && (
               <Link
                 href={next.href}
-                className={`inline-flex items-center text-xs font-semibold no-underline hover:underline ${
-                  next.late
-                    ? "pill pill-red"
-                    : next.step === "wait"
-                      ? "text-ink-muted"
-                      : "text-brand-lift"
+                className={`link inline-flex items-center gap-1 text-label ${
+                  next.late ? "font-semibold" : next.step === "wait" ? "text-ink-muted" : "font-medium"
                 }`}
               >
+                {next.late && <Mark name="attention" />}
                 {next.label}
               </Link>
             );
             return (
-              <tr key={a.id} className="align-middle transition-colors hover:bg-well/25">
+              <tr key={a.id} className="align-middle hover:bg-tint">
                 <td className="min-w-0 break-words py-3.5 pr-4">
                   <Link
                     href={`/applications/${a.id}`}
@@ -192,7 +179,7 @@ function StageGroup({
                       {relativeDays(a.applied_at, now)}
                     </span>
                   ) : (
-                    <span className="text-ink-faint">Not yet</span>
+                    <span className="text-ink-muted">Not yet</span>
                   )}
                 </td>
                 <td className="hidden py-3.5 pr-4 lg:table-cell">{step}</td>

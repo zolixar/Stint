@@ -3,12 +3,14 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
+import { Chip } from "@/components/chip";
 import { FirstRun } from "@/components/first-run";
 import { PageHeader } from "@/components/page-header";
 import { PipelineList } from "@/components/pipeline-list";
 import { api, getWorkspace, unwrap } from "@/lib/api/client";
 import {
   CLOSED_STATUSES,
+  STAGE_COLOR,
   STATUS_LABEL,
   STATUSES,
   groupByStatus,
@@ -18,16 +20,6 @@ import {
 import { dayDelta, relativeDays } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Applications" };
-
-const STAGE_COLOR: Record<ApplicationStatus, string> = {
-  Saved: "var(--cat-slate)",
-  Applied: "var(--cat-blue)",
-  OA: "var(--cat-purple)",
-  Interview: "var(--amber)",
-  Offer: "var(--green)",
-  Ghosted: "var(--ink-faint)",
-  Rejected: "var(--cat-coral)",
-};
 
 export default function HomePage() {
   return (
@@ -62,7 +54,7 @@ async function Home() {
       />
       {starting && <FirstRun resume={resumes[0]} job={toStartWith(applications)} />}
       {applications.length === 0 ? (
-        <div className="card-glass mt-8 p-8 text-center">
+        <div className="card mt-8 p-8 text-center">
           <p className="text-ink-muted">
             No applications yet. Add a job you&apos;d like to apply to.
           </p>
@@ -91,7 +83,7 @@ function toStartWith(applications: Application[]): Application | undefined {
   );
 }
 
-/** Pipeline summary strip inside a top-lit glass card with categorical bars and tabular counts. */
+/** How many applications each stage has, in the colour of the stage. */
 function StageStrip({
   byStatus,
   total,
@@ -100,10 +92,10 @@ function StageStrip({
   total: number;
 }) {
   return (
-    <section aria-label="Applications by stage" className="card-glass mt-7 p-5">
+    <section aria-label="Applications by stage" className="card mt-7 p-5">
       <div className="mb-4 flex items-center justify-between gap-2">
         <p className="group-label">Pipeline breakdown</p>
-        <span className="pill tabular">{total} total</span>
+        <span className="chip">{total} total</span>
       </div>
       <ol className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 xl:grid-cols-7">
         {STATUSES.map((s) => {
@@ -111,35 +103,27 @@ function StageStrip({
           const share = total > 0 ? Math.round((count / total) * 100) : 0;
           const color = STAGE_COLOR[s];
           const inner = (
-            <div className="rounded-[14px] bg-ground/45 p-3 transition-colors group-hover:bg-well/70">
+            <div className="rounded-row bg-surface p-3 group-hover:bg-selection">
               <div className="flex items-center justify-between gap-1.5">
-                <span className="truncate text-xs font-semibold text-ink-muted" title={STATUS_LABEL[s]}>
+                <span className="truncate text-xs font-medium text-ink-muted" title={STATUS_LABEL[s]}>
                   {STATUS_LABEL[s]}
                 </span>
                 <span
                   aria-hidden
                   className="size-2 shrink-0 rounded-full"
-                  style={{ background: count > 0 ? color : "var(--well)" }}
+                  style={{ background: count > 0 ? color : "var(--selection)" }}
                 />
               </div>
               <span
                 className={`mt-1.5 block text-2xl font-semibold tabular ${
-                  count ? "text-ink" : "text-ink-faint"
+                  count ? "text-ink" : "text-ink-muted"
                 }`}
               >
                 {count}
               </span>
-              <div className="progress-track mt-2.5">
-                <span
-                  aria-hidden
-                  className="progress-fill"
-                  style={{
-                    width: `${count > 0 ? Math.max(share, 12) : 1.5}%`,
-                    background: color,
-                    opacity: count > 0 ? 1 : 0.45,
-                  }}
-                />
-              </div>
+              <span aria-hidden className="progress mt-2.5">
+                <span style={{ width: `${count > 0 ? Math.max(share, 12) : 0}%`, background: color }} />
+              </span>
             </div>
           );
           return (
@@ -171,17 +155,13 @@ function Attention({ applications, now }: { applications: Application[]; now: Da
   const stale = open.filter((a) => a.ghost.level !== "none");
   if (followUps.length === 0 && stale.length === 0) return null;
 
-  const hasOverdue =
-    followUps.some((a) => dayDelta(a.next_follow_up_at!, now) < 0) ||
-    stale.some((a) => a.ghost.level === "likely");
-
   return (
     <section
       aria-labelledby="attention"
-      className={`card-glass mt-5 p-5 ${hasOverdue ? "card-glass-warn" : ""}`}
+      className="card mt-5 p-5"
     >
       <div className="flex items-center gap-3">
-        <span className="icon-tile" style={{ "--tile-c": "var(--amber)" } as React.CSSProperties}>
+        <span className="tile">
           <svg aria-hidden viewBox="0 0 24 24" className="size-4 fill-none stroke-current stroke-[2]">
             <circle cx="12" cy="12" r="9" />
             <path strokeLinecap="round" strokeLinejoin="round" d="M12 7.5v5l3 1.5" />
@@ -194,7 +174,7 @@ function Attention({ applications, now }: { applications: Application[]; now: Da
           <p className="text-xs text-ink-muted">Follow-ups due and long-open listings</p>
         </div>
       </div>
-      <ul className="mt-4 divide-y divide-hair-soft">
+      <ul className="mt-4 divide-y divide-hairline">
         {followUps.map((a) => {
           const days = dayDelta(a.next_follow_up_at!, now);
           return (
@@ -202,11 +182,11 @@ function Attention({ applications, now }: { applications: Application[]; now: Da
               <Link href={`/applications/${a.id}`} className="font-semibold text-ink no-underline hover:underline">
                 {a.company}
               </Link>
-              <span className={days < 0 ? "pill pill-red" : "pill pill-amber"}>
+              <Chip mark={days < 0 ? "attention" : "soon"}>
                 {days < 0
                   ? `Follow-up was due ${relativeDays(a.next_follow_up_at, now)}`
                   : `Follow up ${relativeDays(a.next_follow_up_at, now)}`}
-              </span>
+              </Chip>
             </li>
           );
         })}
@@ -215,12 +195,12 @@ function Attention({ applications, now }: { applications: Application[]; now: Da
             <Link href={`/applications/${a.id}`} className="font-semibold text-ink no-underline hover:underline">
               {a.company}
             </Link>
-            <span className={a.ghost.level === "likely" ? "pill pill-red" : "pill pill-amber"}>
+            <Chip mark={a.ghost.level === "likely" ? "attention" : "soon"}>
               {a.ghost.level === "likely"
                 ? "May not really be hiring"
                 : "Open for a while"}
               : {a.ghost.reasons.join(", ")}
-            </span>
+            </Chip>
           </li>
         ))}
       </ul>

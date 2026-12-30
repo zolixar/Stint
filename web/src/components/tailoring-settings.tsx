@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 
 import { chooseTailoring, forgetApiKey } from "@/app/actions";
 import { TextField } from "@/components/fields";
+import { Chip } from "@/components/chip";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import type { TailoringStatus } from "@/lib/api/types";
 import { suggester } from "@/lib/tailoring";
@@ -21,9 +22,7 @@ export function TailoringSettings({ status }: { status: TailoringStatus }) {
     const selected = choice === value;
     return (
       <div
-        className={`rounded-[16px] border p-4 transition-colors ${
-          selected ? "border-brand/45 bg-ground/60" : "border-hair-soft bg-ground/25 hover:border-hair"
-        }`}
+        className={`rounded-inset border p-4 ${selected ? "border-control bg-surface" : "border-edge"}`}
       >
         <label className="flex cursor-pointer gap-3.5">
           <input
@@ -104,7 +103,7 @@ export function TailoringSettings({ status }: { status: TailoringStatus }) {
                   {status.openai_key === "app"
                     ? "Your key is saved in this Mac's keychain."
                     : "Using the key from Stint's .env file."}{" "}
-                  Model: <code className="font-mono text-xs text-ink">{status.openai_model}</code>.
+                  Model: <code className="code">{status.openai_model}</code>.
                 </p>
                 <button type="button" className="btn mt-2.5" onClick={() => setReplacing(true)}>
                   Use another key
@@ -117,8 +116,8 @@ export function TailoringSettings({ status }: { status: TailoringStatus }) {
             "A model on this Mac",
             "Runs in a free app called Ollama, so nothing leaves this Mac. It takes a download of several gigabytes and a fairly powerful Mac.",
             status.provider === "ollama" && status.ready ? (
-              <p className="flex items-center gap-2 text-sm text-brand-lift">
-                <span className="pill pill-green">Running</span>
+              <p className="flex items-center gap-2 text-sm">
+                <Chip mark="done">Running</Chip>
                 <span>{status.ollama_model}</span>
               </p>
             ) : (
@@ -137,7 +136,7 @@ export function TailoringSettings({ status }: { status: TailoringStatus }) {
                 </li>
                 <li>
                   In the Terminal app, run{" "}
-                  <code className="rounded-[6px] bg-well px-1.5 py-0.5 font-mono text-xs text-ink select-all">
+                  <code className="code select-all">
                     ollama pull {status.ollama_model}
                   </code>
                 </li>
@@ -159,7 +158,7 @@ export function TailoringSettings({ status }: { status: TailoringStatus }) {
             return state;
           }}
           aria-label="Saved API key"
-          className="mt-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-hair-soft pt-4"
+          className="mt-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-hairline pt-4"
         >
           <p className="text-sm text-ink-muted">Your OpenAI key is in this Mac&apos;s keychain.</p>
           <SubmitButton quiet danger pending="Removing…">
@@ -168,7 +167,7 @@ export function TailoringSettings({ status }: { status: TailoringStatus }) {
         </ActionForm>
       )}
       {removedNotice && (
-        <p role="status" className="mt-4 text-sm font-semibold text-brand-lift">
+        <p role="status" className="mt-4 text-sm font-semibold">
           {removedNotice}
         </p>
       )}

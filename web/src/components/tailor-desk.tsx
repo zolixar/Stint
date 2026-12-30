@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 
 import { createVersion } from "@/app/actions";
+import { Chip } from "@/components/chip";
 import { ActionForm, FormError, SaveBar, SubmitButton } from "@/components/forms";
 import { InlineDiff, ProofDiff } from "@/components/proof-diff";
 import type { Resume, TailoringStatus, TailorProposal } from "@/lib/api/types";
@@ -123,12 +124,12 @@ export function TailorDesk({
 
       <div className="grid max-w-7xl gap-5 lg:grid-cols-2">
         {asked}
-        <section aria-labelledby="wording" className="card-glass p-5">
+        <section aria-labelledby="wording" className="card p-5">
           <div className="flex items-center justify-between gap-2">
             <h2 id="wording" className="title-card">
               Help with the wording
             </h2>
-            {suggested && <span className="pill pill-green tabular">{suggested.model}</span>}
+            {suggested && <span className="chip">{suggested.model}</span>}
           </div>
           {suggested ? (
             <>
@@ -151,12 +152,12 @@ export function TailorDesk({
       </div>
 
       {suggested && suggested.edits.length > 0 && (
-        <section aria-labelledby="edits" className="card-glass mt-6 max-w-5xl p-6">
+        <section aria-labelledby="edits" className="card mt-6 max-w-5xl p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 id="edits" className="title-card">
               Suggested wording
             </h2>
-            <span className="pill pill-green tabular">
+            <span className="chip">
               {accepted.size} / {suggested.edits.length} used
             </span>
           </div>
@@ -167,9 +168,7 @@ export function TailorDesk({
               return (
                 <li
                   key={e.path}
-                  className={`rounded-[16px] border p-4 transition-colors ${
-                    on ? "border-hair bg-ground/60" : "border-hair-soft bg-ground/25 opacity-70"
-                  }`}
+                  className={`rounded-inset border border-edge p-4 ${on ? "" : "opacity-70"}`}
                 >
                   <label className="flex cursor-pointer gap-3.5">
                     <input
@@ -186,7 +185,7 @@ export function TailorDesk({
                         {e.reason && <span>{e.reason}</span>}
                         <a
                           href={`#diff-${e.bullet_id ?? "summary"}`}
-                          className="pill pill-blue no-underline hover:underline"
+                          className="link"
                         >
                           See in proof ↓
                         </a>
@@ -201,17 +200,17 @@ export function TailorDesk({
       )}
 
       {suggested && suggested.rejected.length > 0 && (
-        <section aria-labelledby="rejected" className="card-glass card-glass-danger mt-6 max-w-5xl p-6">
+        <section aria-labelledby="rejected" className="card mt-6 max-w-5xl p-6">
           <div className="flex items-center justify-between gap-2">
             <h2 id="rejected" className="title-card">
               Blocked by Stint
             </h2>
-            <span className="pill pill-red tabular">{suggested.rejected.length} blocked</span>
+            <span className="chip">{suggested.rejected.length} blocked</span>
           </div>
           <p className="mt-1 text-sm text-ink-muted">
             These said something your resume doesn&apos;t, so your own wording stays.
           </p>
-          <ul className="mt-4 divide-y divide-hair-soft">
+          <ul className="mt-4 divide-y divide-hairline">
             {suggested.rejected.map((r) => (
               <li key={r.path} className="py-3 first:pt-0 last:pb-0">
                 <del className="mark-del">{r.proposed}</del>
@@ -240,10 +239,10 @@ export function TailorDesk({
           </div>
           {summary !== SAME_AS_MASTER && (
             <div className="flex items-center gap-2" role="group" aria-label="Jump between changes">
-              <button type="button" className="btn text-xs" onClick={() => jumpChange(-1)}>
+              <button type="button" className="capsule" onClick={() => jumpChange(-1)}>
                 Prev change
               </button>
-              <button type="button" className="btn text-xs" onClick={() => jumpChange(1)}>
+              <button type="button" className="capsule" onClick={() => jumpChange(1)}>
                 Next change
               </button>
             </div>
@@ -252,9 +251,9 @@ export function TailorDesk({
         {droppedKeywords.length > 0 && (
           <div
             role="status"
-            className="card-glass card-glass-warn mt-4 flex flex-wrap items-center gap-2 px-4 py-3 text-sm text-amber"
+            className="card mt-4 flex flex-wrap items-center gap-2 px-4 py-3 text-sm"
           >
-            <span className="pill pill-amber">Note</span>
+            <Chip mark="attention">Note</Chip>
             <span>Left out of this version: {droppedKeywords.join(", ")}.</span>
           </div>
         )}

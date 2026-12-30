@@ -25,7 +25,7 @@ export function NextStepPanel({
       return null;
     case "add-resume":
       return (
-        <Panel title="Add your resume" text="Stint makes the version for this job from it." tone="accent">
+        <Panel title="Add your resume" text="Stint makes the version for this job from it.">
           <Link href="/resumes/new" className="btn btn-primary">
             Add your resume
           </Link>
@@ -36,7 +36,7 @@ export function NextStepPanel({
         <Panel
           title="Add the job description"
           text="Stint matches your resume against it, and you'll want it again before an interview."
-          tone="accent"
+         
         >
           <a href="#description" className="btn btn-primary">
             Paste it below
@@ -48,7 +48,7 @@ export function NextStepPanel({
         <Panel
           title="Tailor your resume"
           text="Stint puts what fits this job first. You check every change, then get the PDF."
-          tone="accent"
+         
         >
           <Link href={next.href} className="btn btn-primary">
             Tailor your resume
@@ -61,7 +61,7 @@ export function NextStepPanel({
         <Panel
           title="Send your application"
           text="Your resume for this job is ready. Send the PDF through the company's site, then mark it here."
-          tone="accent"
+         
         >
           {latest && (
             <Link href={`/versions/${latest.id}`} className="btn btn-primary">
@@ -85,7 +85,7 @@ export function NextStepPanel({
         <Panel
           title={`Follow up on ${formatDate(a.next_follow_up_at, now)}`}
           text="Nothing to do until then, unless they answer first."
-          tone="calm"
+         
         />
       );
     case "follow-up":
@@ -93,7 +93,7 @@ export function NextStepPanel({
         <Panel
           title={next.late ? `Follow up: it was due ${relativeDays(a.next_follow_up_at, now)}` : "Follow up today"}
           text="Send them a short message, then choose when to look at this again."
-          tone={next.late ? "danger" : "warn"}
+          waiting
         >
           <Remind applicationId={a.id} days={[7]} done />
         </Panel>
@@ -103,7 +103,7 @@ export function NextStepPanel({
         <Panel
           title="Do the online assessment"
           text="Move this to Interviewing or Rejected when you hear back."
-          tone="warn"
+          waiting
         />
       );
     case "prepare":
@@ -111,7 +111,7 @@ export function NextStepPanel({
         <Panel
           title="Prepare for the interview"
           text="Your brief lists what the job asks for, the lines of your resume that show it, and what's missing."
-          tone="accent"
+         
         >
           <Link href={next.href} className="btn btn-primary">
             Open the interview brief
@@ -123,50 +123,33 @@ export function NextStepPanel({
         <Panel
           title="You have an offer"
           text="Give them your answer. Stint keeps everything you sent."
-          tone="accent"
+         
         />
       );
   }
 }
 
-type Tone = "default" | "accent" | "warn" | "danger" | "calm";
-
-const TONE_CLASS: Record<Tone, string> = {
-  default: "",
-  accent: "card-glass-accent",
-  warn: "card-glass-warn",
-  danger: "card-glass-danger",
-  calm: "",
-};
-
-const TONE_TILE: Record<Tone, string> = {
-  default: "var(--cat-blue)",
-  accent: "var(--green)",
-  warn: "var(--amber)",
-  danger: "var(--red)",
-  calm: "var(--ink-faint)",
-};
-
 function Panel({
   title,
   text,
-  tone = "default",
+  waiting = false,
   children,
 }: {
   title: string;
   text: string;
-  tone?: Tone;
+  /** Someone or a date is waiting for this, so the icon is a clock. */
+  waiting?: boolean;
   children?: ReactNode;
 }) {
   return (
     <section
       aria-label="Next step"
-      className={`card-glass mt-7 flex flex-wrap items-center justify-between gap-x-8 gap-y-4 p-5 ${TONE_CLASS[tone]}`}
+      className="card mt-7 flex flex-wrap items-center justify-between gap-x-8 gap-y-4 p-5"
     >
       <div className="flex min-w-0 flex-1 basis-72 items-start gap-3.5">
-        <span className="icon-tile mt-0.5" style={{ "--tile-c": TONE_TILE[tone] } as React.CSSProperties}>
+        <span className="tile mt-0.5">
           <svg aria-hidden viewBox="0 0 24 24" className="size-4 fill-none stroke-current stroke-[2]">
-            {tone === "danger" || tone === "warn" ? (
+            {waiting ? (
               <>
                 <circle cx="12" cy="12" r="9" />
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 7.5v5l3 1.5" />
@@ -177,7 +160,7 @@ function Panel({
           </svg>
         </span>
         <div className="max-w-prose">
-          <h2 className={`title-section ${tone === "danger" ? "text-red-pencil" : ""}`}>{title}</h2>
+          <h2 className="title-section">{title}</h2>
           <p className="mt-1 text-sm text-ink-muted">{text}</p>
         </div>
       </div>

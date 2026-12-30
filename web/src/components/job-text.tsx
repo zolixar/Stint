@@ -49,7 +49,7 @@ export function JobText({ text }: { text: string }) {
     <div className="max-w-prose space-y-3 text-base leading-relaxed">
       {blocksOf(text).map((block, i) =>
         block.kind === "list" ? (
-          <ul key={i} className="list-disc space-y-1 pl-5 marker:text-graphite">
+          <ul key={i} className="list-disc space-y-1 pl-5 marker:text-ink-muted">
             {block.items.map((item, n) => (
               <li key={n}>{inline(item)}</li>
             ))}

@@ -14,10 +14,9 @@ export async function Trouble() {
   return (
     <div
       role="status"
-      className="card-glass card-glass-danger mt-4 w-full rounded-[18px] p-3.5 text-xs leading-relaxed"
+      className="card mt-4 w-full p-3.5 text-label"
     >
-      <p className="flex items-center gap-1.5 font-semibold text-red-pencil">
-        <span aria-hidden className="inline-block size-2 rounded-full bg-danger" />
+      <p className="font-semibold text-alert">
         {tools ? "Stint can't make PDFs" : "Stint's engine isn't running"}
       </p>
       <p className="mt-1 text-ink-muted">
@@ -46,10 +45,10 @@ export async function SampleBanner() {
       <ActionForm
         action={removeSample}
         aria-label="Sample data"
-        className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2.5 rounded-[20px] border border-hair bg-[var(--banner-bg)] px-4 py-3 text-sm"
+        className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2.5 card px-4 py-3 text-sm"
       >
         <p className="flex flex-wrap items-center gap-2.5 text-ink-muted">
-          <span className="pill pill-blue">Sample</span>
+          <span className="chip">Sample</span>
           <span>You&apos;re looking around with sample data: a made-up person&apos;s resume and applications.</span>
         </p>
         <SubmitButton quiet pending="Removing…">

@@ -21,8 +21,8 @@ export function dateRange(start?: string | null, end?: string | null): string {
 const bare = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
 
 /**
- * The full resume as a printed page preview (always crisp white paper with dark ink so it matches
- * the compiled Typst PDF regardless of UI theme).
+ * The full resume as a printed page preview (white paper with dark ink in both themes, because it stands for
+ * the PDF).
  */
 export function ResumeSheet({ resume, preview = false }: { resume: Resume; preview?: boolean }) {
   const Name = preview ? "p" : "h2";
@@ -32,11 +32,11 @@ export function ResumeSheet({ resume, preview = false }: { resume: Resume; previ
     .join("  |  ");
 
   return (
-    <article className="rounded-[14px] bg-white px-6 py-10 font-serif leading-[1.6] text-[#1C1C1E] shadow-[0_2px_10px_rgba(0,0,0,0.22)] sm:px-12">
+    <article className="rounded-[6px] bg-page px-6 py-10 font-serif leading-[1.6] text-page-ink shadow-card sm:px-12">
       <header className="text-center">
-        <Name className="text-[2.25rem] leading-[1.2] font-semibold text-[#1C1C1E]">{b.name}</Name>
-        {b.label && <p className="mt-1 text-lg text-[#1C1C1E]">{b.label}</p>}
-        <p className="mt-2 text-sm text-[#55565E]">{contact}</p>
+        <Name className="text-[2.25rem] leading-[1.2] font-semibold text-page-ink">{b.name}</Name>
+        {b.label && <p className="mt-1 text-lg text-page-ink">{b.label}</p>}
+        <p className="mt-2 text-sm text-page-ink-muted">{contact}</p>
       </header>
 
       {b.summary && (
@@ -72,7 +72,7 @@ export function ResumeSheet({ resume, preview = false }: { resume: Resume; previ
               head={
                 <>
                   <strong>{p.name}</strong>
-                  {p.url && <span className="text-[#55565E]"> | {bare(p.url)}</span>}
+                  {p.url && <span className="text-page-ink-muted"> | {bare(p.url)}</span>}
                 </>
               }
               dates={dateRange(p.start_date, p.end_date)}
@@ -148,7 +148,7 @@ function Section({ title, plain, children }: { title: string; plain: boolean; ch
   const Title = plain ? "p" : "h3";
   return (
     <section className="mt-7">
-      <Title className="border-b border-[#1C1C1E] pb-0.5 text-lg font-semibold text-[#1C1C1E]">{title}</Title>
+      <Title className="border-b border-page-ink pb-0.5 text-lg font-semibold text-page-ink">{title}</Title>
       <div className="mt-3 space-y-4">{children}</div>
     </section>
   );
@@ -169,9 +169,9 @@ function Entry({
     <div>
       <div className="flex flex-wrap justify-between gap-x-4">
         <p>{head}</p>
-        {dates && <p className="text-[#55565E] tabular">{dates}</p>}
+        {dates && <p className="text-page-ink-muted tabular">{dates}</p>}
       </div>
-      {sub && <p className="text-[0.95rem] italic text-[#55565E]">{sub}</p>}
+      {sub && <p className="text-[0.95rem] italic text-page-ink-muted">{sub}</p>}
       <div className="mt-1">{children}</div>
     </div>
   );

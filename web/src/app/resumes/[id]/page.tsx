@@ -51,22 +51,22 @@ async function ResumeView({ params }: { params: Promise<{ id: string }> }) {
       </PageHeader>
 
       <div className="mt-8 grid items-start gap-8 xl:grid-cols-[1fr_19rem]">
-        <div className="card-glass p-4 sm:p-5">
-          <div className="showcase-well p-3 sm:p-5">
+        <div className="card p-4 sm:p-5">
+          <div className="mat p-3 sm:p-5">
             <ResumeSheet resume={resume.structured_json} />
           </div>
         </div>
 
         <aside className="space-y-5">
-          <section aria-labelledby="versions-heading" className="card-glass p-5">
+          <section aria-labelledby="versions-heading" className="card p-5">
             <div className="flex items-center justify-between gap-2">
               <h2 id="versions-heading" className="title-section">
                 Versions made from it
               </h2>
-              <span className="pill tabular">{versions.length}</span>
+              <span className="chip">{versions.length}</span>
             </div>
             {versions.length > 0 ? (
-              <ul className="mt-3 divide-y divide-hair-soft">
+              <ul className="mt-3 divide-y divide-hairline">
                 {versions.map((v) => {
                   const company = v.job_application_id && companyOf.get(v.job_application_id);
                   return (
@@ -77,7 +77,7 @@ async function ResumeView({ params }: { params: Promise<{ id: string }> }) {
                       >
                         {company || "Not for a job"}
                       </Link>
-                      <span className="ml-1.5 text-xs text-ink-faint tabular">{formatDate(v.created_at)}</span>
+                      <span className="ml-1.5 text-xs text-ink-muted tabular">{formatDate(v.created_at)}</span>
                       <p className="mt-0.5 text-xs text-ink-muted">{describeDiff(v.diff_stats)}.</p>
                     </li>
                   );
@@ -94,7 +94,7 @@ async function ResumeView({ params }: { params: Promise<{ id: string }> }) {
             )}
           </section>
 
-          <section aria-labelledby="copy-heading" className="card-glass p-5">
+          <section aria-labelledby="copy-heading" className="card p-5">
             <h2 id="copy-heading" className="title-section">
               Get a copy
             </h2>
@@ -109,7 +109,7 @@ async function ResumeView({ params }: { params: Promise<{ id: string }> }) {
             </div>
           </section>
 
-          <section aria-label="Delete" className="card-glass p-5">
+          <section aria-label="Delete" className="card p-5">
             {versions.length === 0 ? (
               <ConfirmDeleteForm
                 action={deleteMaster}

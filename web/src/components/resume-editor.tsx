@@ -246,10 +246,10 @@ export function ResumeEditor({
       {savedDraft && !dirty && (
         <div
           role="status"
-          className="card-glass mb-7 flex max-w-3xl flex-wrap items-center justify-between gap-3 p-4 text-sm"
+          className="card mb-7 flex max-w-3xl flex-wrap items-center justify-between gap-3 p-4 text-sm"
         >
           <span className="flex items-center gap-2.5 text-ink">
-            <span className="pill pill-blue">Draft</span>
+            <span className="chip">Draft</span>
             You have an unsaved draft from earlier.
           </span>
           <div className="flex gap-2">
@@ -282,7 +282,7 @@ export function ResumeEditor({
       {children}
 
       <div ref={form} className="grid max-w-6xl items-start gap-x-8 xl:grid-cols-[minmax(0,1fr)_25rem]">
-        <div className="max-w-3xl space-y-6">
+        <div className="max-w-3xl min-w-0 space-y-6">
           <Section title="About you">
             <div className="grid gap-4 sm:grid-cols-2">
               <TextField label="Name" autoComplete="name" {...field("name")} />
@@ -497,18 +497,18 @@ export function ResumeEditor({
         </div>
 
         <aside aria-label="Preview" className="sticky top-6 hidden xl:block">
-          <div className="card-glass p-4">
+          <div className="card p-4">
             <div className="mb-3 flex items-center justify-between px-1">
               <p className="group-label">Live PDF preview</p>
-              <span className="pill">Auto-updates</span>
+              <span className="chip">Auto-updates</span>
             </div>
-            <div className="showcase-well max-h-[calc(100vh-11rem)] overflow-y-auto p-3" tabIndex={0}>
+            <div className="mat max-h-[calc(100vh-11rem)] overflow-y-auto p-3" tabIndex={0}>
               {started ? (
                 <div style={{ zoom: 0.6 }}>
                   <ResumeSheet resume={shown} preview />
                 </div>
               ) : (
-                <p className="px-6 py-20 text-center text-sm text-[#A1A3AC]">
+                <p className="px-6 py-20 text-center text-sm text-ink-muted">
                   Your page takes shape here as you type.
                 </p>
               )}
@@ -518,7 +518,7 @@ export function ResumeEditor({
       </div>
 
       <SaveBar width="max-w-6xl">
-        <p className="text-sm text-graphite" aria-live="polite">
+        <p className="text-sm text-ink-muted" aria-live="polite">
           {pendingNav ? (
             <>
               Leave without saving?{" "}
@@ -583,7 +583,7 @@ export function ResumeEditor({
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
-    <section className="card-glass p-6">
+    <section className="card p-6">
       <h2 className="title-card">{title}</h2>
       {hint && <p className="mt-1.5 max-w-prose text-sm text-ink-muted">{hint}</p>}
       <div className="mt-5">{children}</div>
@@ -636,7 +636,7 @@ function Rows<T extends { key: string }>({
             ) : (
               <li
                 key={item.key}
-                className="rounded-[18px] border border-hair bg-ground/45 p-4 transition-colors focus-within:border-brand/45"
+                className="inset p-4"
               >
                 <div className="mb-3 flex items-center justify-between gap-4">
                   <p className="truncate text-sm font-semibold text-ink">

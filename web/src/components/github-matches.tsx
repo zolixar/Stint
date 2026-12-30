@@ -30,7 +30,7 @@ export async function GitHubMatches({ applicationId }: { applicationId: number }
           None of {data.username}&apos;s public projects use what this job asks for.
         </p>
       ) : (
-        <ol className="mt-4 divide-y divide-hair-soft">
+        <ol className="mt-4 divide-y divide-hairline">
           {data.matches.map((m) => {
             const href = safeHttpUrl(m.url)?.href;
             return (
@@ -54,7 +54,7 @@ export async function GitHubMatches({ applicationId }: { applicationId: number }
           })}
         </ol>
       )}
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-hair-soft pt-3 text-xs text-ink-faint">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-3 text-xs text-ink-muted">
         <span className="tabular">
           From github.com/{data.username}, checked {formatDate(data.fetched_at)}.
         </span>

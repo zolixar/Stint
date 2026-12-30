@@ -8,6 +8,7 @@ import {
   snapshotListing,
   updateApplication,
 } from "@/app/actions";
+import { Chip, Mark } from "@/components/chip";
 import { AreaField, TextField } from "@/components/fields";
 import {
   ActionForm,
@@ -87,17 +88,16 @@ async function ApplicationView({ params }: { params: Promise<{ id: string }> }) 
       <NextStepPanel application={a} resumes={resumes} latest={versions[0]} now={now} />
 
       {a.ghost.level !== "none" && (
-        <div
-          className={`card-glass mt-5 max-w-3xl px-5 py-3.5 text-sm ${
-            a.ghost.level === "likely" ? "card-glass-danger text-red-pencil" : "card-glass-warn text-amber"
-          }`}
-        >
-          <span className="font-semibold">
-            {a.ghost.level === "likely"
-              ? "They may not really be hiring for this: "
-              : "This has been open for a while: "}
-          </span>
-          {a.ghost.reasons.join(", ")}.
+        <div className="card mt-5 flex max-w-3xl items-start gap-2.5 px-5 py-3.5 text-sm">
+          <Mark name={a.ghost.level === "likely" ? "attention" : "soon"} className="mt-0.5 size-4" />
+          <p>
+            <span className="font-semibold">
+              {a.ghost.level === "likely"
+                ? "They may not really be hiring for this: "
+                : "This has been open for a while: "}
+            </span>
+            {a.ghost.reasons.join(", ")}.
+          </p>
         </div>
       )}
 
@@ -137,7 +137,7 @@ async function ApplicationView({ params }: { params: Promise<{ id: string }> }) 
       </div>
 
       {a.archived_jd_markdown && resumes.length > 0 && (
-        <section aria-labelledby="repos-heading" className="card-glass mt-6 p-6">
+        <section aria-labelledby="repos-heading" className="card mt-6 p-6">
           <h2 id="repos-heading" className="title-card">
             Your projects that fit this job
           </h2>
@@ -147,9 +147,9 @@ async function ApplicationView({ params }: { params: Promise<{ id: string }> }) 
         </section>
       )}
 
-      <section aria-label="Change or delete" className="card-glass mt-6 space-y-6 p-6">
+      <section aria-label="Change or delete" className="card mt-6 space-y-6 p-6">
         <EditDetails application={a} />
-        <div className="border-t border-hair-soft pt-5">
+        <div className="border-t border-hairline pt-5">
           {a.version_count === 0 ? (
             <ConfirmDeleteForm
               action={deleteApplication}
@@ -172,7 +172,7 @@ async function ApplicationView({ params }: { params: Promise<{ id: string }> }) 
 
 function Aside({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
-    <section id={id} aria-labelledby={`${id}-heading`} className="card-glass scroll-mt-6 p-5">
+    <section id={id} aria-labelledby={`${id}-heading`} className="card scroll-mt-6 p-5">
       <h2 id={`${id}-heading`} className="title-section mb-3">
         {title}
       </h2>
@@ -200,13 +200,13 @@ function Description({ application: a, now }: { application: Application; now: D
     </ActionForm>
   );
   return (
-    <section id="description" aria-labelledby="jd-heading" className="card-glass scroll-mt-6 p-6">
+    <section id="description" aria-labelledby="jd-heading" className="card scroll-mt-6 p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="jd-heading" className="title-card">
           Job description
         </h2>
         {saved && a.jd_first_seen_at && (
-          <span className="pill tabular">First seen {formatDate(a.jd_first_seen_at, now)}</span>
+          <span className="chip">First seen {formatDate(a.jd_first_seen_at, now)}</span>
         )}
       </div>
       {saved ? (
@@ -214,7 +214,7 @@ function Description({ application: a, now }: { application: Application; now: D
           <div className="mt-4">
             <JobText text={saved} />
           </div>
-          <details className="mt-6 border-t border-hair-soft pt-4">
+          <details className="mt-6 border-t border-hairline pt-4">
             <summary className="cursor-pointer text-sm font-semibold">
               Edit the description
             </summary>
@@ -231,7 +231,7 @@ function Description({ application: a, now }: { application: Application; now: D
 function Versions({ versions }: { versions: Version[] }) {
   if (versions.length === 0) return <p className="text-sm text-ink-muted">You haven&apos;t made one yet.</p>;
   return (
-    <ul className="divide-y divide-hair-soft">
+    <ul className="divide-y divide-hairline">
       {versions.map((v) => (
         <li key={v.id} className="py-3 first:pt-0 last:pb-0">
           <Link href={`/versions/${v.id}`} className="text-sm font-semibold text-ink no-underline hover:underline">
@@ -240,12 +240,12 @@ function Versions({ versions }: { versions: Version[] }) {
           <p className="mt-0.5 text-xs text-ink-muted">{describeDiff(v.diff_stats)}.</p>
           {!v.pdf_sha256 ? (
             <p className="mt-1.5">
-              <span className="pill pill-amber">PDF not built</span>
+              <Chip mark="attention">PDF not built</Chip>
             </p>
           ) : (
             v.ats_passed === false && (
               <p className="mt-1.5">
-                <span className="pill pill-red">ATS warnings</span>
+                <Chip wrong>ATS warnings</Chip>
               </p>
             )
           )}
@@ -269,7 +269,7 @@ function Listing({ application: a, copies, now }: { application: Application; co
         </p>
       )}
       {latest && (
-        <p className={latest.listing_state === "closed" ? "text-red-pencil" : "text-ink-muted"}>
+        <p className={latest.listing_state === "closed" ? "font-medium text-ink" : "text-ink-muted"}>
           {latest.listing_state === "closed"
             ? `Closed when Stint last looked, ${relativeDays(latest.fetched_at, now)}: ${latest.closed_reason}.`
             : latest.listing_state === "open"
@@ -300,7 +300,7 @@ function Listing({ application: a, copies, now }: { application: Application; co
 
 function Emails({ emails, now }: { emails: EmailEvent[]; now: Date }) {
   return (
-    <ul className="divide-y divide-hair-soft text-sm">
+    <ul className="divide-y divide-hairline text-sm">
       {emails.map((e) => {
         const status = e.detected_status
           ? (STATUS_LABEL[e.detected_status as ApplicationStatus] ?? e.detected_status)
@@ -308,7 +308,7 @@ function Emails({ emails, now }: { emails: EmailEvent[]; now: Date }) {
         const quote = e.classification_reason?.split(": ").slice(1).join(": ");
         return (
           <li key={e.id} className="py-2.5 first:pt-0 last:pb-0">
-            <span className="text-xs text-ink-faint tabular">{formatDate(e.received_at, now)}</span>
+            <span className="text-xs text-ink-muted tabular">{formatDate(e.received_at, now)}</span>
             <p className="mt-0.5 text-ink">{e.subject}</p>
             {status && (
               <span className="mt-1 block text-xs text-ink-muted" title={e.match_reason ?? undefined}>

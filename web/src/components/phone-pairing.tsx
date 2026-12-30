@@ -62,9 +62,9 @@ export function PhonePairing({ devices }: { devices: Device[] }) {
   if (waiting) {
     const { size, d } = qrPath(pairing.qr);
     return (
-      <div className="mt-5 flex flex-wrap items-start gap-6 rounded-[20px] border border-hair bg-ground/60 p-5">
+      <div className="mt-5 flex flex-wrap items-start gap-6 inset p-5">
         {/* Always black-on-white quiet zone so cameras scan reliably in dark mode. */}
-        <div className="rounded-[16px] bg-white p-3 shadow-[var(--shadow-lift)]">
+        <div className="rounded-row bg-page p-3 shadow-card">
           <svg
             role="img"
             aria-label="Pairing code"
@@ -72,7 +72,7 @@ export function PhonePairing({ devices }: { devices: Device[] }) {
             shapeRendering="crispEdges"
             className="w-56"
           >
-            <path d={d} className="fill-[#1C1C1E]" />
+            <path d={d} className="fill-page-ink" />
           </svg>
         </div>
         <div className="max-w-sm">
@@ -118,12 +118,12 @@ export function PhonePairing({ devices }: { devices: Device[] }) {
     <div className="mt-5">
       <div aria-live="polite">
         {pairedDevice && devices.some((d) => d.id === pairedDevice.id) && (
-          <p className="mb-3 text-sm font-semibold text-brand-lift">
+          <p className="mb-3 text-sm font-semibold">
             Paired with {pairedDevice.name}.
           </p>
         )}
         {pairing && expired && (
-          <p className="mb-3 text-sm text-amber">That code expired. Show a new one to try again.</p>
+          <p className="mb-3 text-sm">That code expired. Show a new one to try again.</p>
         )}
       </div>
       <button type="button" className="btn btn-primary" disabled={pending} onClick={show}>

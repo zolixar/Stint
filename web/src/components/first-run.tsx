@@ -11,7 +11,7 @@ type State = "done" | "now" | "later";
 
 /**
  * What a new user sees instead of an empty list: the three things Stint needs, with the current
- * one ready to do, beside an always-dark proof showcase card. Stays until the first version is made.
+ * one ready to do, beside an example of the marks. Stays until the first version is made.
  */
 export function FirstRun({
   resume,
@@ -26,7 +26,7 @@ export function FirstRun({
     resume && job ? "now" : "later",
   ];
 
-  // Once there's a job, render a compact 1px-hairline bento strip above the pipeline.
+  // Once there's a job, show the steps in one compact strip above the pipeline.
   if (job) {
     return (
       <div className="mt-7">
@@ -50,7 +50,7 @@ export function FirstRun({
           <Steps states={states} resume={resume} job={job} />
         </div>
         {!resume && (
-          <div className="card-glass mt-8 p-5">
+          <div className="card mt-8 p-5">
             <ActionForm action={loadSample} aria-label="Sample data">
               <p className="mb-3 text-sm text-ink-muted">
                 Rather look around first? Fill Stint with a made-up person&apos;s resume and
@@ -80,7 +80,7 @@ function Steps({
   compact?: boolean;
 }) {
   return (
-    <ol className={compact ? "bento-hairline grid-cols-1 md:grid-cols-3" : "space-y-4"}>
+    <ol className={compact ? "cells grid-cols-1 md:grid-cols-3" : "space-y-4"}>
       <Step n={1} state={first} title="Add your resume" compact={compact}>
         {resume ? (
           <p className="mt-1 text-sm text-ink-muted">
@@ -164,10 +164,10 @@ function Step({
 }) {
   const badge =
     state === "done"
-      ? "bg-brand-tint text-brand"
+      ? "bg-fill text-ink"
       : state === "now"
-        ? "bg-brand text-brand-ink"
-        : "bg-well text-ink-faint";
+        ? "bg-signal text-on-signal"
+        : "bg-fill text-ink-muted";
 
   return (
     <li
@@ -175,12 +175,12 @@ function Step({
       className={
         compact
           ? "flex items-start gap-3.5 p-5"
-          : `card-glass flex items-start gap-3.5 p-4 ${state === "now" ? "card-glass-accent" : ""}`
+          : "card flex items-start gap-3.5 p-4"
       }
     >
       <span
         aria-hidden
-        className={`grid size-8 shrink-0 place-items-center rounded-[10px] text-sm font-semibold tabular ${badge}`}
+        className={`grid size-8 shrink-0 place-items-center rounded-tile text-sm font-semibold tabular ${badge}`}
       >
         {state === "done" ? "✓" : n}
       </span>
@@ -195,14 +195,14 @@ function Step({
   );
 }
 
-/** Always-dark interactive proof showcase well inside a top-lit hero glass card. */
+/** What the marks look like. They draw themselves once, one line after the other. */
 function ProofSample() {
   return (
     <figure className="lg:mt-1">
-      <div className="card-glass card-glass-hero p-5">
+      <div className="card p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2 px-1">
           <div className="flex items-center gap-2.5">
-            <span className="icon-tile" style={{ "--tile-c": "var(--green)" } as React.CSSProperties}>
+            <span className="tile">
               <svg aria-hidden viewBox="0 0 20 20" className="size-4 fill-none stroke-current stroke-[2]">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 10.5 8 14l7.5-8" />
               </svg>
@@ -212,16 +212,16 @@ function ProofSample() {
               <p className="text-xs text-ink-muted">Every edit verified against your full resume</p>
             </div>
           </div>
-          <span className="pill pill-green">0 invented facts</span>
+          <span className="chip">0 invented facts</span>
         </div>
 
-        <div className="showcase-well p-6 sm:p-7">
-          <p className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-white/10 pb-2.5 text-sm">
-            <span className="text-[#F3F4F6]">
+        <div className="rounded-inset border border-edge p-6">
+          <p className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-hairline pb-2.5 text-sm">
+            <span>
               <strong className="font-semibold">Senior Backend Engineer</strong>{" "}
-              <span className="text-[#A1A3AC]">· Ledgerline</span>
+              <span className="text-ink-muted">· Ledgerline</span>
             </span>
-            <span className="text-xs text-[#71737C] tabular">Mar 2023 – Present</span>
+            <span className="text-xs text-ink-muted tabular">Mar 2023 – Present</span>
           </p>
           <ul className="mt-4 space-y-4 text-base">
             <ProofLine note="moved up · Kafka" at={1}>
@@ -252,16 +252,16 @@ function ProofSample() {
 function ProofLine({ note, at, children }: { note: string; at: number; children: ReactNode }) {
   return (
     <li
-      className="grid gap-x-5 gap-y-1.5 leading-relaxed text-[#E5E7EB] sm:grid-cols-[1fr_9rem]"
+      className="grid gap-x-5 gap-y-1.5 leading-relaxed sm:grid-cols-[1fr_9rem]"
       style={{ "--at": at } as React.CSSProperties}
     >
       <p className="relative pl-4">
-        <span aria-hidden className="absolute left-0 text-[#71737C]">
+        <span aria-hidden className="absolute left-0 text-ink-muted">
           •
         </span>
         {children}
       </p>
-      <p className="proof-note pl-4 text-xs font-semibold text-[#60A5FA] sm:pl-0 sm:pt-0.5">
+      <p className="proof-note margin-note pl-4 sm:pl-0 sm:pt-0.5">
         {note}
       </p>
     </li>

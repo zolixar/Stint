@@ -161,78 +161,9 @@
   --text-2xl: 1.75rem;
 }
 
-/* LEGACY: the old names on the new values, until each class is changed over. */
-:root {
-  --ground: var(--canvas);
-  --raised: var(--paper);
-  --raised-alt: var(--paper);
-  --well: var(--fill);
-  --well-hover: var(--selection);
-  --banner-bg: var(--paper);
-  --showcase-well: var(--mat);
-  --ink-faint: var(--ink-muted);
-  --hair: var(--edge);
-  --hair-soft: var(--hairline);
-  --glaze: transparent;
-  --card-border-grad: var(--edge);
-  --accent-border-grad: var(--edge);
-  --warn-border-grad: var(--edge);
-  --danger-border-grad: var(--edge);
-  --shadow-lift: var(--lift-card);
-  --shadow-deep: var(--lift-window);
-  --shadow-bar: var(--lift-window);
-  --green: var(--signal);
-  --green-hover: var(--signal);
-  --green-active: var(--signal);
-  --ios-green: var(--signal);
-  --green-lift: var(--ink);
-  --green-tint: var(--tint);
-  --green-ink: var(--on-signal);
-  --amber: var(--ink);
-  --amber-web: var(--ink);
-  --amber-tint: var(--tint);
-  --red: var(--alert);
-  --red-action: var(--alert);
-  --error: var(--alert);
-  --red-tint: var(--tint);
-  --blue-accent: var(--ink);
-  --blue-tint: var(--tint);
-  --gold: var(--ink);
-  --r-sm: 10px;
-  --r-md: 14px;
-  --r-lg: 14px;
-  --r-xl: 18px;
-  --r-2xl: 18px;
-  --r-pill: 999px;
-  --ease-expo: var(--ease-out);
-  --ease-spring: var(--ease-out);
-  --ease-fill: var(--ease-drawer);
-}
-@theme inline {
-  --color-ground: var(--ground);
-  --color-raised: var(--raised);
-  --color-well: var(--well);
-  --color-well-hover: var(--well-hover);
-  --color-ink-faint: var(--ink-faint);
-  --color-hair: var(--hair);
-  --color-hair-soft: var(--hair-soft);
-  --color-brand: var(--green);
-  --color-brand-lift: var(--green-lift);
-  --color-brand-tint: var(--green-tint);
-  --color-brand-ink: var(--green-ink);
-  --color-danger: var(--red);
-  --color-gold: var(--gold);
-  --color-graphite: var(--ink-muted);
-  --color-blue-pencil: var(--blue-accent);
-  --color-blue-wash: var(--blue-tint);
-  --color-red-pencil: var(--error);
-  --color-red-wash: var(--red-tint);
-  --color-amber: var(--amber-web);
-}
-
 @layer base {
   html {
-    background: var(--ground);
+    background: var(--canvas);
     color: var(--ink);
     font-family: var(--font-sans);
     font-size: 100%;
@@ -244,7 +175,7 @@
 
   body {
     margin: 0;
-    background: var(--ground);
+    background: var(--canvas);
     color: var(--ink);
   }
 
@@ -255,6 +186,10 @@
 
   ::selection {
     background: color-mix(in srgb, var(--signal) 35%, transparent);
+  }
+
+  th {
+    font-weight: 500;
   }
 
   p,
@@ -316,81 +251,6 @@
 
   .tabular {
     font-variant-numeric: tabular-nums;
-  }
-
-  /* Signature Top-Lit Glass Card */
-  .card-glass {
-    position: relative;
-    border-radius: var(--r-xl);
-    background:
-      linear-gradient(180deg, var(--glaze) 0%, transparent 55%),
-      var(--raised);
-  }
-  .card-glass::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    padding: 1px;
-    background: var(--card-border-grad);
-    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-    -webkit-mask-composite: xor;
-    mask-composite: exclude;
-    pointer-events: none;
-  }
-
-  .card-glass-hero {
-    border-radius: var(--r-2xl);
-    box-shadow: var(--shadow-deep);
-  }
-
-  .card-glass-lift {
-    box-shadow: var(--shadow-lift);
-  }
-
-  .card-glass-accent::before {
-    background: var(--accent-border-grad);
-  }
-
-  .card-glass-warn::before {
-    background: var(--warn-border-grad);
-  }
-
-  .card-glass-danger::before {
-    background: var(--danger-border-grad);
-  }
-
-  /* Always-Dark Showcase Well (stays dark even in light mode) */
-  .showcase-well {
-    border-radius: var(--r-lg);
-    background: var(--showcase-well);
-    color: #f3f4f6;
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
-  }
-
-  /* 1px-Hairline Bento Grid */
-  .bento-hairline {
-    display: grid;
-    gap: 1px;
-    background: var(--hair-soft);
-    border: 1px solid var(--hair-soft);
-    border-radius: 22px;
-    overflow: hidden;
-  }
-  .bento-hairline > * {
-    background: var(--raised);
-  }
-
-  /* Category Icon Tile */
-  .icon-tile {
-    display: inline-grid;
-    place-items: center;
-    width: 34px;
-    height: 34px;
-    border-radius: var(--r-sm);
-    background: color-mix(in srgb, var(--tile-c, var(--green)) 16%, transparent);
-    color: var(--tile-c, var(--green));
-    flex-shrink: 0;
   }
 
   /* ── Buttons and links ── */
@@ -462,6 +322,11 @@
     font-weight: 500;
     text-decoration: none;
     color: var(--ink-muted);
+  }
+  @media (width < 48rem) {
+    .nav-row {
+      font-size: 0.875rem;
+    }
   }
   .nav-row[aria-current] {
     background: var(--selection);
@@ -583,6 +448,10 @@
     box-shadow: 0 1px 2px #00000026;
     color: var(--ink);
   }
+  /* Paper is darker than the track in the dark, so the chosen one is lit instead. */
+  :root[data-theme="dark"] .segmented > a[aria-current] {
+    background: var(--selection);
+  }
   /* On a button with role="switch", which says whether it's on. */
   .switch {
     position: relative;
@@ -619,38 +488,118 @@
     }
   }
 
-  /* Capsules & Badges */
-  .pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    border-radius: var(--r-pill);
-    padding: 0.22rem 0.65rem;
-    font-size: 0.72rem;
-    font-weight: 600;
-    line-height: 1.2;
-    font-variant-numeric: tabular-nums;
-    background: var(--well);
-    color: var(--ink-muted);
+  /* ── Cards and lists ── */
+  /* A sheet of paper on the canvas. */
+  .card {
+    border: 1px solid var(--edge);
+    border-radius: var(--r-panel);
+    background: var(--paper);
+    box-shadow: var(--lift-card);
   }
-  .pill-green {
-    background: var(--green-tint);
-    color: var(--green-lift);
+  /* A group inside a card. */
+  .inset {
+    border-radius: var(--r-inset);
+    background: var(--surface);
   }
-  .pill-amber {
-    background: var(--amber-tint);
-    color: var(--amber-web);
+  .inset .field {
+    background: var(--paper);
   }
-  .pill-red {
-    background: var(--red-tint);
-    color: var(--error);
+  /* What a page or a picture lies on. */
+  .mat {
+    border-radius: var(--r-inset);
+    background: var(--mat);
+    box-shadow: inset 0 0 0 1px var(--edge);
   }
-  .pill-blue {
-    background: var(--blue-tint);
-    color: var(--blue-accent);
+  /* Steps next to each other, with a hairline between them. */
+  .cells {
+    display: grid;
+    gap: 1px;
+    overflow: hidden;
+    border: 1px solid var(--edge);
+    border-radius: var(--r-panel);
+    background: var(--hairline);
+    box-shadow: var(--lift-card);
+  }
+  .cells > * {
+    background: var(--paper);
+  }
+  .tile {
+    display: inline-grid;
+    flex-shrink: 0;
+    width: 2.125rem;
+    height: 2.125rem;
+    place-items: center;
+    border-radius: var(--r-tile);
+    background: var(--tint);
+    color: var(--ink);
   }
 
-  /* Proofreader marks (calibrated for Graphite dark & light modes) */
+  /* A fact in a word or two. Not something to press. */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3125rem;
+    padding: 0.1875rem 0.625rem;
+    border-radius: var(--r-full);
+    background: var(--fill);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1.4;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+  }
+  /* In the header of a page it lies on the canvas. */
+  header .chip {
+    background: var(--paper);
+  }
+  .chip-missing {
+    background: none;
+    box-shadow: inset 0 0 0 1px var(--control);
+    color: var(--ink-muted);
+  }
+
+  /* 6px, with the number next to it in words. */
+  .progress {
+    display: block;
+    overflow: hidden;
+    height: 6px;
+    border-radius: var(--r-full);
+    background: var(--selection);
+  }
+  .progress > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--signal);
+  }
+
+  /* ── Code ── */
+  .code {
+    padding: 0.1em 0.36em;
+    border: 1px solid var(--hairline);
+    border-radius: 6px;
+    background: var(--tint);
+    font-family: var(--font-mono);
+    font-size: 0.86em;
+    color: var(--ink);
+  }
+  /* Dark in both themes, as people expect of a terminal. */
+  .code-block {
+    overflow: auto;
+    padding: 1rem;
+    border: 1px solid var(--frame);
+    border-radius: var(--r-inset);
+    background: var(--code);
+    font-family: var(--font-mono);
+    color: var(--code-ink);
+  }
+  .hit {
+    border-radius: 3px;
+    background: var(--code-hit);
+    color: inherit;
+  }
+
+  /* ── The marks of the comparison ── */
   .mark-del {
     color: var(--removed);
     text-decoration: line-through;
@@ -668,17 +617,18 @@
     text-underline-offset: 3px;
   }
   .margin-note {
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: var(--blue-accent);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--ink-muted);
   }
 
-  /* Animated proof marks inside the always-dark showcase well on FirstRun */
+  /* The same marks, drawn one line after another on the first page. A background grows along the
+     text, across line breaks, which text-decoration can't do. */
   .proof-del,
   .proof-ins {
     text-decoration: none;
     background-repeat: no-repeat;
-    animation: proof-mark 0.7s var(--ease-expo) calc(var(--at) * 0.5s + 0.2s) both;
+    animation: proof-mark 0.7s var(--ease-out) calc(var(--at) * 0.5s + 0.2s) both;
   }
   .proof-del {
     --mark: var(--removed);

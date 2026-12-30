@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { linkLibraryFile } from "@/app/actions";
+import { Chip } from "@/components/chip";
 import { ActionForm, ApplicationSelect, SubmitButton } from "@/components/forms";
 import { ScanForm } from "@/components/inbox-controls";
 import { PageHeader } from "@/components/page-header";
@@ -38,14 +39,14 @@ async function FilesView() {
 
   return (
     <div className="mt-8 space-y-6">
-      <section aria-labelledby="folders" className="card-glass p-6">
+      <section aria-labelledby="folders" className="card p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="folders" className="title-card">
             Watched folders
           </h2>
-          <span className={status.watching ? "pill pill-green" : "pill"}>
+          <Chip mark={status.watching ? "done" : undefined}>
             {status.watching ? "Watching live" : "Manual scan"}
-          </span>
+          </Chip>
         </div>
         <p className="mt-1.5 text-sm text-ink-muted">
           {status.watching
@@ -56,10 +57,10 @@ async function FilesView() {
           {status.folders.map((f) => (
             <li
               key={f.path}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] bg-ground/60 px-3.5 py-2.5 font-mono text-xs"
+              className="flex flex-wrap items-center justify-between gap-2 inset px-3.5 py-2.5"
             >
-              <span className={f.exists ? "text-ink" : "text-ink-faint"}>{f.path}</span>
-              {!f.exists && <span className="pill">Not created yet</span>}
+              <span className={`font-mono text-xs break-all ${f.exists ? "" : "text-ink-muted"}`}>{f.path}</span>
+              {!f.exists && <span className="chip">Not created yet</span>}
             </li>
           ))}
         </ul>
@@ -68,12 +69,12 @@ async function FilesView() {
         </div>
       </section>
 
-      <section aria-labelledby="pdfs" className="card-glass p-6">
+      <section aria-labelledby="pdfs" className="card p-6">
         <div className="flex items-center justify-between gap-2">
           <h2 id="pdfs" className="title-card">
             PDFs
           </h2>
-          <span className="pill tabular">{files.length}</span>
+          <span className="chip">{files.length}</span>
         </div>
         {files.length === 0 ? (
           <p className="mt-3 text-sm text-ink-muted">No PDFs found yet.</p>
@@ -81,13 +82,13 @@ async function FilesView() {
           <div className="mt-4 overflow-x-auto">
             <table className="w-full border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-hair text-label text-ink-muted">
+                <tr className="border-b border-hairline text-label text-ink-muted">
                   <th scope="col" className="py-2.5 pr-4 font-medium">File</th>
                   <th scope="col" className="py-2.5 pr-4 font-medium">Seen</th>
                   <th scope="col" className="py-2.5 font-medium">Belongs to</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-hair-soft">
+              <tbody className="divide-y divide-hairline">
                 {files.map((f) => {
                   const company = f.job_application_id ? companyOf.get(f.job_application_id) : undefined;
                   return (
@@ -131,7 +132,7 @@ async function FilesView() {
                           </ActionForm>
                         )}
                         {f.match_reason && (
-                          <span className="mt-1.5 block text-xs text-ink-faint">{f.match_reason}</span>
+                          <span className="mt-1.5 block text-xs text-ink-muted">{f.match_reason}</span>
                         )}
                       </td>
                     </tr>

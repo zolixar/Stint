@@ -107,7 +107,7 @@ export function ListingForm({ link: given }: { link: string }) {
         setNote(null);
         setError(null);
       }}
-      className="card-glass mt-7 space-y-6 p-6"
+      className="card mt-7 space-y-6 p-6"
       aria-label="New application"
     >
       <div>
@@ -139,7 +139,7 @@ export function ListingForm({ link: given }: { link: string }) {
         {error ? (
           <FormError>{error}</FormError>
         ) : (
-          <p role="status" className={`mt-2 text-xs ${note ? "font-medium text-brand-lift" : "text-ink-muted"}`}>
+          <p role="status" className={`mt-2 text-xs ${note ? "font-medium text-ink" : "text-ink-muted"}`}>
             {note ?? "Stint opens the page to read it, and keeps a copy in case it's taken down."}
           </p>
         )}

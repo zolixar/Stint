@@ -6,8 +6,8 @@ import { ordinal } from "@/lib/format";
 import { inlineOps, side, wordDiff, type DiffOp } from "@/lib/word-diff";
 
 /*
- * The diff reads like a corrected proof inside a top-lit graphite card: full resume on the left,
- * version on the right, and clear status badges between them.
+ * The diff reads like a corrected proof on a sheet of paper: full resume on the left,
+ * version on the right, and between them what happened to each line.
  */
 
 const SECTION_TITLE: Record<EntryDiff["section"], string> = {
@@ -48,9 +48,9 @@ export function ProofDiff({
 
   return (
     // The checkbox works by CSS alone, so the proof needs no client script to toggle.
-    <div className="group/proof card-glass p-5 sm:p-6">
+    <div className="group/proof card p-5 sm:p-6">
       <div
-        className={`sticky top-0 z-10 -mx-5 -mt-5 grid-cols-[1fr_9.5rem_1fr] items-center rounded-t-[24px] border-b border-hair bg-raised/95 px-5 py-3 text-xs font-semibold text-ink-muted backdrop-blur-sm sm:-mx-6 sm:-mt-6 sm:px-6 ${
+        className={`sticky top-0 z-10 -mx-5 -mt-5 grid-cols-[1fr_9.5rem_1fr] items-center rounded-t-panel border-b border-hairline bg-paper px-5 py-3 text-label font-medium text-ink-muted sm:-mx-6 sm:-mt-6 sm:px-6 ${
           anyChange && anySame ? "grid" : "hidden md:grid"
         }`}
       >
@@ -107,7 +107,7 @@ const isChanged = (e: EntryDiff) =>
 function Group({ title, quiet = false, children }: { title: string; quiet?: boolean; children: ReactNode }) {
   return (
     <section className={`mt-7 first:mt-4 ${quiet ? QUIET : ""}`}>
-      <h2 className="group-label border-b border-hair-soft pb-2">{title}</h2>
+      <h2 className="group-label border-b border-hairline pb-2">{title}</h2>
       <div>{children}</div>
     </section>
   );
@@ -138,7 +138,7 @@ function Row({
     <div
       id={id}
       data-diff-change={same ? undefined : "true"}
-      className={`scroll-mt-20 border-b border-hair-soft py-3 text-base last:border-b-0 md:grid md:grid-cols-[1fr_9.5rem_1fr] md:gap-0 ${quiet ? QUIET : ""}`}
+      className={`scroll-mt-20 border-b border-hairline py-3 text-base last:border-b-0 md:grid md:grid-cols-[1fr_9.5rem_1fr] md:gap-0 ${quiet ? QUIET : ""}`}
     >
       <div
         aria-hidden={same || undefined}
@@ -147,7 +147,7 @@ function Row({
         {spoken("Before")}
         {before}
       </div>
-      <div className="mb-1.5 md:mb-0 md:border-x md:border-hair-soft md:px-3">
+      <div className="mb-1.5 md:mb-0 md:border-x md:border-hairline md:px-3">
         {note && <p className="margin-note leading-snug">{note}</p>}
       </div>
       <div className={`hidden pl-5 leading-relaxed md:block ${same ? "text-ink-muted" : "text-ink"}`}>
@@ -333,7 +333,7 @@ function EntryRows({ entry, base }: { entry: EntryDiff; base: Resume }) {
   const head = (
     <span className="flex flex-wrap justify-between gap-x-3">
       <strong className="font-semibold">{entry.title}</strong>
-      {dates && <span className="text-xs text-ink-faint tabular">{dates}</span>}
+      {dates && <span className="text-xs text-ink-muted tabular">{dates}</span>}
     </span>
   );
   const note = removed
@@ -364,7 +364,7 @@ function EntryRows({ entry, base }: { entry: EntryDiff; base: Resume }) {
 
 function BulletRow({ bullet: b }: { bullet: BulletDiff }) {
   const anchor = `diff-${b.id}`;
-  const dot = <span aria-hidden className="mr-2 text-ink-faint">•</span>;
+  const dot = <span aria-hidden className="mr-2 text-ink-muted">•</span>;
   const moveNote =
     b.moved && b.to_index != null
       ? `moved from ${ordinal(b.from_index + 1)} to ${ordinal(b.to_index + 1)}`
