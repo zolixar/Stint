@@ -97,7 +97,8 @@ export function TailorDesk({
     });
   }, [haveKeywords, proposal.diff.base, resume]);
 
-  const jumpChange = (delta: 1 | -1) => {
+  /** From the keyboard, or with less motion, the page is there at once. */
+  const jumpChange = (delta: 1 | -1, fromKeyboard: boolean) => {
     const nodes = proofRef.current?.querySelectorAll<HTMLElement>('[data-diff-change="true"]');
     if (!nodes || nodes.length === 0) return;
     const next =
@@ -107,7 +108,8 @@ export function TailorDesk({
           : nodes.length - 1
         : (changeCursor + delta + nodes.length) % nodes.length;
     setChangeCursor(next);
-    nodes[next].scrollIntoView({ behavior: "smooth", block: "center" });
+    const still = fromKeyboard || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    nodes[next].scrollIntoView({ behavior: still ? "instant" : "smooth", block: "center" });
   };
 
   return (
@@ -239,10 +241,10 @@ export function TailorDesk({
           </div>
           {summary !== SAME_AS_MASTER && (
             <div className="flex items-center gap-2" role="group" aria-label="Jump between changes">
-              <button type="button" className="capsule" onClick={() => jumpChange(-1)}>
+              <button type="button" className="capsule" onClick={(e) => jumpChange(-1, e.detail === 0)}>
                 Prev change
               </button>
-              <button type="button" className="capsule" onClick={() => jumpChange(1)}>
+              <button type="button" className="capsule" onClick={(e) => jumpChange(1, e.detail === 0)}>
                 Next change
               </button>
             </div>

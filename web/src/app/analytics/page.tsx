@@ -159,7 +159,7 @@ function FunnelBars({ data }: { data: Analytics }) {
                 </dd>
               </div>
               <span aria-hidden className="progress">
-                <span style={{ width: `${n > 0 ? Math.max(pct, 2) : 0}%` }} />
+                <span style={{ "--done": n > 0 ? Math.max(pct, 2) : 0 } as React.CSSProperties} />
               </span>
             </div>
           );

@@ -259,8 +259,10 @@
     *::before,
     *::after {
       transition-duration: 0.01ms !important;
+      transition-delay: 0s !important;
       animation-duration: 0.01ms !important;
       animation-delay: 0s !important;
+      animation-iteration-count: 1 !important;
     }
   }
 }
@@ -322,6 +324,14 @@
     color: var(--ink);
     cursor: pointer;
   }
+  :is(.btn, .icon-button, a.capsule, button.capsule) {
+    transition:
+      background-color 0.15s ease,
+      transform 0.16s var(--ease-out);
+  }
+  :is(.btn, .icon-button, a.capsule, button.capsule):active:not(:disabled) {
+    transform: scale(0.97);
+  }
   .btn-primary {
     background: var(--accent);
     color: var(--on-signal);
@@ -373,6 +383,7 @@
     font-weight: 500;
     text-decoration: none;
     color: var(--ink-muted);
+    transition: background-color 0.15s ease;
   }
   @media (width < 48rem) {
     .nav-row {
@@ -439,6 +450,7 @@
     background: var(--surface);
     font-size: 1rem;
     color: var(--ink);
+    transition: box-shadow 0.15s ease;
   }
   .field::placeholder {
     color: var(--ink-muted);
@@ -514,6 +526,7 @@
     height: 26px;
     border-radius: var(--r-full);
     background: var(--control);
+    transition: background-color 0.15s ease;
   }
   .switch::before {
     content: "";
@@ -522,6 +535,7 @@
     width: 20px;
     border-radius: 50%;
     background: var(--on-signal);
+    transition: transform 0.16s var(--ease-out);
   }
   [aria-checked="true"] > .switch {
     background: var(--accent);
@@ -646,7 +660,7 @@
     color: var(--ink-muted);
   }
 
-  /* 6px, with the number next to it in words. */
+  /* 6px, with the number next to it in words. `--done` is a percentage. */
   .progress {
     display: block;
     overflow: hidden;
@@ -659,6 +673,8 @@
     height: 100%;
     border-radius: inherit;
     background: var(--signal);
+    transform: translateX(calc(var(--done, 0) * 1% - 100%));
+    transition: transform 0.28s var(--ease-drawer);
   }
 
   /* ── Code ── */

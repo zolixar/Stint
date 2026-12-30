@@ -122,7 +122,9 @@ function StageStrip({
                 {count}
               </span>
               <span aria-hidden className="progress mt-2.5">
-                <span style={{ width: `${count > 0 ? Math.max(share, 12) : 0}%`, background: color }} />
+                <span
+                  style={{ "--done": count > 0 ? Math.max(share, 12) : 0, background: color } as React.CSSProperties}
+                />
               </span>
             </div>
           );
