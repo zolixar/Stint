@@ -23,6 +23,8 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest>=8.3",
+    # What Starlette's test client sends with. Without it, it takes httpx, which the tests block.
+    "httpx2>=2.18",
     "mypy>=1.11",
     "ruff>=0.6",
 ]

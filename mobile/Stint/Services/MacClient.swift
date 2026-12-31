@@ -161,19 +161,19 @@ enum BonjourDiscovery {
         }
 
         func finish(with endpoints: [MacEndpoint]) {
-            let (cont, browser, conns): (CheckedContinuation<[MacEndpoint], Never>?, NWBrowser?, [NWConnection]) =
+            let (cont, search, conns): (CheckedContinuation<[MacEndpoint], Never>?, NWBrowser?, [NWConnection]) =
                 lock.withLock {
                     guard !finished else { return (nil, nil, []) }
                     finished = true
                     let c = continuation
-                    let b = browser
+                    let b = self.browser
                     let list = connections
                     continuation = nil
-                    browser = nil
+                    self.browser = nil
                     connections = []
                     return (c, b, list)
                 }
-            browser?.cancel()
+            search?.cancel()
             for conn in conns { conn.cancel() }
             cont?.resume(returning: endpoints)
         }
