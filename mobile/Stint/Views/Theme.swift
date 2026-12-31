@@ -293,7 +293,7 @@ struct EnergyBar: View {
     }
 
     /// The colour of each lit tick. Every part that has something gets at least one.
-    static func lit(_ parts: [Part], of total: Int, ticks: Int) -> [Color] {
+    nonisolated static func lit(_ parts: [Part], of total: Int, ticks: Int) -> [Color] {
         guard total > 0 else { return [] }
         let colors = parts.filter { $0.count > 0 }.flatMap { part in
             let share = Double(part.count) / Double(total) * Double(ticks)

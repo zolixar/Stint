@@ -1,6 +1,6 @@
 import CryptoKit
 import Foundation
-import SwiftUI
+import struct SwiftUI.Color
 import Testing
 
 @testable import Stint
