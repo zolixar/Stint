@@ -623,9 +623,11 @@
     transform: translateX(18px);
   }
   @media (pointer: coarse) {
-    .segmented > a,
-    .search-field {
+    :is(.segmented > a, .search-field, .field, button.link, [role="switch"], summary) {
       min-height: 2.75rem;
+    }
+    summary {
+      align-content: center;
     }
     .search-field {
       font-size: 1rem;
