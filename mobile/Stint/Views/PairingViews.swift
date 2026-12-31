@@ -116,13 +116,16 @@ struct ConfirmPairing: View {
             Form {
                 Group {
                     Section {
-                        LabeledContent("Mac", value: link.name)
+                        LabeledContent("Mac") {
+                            Text(link.name).foregroundStyle(DS.Colors.inkMuted)
+                        }
                         LabeledContent(link.hosts.count == 1 ? "Address" : "Addresses") {
                             VStack(alignment: .trailing) {
                                 ForEach(link.hosts, id: \.self) {
                                     Text($0)
-                                        .font(.system(.footnote, design: .monospaced))
+                                        .textRole(.secondary)
                                         .monospacedDigit()
+                                        .foregroundStyle(DS.Colors.inkMuted)
                                 }
                             }
                         }
