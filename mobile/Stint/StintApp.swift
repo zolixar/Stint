@@ -20,6 +20,7 @@ struct StintApp: App {
         notifications = NotificationTaps(model: model)
         UNUserNotificationCenter.current().delegate = notifications
         Self.registerBackgroundRefresh(model: model)
+        TextRole.styleLargeTitles()
     }
 
     var body: some Scene {

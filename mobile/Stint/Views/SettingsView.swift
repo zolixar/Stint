@@ -118,7 +118,7 @@ struct SettingsView: View {
                 }
                 .paperRows()
             }
-            .onCanvas()
+            .onAppCanvas()
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -67,7 +67,7 @@ struct ApplicationsView: View {
                 }
                 .paperRows()
             }
-            .onCanvas()
+            .onAppCanvas()
             .navigationTitle("Applications")
             .navigationDestination(for: Int.self) { ApplicationView(id: $0) }
             .searchable(text: $search, prompt: "Company, role, or keyword")
@@ -170,7 +170,7 @@ struct ApplicationsView: View {
     }
 }
 
-/// How many applications are open, and a bar with each stage in its own colour.
+/// How many applications are open, and a tick or more for each stage in its own colour.
 private struct PipelineSummary: View {
     let applications: [JobApplication]
 
@@ -206,7 +206,6 @@ private struct PipelineSummary: View {
     }
 
     var body: some View {
-        let total = max(1, applications.count)
         let activeStages: [ApplicationStatus] = [.offer, .interview, .assessment, .applied, .saved]
         VStack(alignment: .leading, spacing: 12) {
             // With large text the chips go below the count.
@@ -221,18 +220,14 @@ private struct PipelineSummary: View {
                     chips
                 }
             }
-            GeometryReader { geo in
-                HStack(spacing: 3) {
-                    ForEach(activeStages, id: \.self) { stage in
-                        let count = applications.filter { $0.status == stage }.count
-                        let ratio = count > 0 ? CGFloat(count) / CGFloat(total) : 0.015
-                        Capsule()
-                            .fill(stage.color.opacity(count > 0 ? 1 : 0.25))
-                            .frame(width: max(6, (geo.size.width - 12) * ratio))
-                    }
-                }
-            }
-            .frame(height: 6)
+            EnergyBar(
+                parts: activeStages.map { stage in
+                    .init(
+                        id: stage.label,
+                        count: applications.filter { $0.status == stage }.count,
+                        color: stage.color)
+                },
+                total: applications.count)
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .ignore)

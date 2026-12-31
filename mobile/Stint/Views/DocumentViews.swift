@@ -18,12 +18,12 @@ struct PDFScreen: View {
                 ContentUnavailableView(
                     "Couldn't open this PDF", systemImage: "doc.text",
                     description: Text("Pull down on Applications to download it again from your Mac."))
-                    .background(DS.Colors.canvas)
+                    .background(DS.Colors.canvasApp)
             } else {
-                DS.Colors.canvas
+                DS.Colors.canvasApp
             }
         }
-        .background(DS.Colors.canvas)
+        .background(DS.Colors.canvasApp)
         .onAppear {
             guard pdf == nil, !isBroken else { return }
             pdf = PDFDocument(url: url)
@@ -51,7 +51,7 @@ private struct PDFPages: UIViewRepresentable {
     func makeUIView(context: Context) -> PDFView {
         let view = PDFView()
         view.autoScales = true
-        view.backgroundColor = UIColor(DS.Colors.canvas)
+        view.backgroundColor = UIColor(DS.Colors.canvasApp)
         view.document = pdf
         return view
     }
@@ -91,7 +91,7 @@ struct BriefView: View {
             }
             .paperRows()
         }
-        .onCanvas()
+        .onAppCanvas()
         .navigationTitle("Interview at \(company)")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -156,7 +156,7 @@ struct JobDescriptionView: View {
             .padding(16)
             .frame(maxWidth: .infinity)
         }
-        .background(DS.Colors.canvas)
+        .background(DS.Colors.canvasApp)
         .navigationTitle(company)
         .navigationBarTitleDisplayMode(.inline)
     }

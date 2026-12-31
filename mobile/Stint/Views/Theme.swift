@@ -1,27 +1,36 @@
 import SwiftUI
 
-/// Black, white and grey, with the same values as the tokens in web/src/app/globals.css.
-/// Colour is content: the stage of an application, errors, and the accent you choose.
+/// Cloudlight: paper on cool mist and charcoal for what you press, with the same values as the
+/// tokens in web/src/app/globals.css. Colour is data: a stage, an error, and the accent you choose.
 enum DS {
     enum Colors {
         // Surfaces, from the back to the front
-        static let canvas = Color(light: 0xE9E9ECFF, dark: 0x0B0B0CFF)
-        static let paper = Color(light: 0xFFFFFFFF, dark: 0x1A1A1CFF)
-        static let fill = Color(light: 0xEEEEF0FF, dark: 0x2A2A2DFF)
+        static let canvasApp = Color(light: 0xF4F6FAFF, dark: 0x121318FF)
+        static let paper = Color(light: 0xFFFFFFFF, dark: 0x1B1D24FF)
+        static let cloud = Color(light: 0xEBF0F8FF, dark: 0x232630FF)
 
         // Ink. With Increase Contrast, muted text becomes ink and lines become the control line.
-        static let ink = Color(light: 0x1D1D1FFF, dark: 0xF5F5F7FF)
-        static let inkMuted = Color(light: 0x5C5C61FF, dark: 0xAEAEB4FF, highContrast: (light: 0x1D1D1FFF, dark: 0xF5F5F7FF))
-        static let alert = Color(light: 0xA3231DFF, dark: 0xFF9C94FF)
+        static let ink = Color(light: 0x1F2025FF, dark: 0xF4F6FAFF)
+        static let inkMuted = Color(light: 0x5B5E66FF, dark: 0x9FA4B2FF, highContrast: (light: 0x1F2025FF, dark: 0xF4F6FAFF))
+        static let alert = Color(light: 0xB03810FF, dark: 0xFF8A6BFF)
 
         // Controls
-        static let signal = Color(light: 0x1D1D1FFF, dark: 0xF5F5F7FF)
-        static let onSignal = Color(light: 0xFFFFFFFF, dark: 0x1D1D1FFF)
-        static let control = Color(light: 0x85858BFF, dark: 0x7C7C82FF)
+        static let signal = Color(light: 0x1F2025FF, dark: 0xEBF0F8FF)
+        static let onSignal = Color(light: 0xEBF0F8FF, dark: 0x1F2025FF)
+        static let selection = Color(light: 0x1F20251F, dark: 0xFFFFFF21)
+        static let control = Color(light: 0x797E8AFF, dark: 0x7C8291FF)
 
         // Lines
-        static let hairline = Color(light: 0x1D1D1F1A, dark: 0xFFFFFF1F, highContrast: (light: 0x85858BFF, dark: 0x7C7C82FF))
-        static let edge = Color(light: 0x1D1D1F14, dark: 0xFFFFFF1A, highContrast: (light: 0x85858BFF, dark: 0x7C7C82FF))
+        static let hairline = Color(light: 0x1F202514, dark: 0xFFFFFF1A, highContrast: (light: 0x797E8AFF, dark: 0x7C8291FF))
+        static let shadow = Color(light: 0x1F202512, dark: 0x00000059)
+        static let edge = Color(light: 0x1F20250F, dark: 0xFFFFFF17, highContrast: (light: 0x797E8AFF, dark: 0x7C8291FF))
+    }
+
+    enum Gradients {
+        /// Morning light, behind the top of the first screen.
+        static let heroSky = LinearGradient(
+            colors: [Color(light: 0xD2E5FFFF, dark: 0x1A2645FF), Color(light: 0xFFF9EEFF, dark: 0x121318FF), Colors.canvasApp],
+            startPoint: .top, endPoint: .bottom)
     }
 
     /// The stage of an application, on its dots and bars only. Its name is always next to them.
@@ -37,17 +46,16 @@ enum DS {
 
     enum Radius {
         static let tile: CGFloat = 8
-        static let card: CGFloat = 14
-        static let panel: CGFloat = 18
+        static let media: CGFloat = 18
     }
 
     enum Motion {
         /// Presses, and anything that answers a touch.
         static let press = Animation.timingCurve(0.23, 1, 0.32, 1, duration: 0.16)
         /// Something sliding to its new place.
-        static let slide = Animation.timingCurve(0.32, 0.72, 0, 1, duration: 0.28)
+        static let slide = Animation.timingCurve(0.32, 0.72, 0, 1, duration: 0.3)
         /// Used instead of the others with Reduce Motion.
-        static let fade = Animation.easeOut(duration: 0.2)
+        static let fade = Animation.easeOut(duration: 0.18)
     }
 }
 
@@ -76,7 +84,7 @@ enum Accent: String, CaseIterable {
         case .ink: DS.Colors.signal
         case .blue: Color(light: 0x1D4ED8FF, dark: 0x93B4FFFF)
         case .teal: Color(light: 0x0F766EFF, dark: 0x6FD6C8FF)
-        case .green: Color(light: 0x15803DFF, dark: 0x7BD88FFF)
+        case .green: Color(light: 0x137A39FF, dark: 0x7BD88FFF)
         case .purple: Color(light: 0x7E22CEFF, dark: 0xC9A6FFFF)
         case .pink: Color(light: 0xB0157AFF, dark: 0xFF9FD0FF)
         }
@@ -85,10 +93,10 @@ enum Accent: String, CaseIterable {
     /// For the system's own controls that always put white on their colour, also in the dark.
     var underWhite: Color {
         switch self {
-        case .ink: Color(light: 0x1D1D1FFF, dark: 0x5C5C61FF)
+        case .ink: Color(light: 0x1F2025FF, dark: 0x5B5E66FF)
         case .blue: Color(light: 0x1D4ED8FF, dark: 0x1D4ED8FF)
         case .teal: Color(light: 0x0F766EFF, dark: 0x0F766EFF)
-        case .green: Color(light: 0x15803DFF, dark: 0x15803DFF)
+        case .green: Color(light: 0x137A39FF, dark: 0x137A39FF)
         case .purple: Color(light: 0x7E22CEFF, dark: 0x7E22CEFF)
         case .pink: Color(light: 0xB0157AFF, dark: 0xB0157AFF)
         }
@@ -115,11 +123,23 @@ enum TextRole {
 
     var tracking: CGFloat {
         switch self {
-        case .hero: -0.8
+        case .hero: -0.9
         case .title: -0.4
         case .heading: -0.2
         default: 0
         }
+    }
+}
+
+extension TextRole {
+    /// The system sets the large title of a screen in bold. Here it is semibold, like every other title.
+    @MainActor static func styleLargeTitles() {
+        let size = UIFont.preferredFont(forTextStyle: .largeTitle, compatibleWith: .init(preferredContentSizeCategory: .large)).pointSize
+        UINavigationBar.appearance().largeTitleTextAttributes = [
+            .font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: .systemFont(ofSize: size, weight: .semibold)),
+            .kern: TextRole.hero.tracking,
+            .foregroundColor: UIColor(DS.Colors.ink),
+        ]
     }
 }
 
@@ -134,8 +154,8 @@ private struct Glass<S: InsettableShape>: ViewModifier {
         } else {
             // The shadow belongs to the glass. On `content` it would also fall from the words.
             content
-                .background { shape.fill(.regularMaterial).shadow(color: .black.opacity(0.18), radius: 17, y: 8) }
-                .overlay(shape.strokeBorder(DS.Colors.edge, lineWidth: 0.5))
+                .background { shape.fill(.regularMaterial).shadow(color: .black.opacity(0.14), radius: 12, y: 4) }
+                .overlay(shape.strokeBorder(.white.opacity(0.36), lineWidth: 0.5))
         }
     }
 }
@@ -147,15 +167,15 @@ extension View {
     func glass<S: InsettableShape>(in shape: S) -> some View { modifier(Glass(shape: shape)) }
 
     /// For what is read: a sheet of paper on the canvas.
-    func paperCard(radius: CGFloat = DS.Radius.panel) -> some View {
+    func paperCard(radius: CGFloat = DS.Radius.media) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        return background { shape.fill(DS.Colors.paper).shadow(color: .black.opacity(0.06), radius: 8, y: 4) }
-            .overlay(shape.strokeBorder(DS.Colors.edge))
+        return background { shape.fill(DS.Colors.paper).shadow(color: DS.Colors.shadow, radius: 10, y: 4) }
+            .overlay(shape.strokeBorder(DS.Colors.edge, lineWidth: 0.5))
     }
 
-    /// A list or form on the canvas instead of the system's background.
-    func onCanvas() -> some View {
-        scrollContentBackground(.hidden).background(DS.Colors.canvas)
+    /// A list or form on the mist of the app instead of the system's background.
+    func onAppCanvas() -> some View {
+        scrollContentBackground(.hidden).background(DS.Colors.canvasApp)
     }
 
     /// The rows of such a list.
@@ -177,13 +197,13 @@ struct PrimaryButtonStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .fontWeight(.semibold)
+                .fontWeight(.medium)
                 .foregroundStyle(DS.Colors.onSignal)
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 20)
                 .frame(minHeight: 48)
                 .background(.tint, in: Capsule())
                 .contentShape(Capsule())
-                .opacity(!isEnabled ? 0.6 : configuration.isPressed && reduceMotion ? 0.8 : 1)
+                .opacity(!isEnabled ? 0.5 : configuration.isPressed && reduceMotion ? 0.82 : 1)
                 .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
                 .animation(DS.Motion.press, value: configuration.isPressed)
         }
@@ -226,9 +246,60 @@ struct Chip: View {
         .font(.system(.caption, weight: .medium))
         .monospacedDigit()
         .foregroundStyle(DS.Colors.ink)
-        .padding(.horizontal, 9)
-        .padding(.vertical, 3)
-        .background(onCanvas ? DS.Colors.paper : DS.Colors.fill, in: Capsule())
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4)
+        .background(onCanvas ? DS.Colors.paper : DS.Colors.cloud, in: Capsule())
+    }
+}
+
+/// How something is divided, as a row of lit ticks. Its words have to say the same.
+struct EnergyBar: View {
+    struct Part: Identifiable {
+        let id: String
+        let count: Int
+        let color: Color
+    }
+
+    let parts: [Part]
+    /// What the whole row stands for. Ticks that belong to no part stay unlit.
+    let total: Int
+    @ScaledMetric(relativeTo: .body) private var height = 20
+
+    private static let tick: CGFloat = 4
+    private static let gap: CGFloat = 3
+
+    var body: some View {
+        Canvas { context, size in
+            let count = max(1, Int((size.width + Self.gap) / (Self.tick + Self.gap)))
+            // Spread the ticks so that the last one ends at the edge.
+            let step = count > 1 ? (size.width - Self.tick) / CGFloat(count - 1) : 0
+            let lit = Self.lit(parts, of: total, ticks: count)
+            for index in 0..<count {
+                let frame = CGRect(x: CGFloat(index) * step, y: 0, width: Self.tick, height: size.height)
+                let color = index < lit.count ? lit[index] : DS.Colors.selection
+                context.fill(Capsule().path(in: frame), with: .color(color))
+                if index < lit.count {
+                    // Light from above, as on the web.
+                    context.fill(
+                        Capsule().path(in: frame),
+                        with: .linearGradient(
+                            Gradient(colors: [.white.opacity(0.3), .clear]),
+                            startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
+                }
+            }
+        }
+        .frame(height: height)
+        .accessibilityHidden(true)
+    }
+
+    /// The colour of each lit tick. Every part that has something gets at least one.
+    static func lit(_ parts: [Part], of total: Int, ticks: Int) -> [Color] {
+        guard total > 0 else { return [] }
+        let colors = parts.filter { $0.count > 0 }.flatMap { part in
+            let share = Double(part.count) / Double(total) * Double(ticks)
+            return Array(repeating: part.color, count: max(1, Int(share.rounded())))
+        }
+        return Array(colors.prefix(ticks))
     }
 }
 

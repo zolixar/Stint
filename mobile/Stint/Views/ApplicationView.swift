@@ -11,7 +11,7 @@ struct ApplicationView: View {
             ContentUnavailableView(
                 "Not here any more", systemImage: "tray",
                 description: Text("This application was deleted on your Mac."))
-                .background(DS.Colors.canvas)
+                .background(DS.Colors.canvasApp)
         }
     }
 }
@@ -76,7 +76,7 @@ private struct ApplicationDetail: View {
             }
             .paperRows()
         }
-        .onCanvas()
+        .onAppCanvas()
         .navigationTitle(application.company)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -287,7 +287,7 @@ private struct FollowUpPicker: View {
             .datePickerStyle(.graphical)
             .padding(.horizontal)
             .frame(maxHeight: .infinity, alignment: .top)
-            .background(DS.Colors.canvas)
+            .background(DS.Colors.canvasApp)
             .navigationTitle("Follow up on")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

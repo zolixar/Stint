@@ -42,6 +42,7 @@ struct PairingGuide: View {
                         : "Scan the code it shows with the Camera app, then tap the Stint link.")
                 }
                 .padding(20)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .paperCard()
 
                 if canScan {
@@ -73,7 +74,13 @@ struct PairingGuide: View {
             .frame(maxWidth: 560, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
-        .background(DS.Colors.canvas)
+        .background {
+            VStack(spacing: 0) {
+                DS.Gradients.heroSky.frame(height: 420)
+                DS.Colors.canvasApp
+            }
+            .ignoresSafeArea()
+        }
         .sheet(isPresented: $scans) {
             if let link = scanned { model.pairingRequest = link }
             scanned = nil
@@ -90,7 +97,7 @@ struct PairingGuide: View {
                 .monospacedDigit()
                 .foregroundStyle(DS.Colors.ink)
                 .frame(width: 30, height: 30)
-                .background(DS.Colors.fill, in: RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous))
+                .background(DS.Colors.cloud, in: RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous))
             Text(text)
                 .textRole(.secondary)
                 .foregroundStyle(DS.Colors.ink)
@@ -149,7 +156,7 @@ struct ConfirmPairing: View {
                 }
                 .paperRows()
             }
-            .onCanvas()
+            .onAppCanvas()
             .navigationTitle("Pair with this Mac?")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

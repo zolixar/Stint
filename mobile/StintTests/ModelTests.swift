@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import Stint
@@ -311,5 +312,23 @@ struct ListingTextTests {
         let text = ListingText.inline("[a](/careers/1) [b](//example.com) [c](#top) [d](HTTPS://example.com/d)")
         #expect(text.runs.compactMap(\.link).map(\.absoluteString) == ["HTTPS://example.com/d"])
         #expect(String(text.characters) == "a b c d")
+    }
+}
+
+struct EnergyBarTests {
+    private func part(_ count: Int, _ color: Color) -> EnergyBar.Part { .init(id: "\(color)", count: count, color: color) }
+
+    @Test func ticksFollowTheShares() {
+        let lit = EnergyBar.lit([part(1, .orange), part(2, .blue)], of: 4, ticks: 20)
+        #expect(lit == Array(repeating: .orange, count: 5) + Array(repeating: .blue, count: 10))
+    }
+
+    @Test func aSmallShareStillShows() {
+        #expect(EnergyBar.lit([part(1, .orange), part(0, .blue)], of: 500, ticks: 20) == [.orange])
+    }
+
+    @Test func neverMoreThanTheRow() {
+        #expect(EnergyBar.lit([part(1, .orange), part(1, .blue)], of: 2, ticks: 9).count == 9)
+        #expect(EnergyBar.lit([part(1, .orange)], of: 0, ticks: 9).isEmpty)
     }
 }

@@ -37,7 +37,7 @@ struct CodeScanner: View {
                     }
                 }
             }
-            .background(DS.Colors.canvas)
+            .background(DS.Colors.canvasApp)
             .navigationTitle("Scan the code")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -58,7 +58,7 @@ struct CodeScanner: View {
             .multilineTextAlignment(.center)
             .padding(.horizontal, 18)
             .padding(.vertical, 12)
-            .glass(in: RoundedRectangle(cornerRadius: DS.Radius.panel, style: .continuous))
+            .glass(in: RoundedRectangle(cornerRadius: DS.Radius.media, style: .continuous))
             .padding(24)
     }
 
