@@ -154,7 +154,7 @@ export function NewResume({ blank, back }: { blank: boolean; back: { href: strin
             if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false);
           }}
           onDrop={onDrop}
-          className={`rounded-inset border border-dashed border-control px-6 py-14 text-center ${
+          className={`rounded-row border border-dashed border-control px-6 py-14 text-center ${
             over ? "bg-selection" : "bg-surface"
           }`}
         >

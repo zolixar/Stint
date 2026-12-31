@@ -170,7 +170,7 @@ export function TailorDesk({
               return (
                 <li
                   key={e.path}
-                  className={`rounded-inset border border-edge p-4 ${on ? "" : "opacity-70"}`}
+                  className={`rounded-row border border-edge p-4 ${on ? "" : "opacity-70"}`}
                 >
                   <label className="flex cursor-pointer gap-3.5">
                     <input

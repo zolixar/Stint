@@ -8,7 +8,7 @@ const column = "flex flex-wrap gap-1 md:flex-col md:gap-1";
 
 export function Rail({ children }: { children: ReactNode }) {
   return (
-    <aside className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-frame bg-canvas px-4 py-3.5 md:sticky md:top-0 md:h-screen md:flex-col md:flex-nowrap md:items-stretch md:justify-start md:gap-0 md:overflow-y-auto md:border-r md:border-b-0 md:px-4 md:py-6">
+    <aside className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-frame bg-surface dark:bg-paper px-4 py-3.5 md:sticky md:top-0 md:h-screen md:flex-col md:flex-nowrap md:items-stretch md:justify-start md:gap-0 md:overflow-y-auto md:border-r md:border-b-0 md:px-4 md:py-6">
       <div className="flex items-center justify-between gap-3 md:px-1.5">
         <Link href="/" className="inline-flex items-center gap-2.5 no-underline">
           <span
@@ -20,7 +20,7 @@ export function Rail({ children }: { children: ReactNode }) {
               <circle cx="15" cy="14.5" r="1.5" className="fill-current stroke-none" />
             </svg>
           </span>
-          <span className="text-lg font-[660] tracking-[-0.015em] text-ink">stint</span>
+          <span className="text-lg font-medium tracking-[0.009em] text-ink">stint</span>
         </Link>
         <ThemeToggle />
       </div>

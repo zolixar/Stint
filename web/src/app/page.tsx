@@ -3,6 +3,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
+import { EnergyBar } from "@/components/charts";
 import { Chip } from "@/components/chip";
 import { FirstRun } from "@/components/first-run";
 import { PageHeader } from "@/components/page-header";
@@ -100,7 +101,6 @@ function StageStrip({
       <ol className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 xl:grid-cols-7">
         {STATUSES.map((s) => {
           const count = byStatus.get(s)!.length;
-          const share = total > 0 ? Math.round((count / total) * 100) : 0;
           const color = STAGE_COLOR[s];
           const inner = (
             <div className="rounded-row bg-surface p-3 group-hover:bg-selection">
@@ -114,18 +114,8 @@ function StageStrip({
                   style={{ background: count > 0 ? color : "var(--selection)" }}
                 />
               </div>
-              <span
-                className={`mt-1.5 block text-2xl font-semibold tabular ${
-                  count ? "text-ink" : "text-ink-muted"
-                }`}
-              >
-                {count}
-              </span>
-              <span aria-hidden className="progress mt-2.5">
-                <span
-                  style={{ "--done": count > 0 ? Math.max(share, 12) : 0, background: color } as React.CSSProperties}
-                />
-              </span>
+              <span className={`figure mt-2.5 mb-3 block ${count ? "text-ink" : "text-ink-muted"}`}>{count}</span>
+              <EnergyBar share={total > 0 ? count / total : 0} color={color} />
             </div>
           );
           return (

@@ -396,7 +396,7 @@ function RawText({ engines }: { engines: EngineResult[] }) {
                 {highlightKeywords(e.raw_text, e.keyword_coverage?.matched ?? [])}
               </pre>
             ) : (
-              <p className="rounded-inset border border-dashed border-control p-4 text-sm text-ink-muted">
+              <p className="rounded-row border border-dashed border-control p-4 text-sm text-ink-muted">
                 {e.detail}
               </p>
             )}

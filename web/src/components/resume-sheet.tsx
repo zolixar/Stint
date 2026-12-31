@@ -35,7 +35,7 @@ export function ResumeSheet({ resume, preview = false }: { resume: Resume; previ
     <article className="rounded-[6px] bg-page px-6 py-10 font-serif leading-[1.6] text-page-ink shadow-card sm:px-12">
       <header className="text-center">
         <Name className="text-[2.25rem] leading-[1.2] font-semibold text-page-ink">{b.name}</Name>
-        {b.label && <p className="mt-1 text-lg text-page-ink">{b.label}</p>}
+        {b.label && <p className="mt-1 text-[1.0625rem] text-page-ink">{b.label}</p>}
         <p className="mt-2 text-sm text-page-ink-muted">{contact}</p>
       </header>
 
@@ -148,7 +148,7 @@ function Section({ title, plain, children }: { title: string; plain: boolean; ch
   const Title = plain ? "p" : "h3";
   return (
     <section className="mt-7">
-      <Title className="border-b border-page-ink pb-0.5 text-lg font-semibold text-page-ink">{title}</Title>
+      <Title className="border-b border-page-ink pb-0.5 text-[1.0625rem] font-semibold text-page-ink">{title}</Title>
       <div className="mt-3 space-y-4">{children}</div>
     </section>
   );

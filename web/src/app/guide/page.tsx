@@ -61,12 +61,12 @@ export default function GuidePage() {
         You keep one full resume. Stint makes a version of it for each job, and remembers what you sent where.
       </PageHeader>
 
-      <ol className="cells mt-8 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+      <ol className="mt-8 grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
         {STEPS.map((step, i) => (
-          <li key={step.title} className="p-6">
+          <li key={step.title} className="card p-6">
             <span
               aria-hidden
-              className="grid size-8 place-items-center rounded-tile bg-fill text-sm font-semibold text-ink tabular"
+              className="grid size-8 place-items-center rounded-tile bg-cloud text-sm font-semibold text-ink tabular"
             >
               {i + 1}
             </span>

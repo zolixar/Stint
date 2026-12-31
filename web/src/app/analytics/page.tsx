@@ -3,6 +3,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
+import { EnergyBar, GlassRing } from "@/components/charts";
 import { PageHeader } from "@/components/page-header";
 import { FUNNEL_STEPS, percent, resultOf, resumeLabel } from "@/lib/analytics";
 import { api, unwrap } from "@/lib/api/client";
@@ -99,29 +100,29 @@ function Summary({ data }: { data: Analytics }) {
 
   return (
     <section aria-label="Overview" className="card p-6">
-      <div className="grid gap-6 sm:grid-cols-3">
-        <div>
-          <p className="group-label">Reply rate</p>
-          <p className="mt-1.5 text-2xl font-semibold tracking-[-0.025em] tabular">
-            {share ?? `${funnel.replied}/${funnel.sent}`}
-          </p>
-          <p className="mt-1 text-xs text-ink-muted tabular">
-            {funnel.replied} of {plural(funnel.sent, "application")} replied
-          </p>
+      <div className="grid items-center gap-6 sm:grid-cols-[1.4fr_1fr_1fr]">
+        <div className="flex items-center gap-4">
+          <GlassRing share={funnel.replied / funnel.sent}>{share ?? `${funnel.replied}/${funnel.sent}`}</GlassRing>
+          <div>
+            <p className="group-label">Reply rate</p>
+            <p className="mt-1 max-w-[9rem] text-sm text-ink-muted tabular">
+              {funnel.replied} of {plural(funnel.sent, "application")} replied
+            </p>
+          </div>
         </div>
         <div>
           <p className="group-label">Median wait</p>
-          <p className="mt-1.5 text-2xl font-semibold tracking-[-0.025em] tabular">
+          <p className="figure mt-2">
             {roundedWait === null ? "—" : roundedWait === 0 ? "Same day" : plural(roundedWait, "day")}
           </p>
-          <p className="mt-1 text-xs text-ink-muted">Until first response</p>
+          <p className="mt-2 text-xs text-ink-muted">Until first response</p>
         </div>
         <div>
           <p className="group-label">Open / silent</p>
-          <p className="mt-1.5 text-2xl font-semibold tracking-[-0.025em] text-ink tabular">
+          <p className="figure mt-2">
             {waiting} <span className="text-lg font-medium text-ink-muted">/ {no_reply}</span>
           </p>
-          <p className="mt-1 text-xs text-ink-muted">Waiting vs. no reply</p>
+          <p className="mt-2 text-xs text-ink-muted">Waiting vs. no reply</p>
         </div>
       </div>
       {sentences.length > 0 && (
@@ -145,7 +146,6 @@ function FunnelBars({ data }: { data: Analytics }) {
         {FUNNEL_STEPS.map(({ key, label, detail }) => {
           const n = funnel[key];
           const share = key === "sent" ? null : percent(n, funnel.sent);
-          const pct = funnel.sent > 0 ? (n / funnel.sent) * 100 : 0;
           return (
             <div key={key} className="space-y-1.5">
               <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
@@ -158,9 +158,7 @@ function FunnelBars({ data }: { data: Analytics }) {
                   {share && <span className="ml-1.5 text-xs text-ink-muted">{share}</span>}
                 </dd>
               </div>
-              <span aria-hidden className="progress">
-                <span style={{ "--done": n > 0 ? Math.max(pct, 2) : 0 } as React.CSSProperties} />
-              </span>
+              <EnergyBar share={n / funnel.sent} color="var(--sig-metric)" />
             </div>
           );
         })}
@@ -242,10 +240,10 @@ function Weeks({ data }: { data: Analytics }) {
         </div>
         <ul aria-label="Key" className="flex gap-4 text-xs font-medium text-ink-muted">
           <li className="flex items-center gap-2">
-            <span aria-hidden className="size-2.5 rounded-[3px] bg-signal" /> Got a reply
+            <span aria-hidden className="size-2.5 rounded-[3px] bar-reply" /> Got a reply
           </li>
           <li className="flex items-center gap-2">
-            <span aria-hidden className="size-2.5 rounded-[3px] bg-chart-rest" /> No reply so far
+            <span aria-hidden className="size-2.5 rounded-[3px] bar-silent" /> No reply so far
           </li>
         </ul>
       </div>
@@ -273,11 +271,11 @@ function Weeks({ data }: { data: Analytics }) {
                 {w.sent > 0 && <span className="mb-1 text-xs font-semibold text-ink-muted tabular">{w.sent}</span>}
                 <span className="flex w-full max-w-7 flex-col gap-0.5 px-0.5">
                   {silent > 0 && (
-                    <span className="block rounded-t-[4px] bg-chart-rest" style={bar(silent)} />
+                    <span className="block rounded-[5px] bar-silent" style={bar(silent)} />
                   )}
                   {w.replied > 0 && (
                     <span
-                      className={`block bg-signal ${silent === 0 ? "rounded-t-[4px]" : ""}`}
+                      className="block rounded-[5px] bar-reply"
                       style={bar(w.replied)}
                     />
                   )}

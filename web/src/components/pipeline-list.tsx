@@ -111,7 +111,7 @@ function StageGroup({
   return (
     <section
       aria-labelledby={headingId}
-      className={`card p-5 sm:p-6 ${closed ? "opacity-85" : ""}`}
+      className={`card p-5 sm:p-6 ${closed ? "opacity-90" : ""}`}
     >
       <div className="flex items-center justify-between gap-3 pb-3">
         <h2 id={headingId} className="title-card flex scroll-mt-6 items-center gap-2.5">

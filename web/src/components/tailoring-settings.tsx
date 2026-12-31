@@ -22,7 +22,7 @@ export function TailoringSettings({ status }: { status: TailoringStatus }) {
     const selected = choice === value;
     return (
       <div
-        className={`rounded-inset border p-4 ${selected ? "border-control bg-surface" : "border-edge"}`}
+        className={`rounded-row border p-4 ${selected ? "border-control bg-surface" : "border-edge"}`}
       >
         <label className="flex cursor-pointer gap-3.5">
           <input

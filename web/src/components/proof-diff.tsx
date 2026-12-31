@@ -50,7 +50,7 @@ export function ProofDiff({
     // The checkbox works by CSS alone, so the proof needs no client script to toggle.
     <div className="group/proof card p-5 sm:p-6">
       <div
-        className={`sticky top-0 z-10 -mx-5 -mt-5 grid-cols-[1fr_9.5rem_1fr] items-center glass-page rounded-t-panel px-5 py-3 text-label font-medium text-ink-muted sm:-mx-6 sm:-mt-6 sm:px-6 ${
+        className={`sticky top-0 z-10 -mx-5 -mt-5 grid-cols-[1fr_9.5rem_1fr] items-center glass-page rounded-t-media px-5 py-3 text-label font-medium text-ink-muted sm:-mx-6 sm:-mt-6 sm:px-6 ${
           anyChange && anySame ? "grid" : "hidden md:grid"
         }`}
       >

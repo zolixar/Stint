@@ -191,7 +191,7 @@ function Applied({ application: a }: { application: Application }) {
   if (a.status === "Saved") return <MarkApplied applicationId={a.id} />;
   if (CLOSED_STATUSES.has(a.status)) return null;
   return (
-    <p role="status" aria-live="polite" className="chip flex-wrap rounded-inset py-1.5 whitespace-normal">
+    <p role="status" aria-live="polite" className="chip flex-wrap rounded-row py-1.5 whitespace-normal">
       <span className="text-ink">
         {a.applied_at ? `Applied on ${formatDate(a.applied_at)}.` : "Applied."}
       </span>{" "}

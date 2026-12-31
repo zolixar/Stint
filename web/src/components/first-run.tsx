@@ -36,7 +36,7 @@ export function FirstRun({
   }
 
   return (
-    <div className="grid items-start gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
+    <div className="grid items-start gap-x-12 gap-y-10 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
       <div>
         <p className="group-label mb-3">Local-first workspace</p>
         <h1 className="title-hero">
@@ -80,7 +80,7 @@ function Steps({
   compact?: boolean;
 }) {
   return (
-    <ol className={compact ? "cells grid-cols-1 md:grid-cols-3" : "space-y-4"}>
+    <ol className={compact ? "grid gap-4 md:grid-cols-3" : "space-y-4"}>
       <Step n={1} state={first} title="Add your resume" compact={compact}>
         {resume ? (
           <p className="mt-1 text-sm text-ink-muted">
@@ -164,19 +164,15 @@ function Step({
 }) {
   const badge =
     state === "done"
-      ? "bg-fill text-ink"
+      ? "bg-cloud text-ink"
       : state === "now"
         ? "bg-signal text-on-signal"
-        : "bg-fill text-ink-muted";
+        : "bg-cloud text-ink-muted";
 
   return (
     <li
       aria-current={state === "now" ? "step" : undefined}
-      className={
-        compact
-          ? "flex items-start gap-3.5 p-5"
-          : "card flex items-start gap-3.5 p-4"
-      }
+      className={`card flex items-start gap-3.5 ${compact ? "p-5" : "p-4"}`}
     >
       <span
         aria-hidden
@@ -198,8 +194,8 @@ function Step({
 /** What the marks look like. They draw themselves once, one line after the other. */
 function ProofSample() {
   return (
-    <figure className="lg:mt-1">
-      <div className="card p-5">
+    <figure className="xl:mt-1">
+      <div className="sky">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2 px-1">
           <div className="flex items-center gap-2.5">
             <span className="tile">
@@ -215,7 +211,7 @@ function ProofSample() {
           <span className="chip">0 invented facts</span>
         </div>
 
-        <div className="rounded-inset border border-edge p-6">
+        <div className="card @container p-6">
           <p className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-hairline pb-2.5 text-sm">
             <span>
               <strong className="font-semibold">Senior Backend Engineer</strong>{" "}
@@ -252,7 +248,7 @@ function ProofSample() {
 function ProofLine({ note, at, children }: { note: string; at: number; children: ReactNode }) {
   return (
     <li
-      className="grid gap-x-5 gap-y-1.5 leading-relaxed sm:grid-cols-[1fr_9rem]"
+      className="grid gap-x-5 gap-y-1.5 leading-relaxed @lg:grid-cols-[1fr_9rem]"
       style={{ "--at": at } as React.CSSProperties}
     >
       <p className="relative pl-4">
@@ -261,7 +257,7 @@ function ProofLine({ note, at, children }: { note: string; at: number; children:
         </span>
         {children}
       </p>
-      <p className="proof-note margin-note pl-4 sm:pl-0 sm:pt-0.5">
+      <p className="proof-note margin-note pl-4 @lg:pl-0 @lg:pt-0.5">
         {note}
       </p>
     </li>
