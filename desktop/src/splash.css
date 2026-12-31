@@ -1,19 +1,20 @@
 /* The tokens are the ones in web/src/app/globals.css. This page is shown before the web app runs. */
 :root {
   color-scheme: light;
-  --canvas: #e9e9ec;
+  --canvas-app: #f4f6fa;
   --paper: #fff;
-  --fill: #eeeef0;
-  --ink: #1d1d1f;
-  --ink-muted: #5c5c61;
-  --alert: #a3231d;
-  --signal: #1d1d1f;
-  --on-signal: #fff;
-  --tint: #1d1d1f0f;
-  --selection: #1d1d1f24;
-  --control: #85858b;
-  --edge: #1d1d1f14;
-  --lift-card: 0 1px 2px #0000000a, 0 6px 16px -8px #0000002e;
+  --cloud: #ebf0f8;
+  --ink: #1f2025;
+  --ink-muted: #5b5e66;
+  --alert: #b03810;
+  --signal: #1f2025;
+  --on-signal: #ebf0f8;
+  --tint: #1f20250f;
+  --selection: #1f20251f;
+  --control: #797e8a;
+  --edge: #1f20250f;
+  --lift-card: 0 1px 2px #1f20250a, 0 6px 20px -10px #1f20251a;
+  --ease-sheen: cubic-bezier(0.19, 1, 0.22, 1);
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
@@ -21,19 +22,19 @@
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --canvas: #0b0b0c;
-    --paper: #1a1a1c;
-    --fill: #2a2a2d;
-    --ink: #f5f5f7;
-    --ink-muted: #aeaeb4;
-    --alert: #ff9c94;
-    --signal: #f5f5f7;
-    --on-signal: #1d1d1f;
+    --canvas-app: #121318;
+    --paper: #1b1d24;
+    --cloud: #232630;
+    --ink: #f4f6fa;
+    --ink-muted: #9fa4b2;
+    --alert: #ff8a6b;
+    --signal: #ebf0f8;
+    --on-signal: #1f2025;
     --tint: #ffffff14;
     --selection: #ffffff21;
-    --control: #7c7c82;
-    --edge: #ffffff1a;
-    --lift-card: 0 2px 4px #0003, 0 8px 22px #0004;
+    --control: #7c8291;
+    --edge: #ffffff17;
+    --lift-card: 0 2px 6px #00000033, 0 8px 24px -10px #00000059;
   }
 }
 
@@ -58,7 +59,7 @@ body {
   display: grid;
   place-items: center;
   padding: 24px;
-  background: var(--canvas);
+  background: var(--canvas-app);
   color: var(--ink);
   font: 14px/1.5 -apple-system, BlinkMacSystemFont, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -92,17 +93,17 @@ body {
 
 h1 {
   margin: 0;
-  font-size: 17px;
-  font-weight: 660;
+  font-size: 18px;
+  font-weight: 500;
   line-height: 1;
-  letter-spacing: -0.015em;
+  letter-spacing: 0.009em;
 }
 
 .chip {
   margin-left: auto;
-  padding: 3px 10px;
+  padding: 4px 12px;
   border-radius: 999px;
-  background: var(--fill);
+  background: var(--cloud);
   font-size: 13px;
   font-weight: 500;
   line-height: 1.4;
@@ -110,10 +111,10 @@ h1 {
 
 #message {
   margin: 0;
-  font-size: 19px;
-  font-weight: 650;
-  line-height: 1.2;
-  letter-spacing: -0.015em;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
 }
 
 #message::after {
@@ -177,26 +178,39 @@ body[data-state="error"] #retry {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 42px;
-  padding: 0 16px;
+  position: relative;
+  overflow: clip;
+  min-height: 44px;
+  padding: 8px 20px;
   border-radius: 999px;
   background: var(--tint);
   color: var(--ink);
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 16px;
+  font-weight: 500;
   text-decoration: none;
   transition:
-    background-color 0.15s ease,
+    background-color 0.18s ease,
     transform 0.16s var(--ease-out);
 }
 
+/* Light rises in the main button under the pointer, as in the web app. */
 .btn-primary {
   background: var(--signal);
   color: var(--on-signal);
+  transition:
+    background-color 0.2s ease,
+    box-shadow 0.6s var(--ease-sheen),
+    transform 0.6s var(--ease-sheen);
 }
 
-.btn:active {
-  transform: scale(0.97);
+.btn-primary::after {
+  content: "";
+  position: absolute;
+  inset: 100% -10% auto;
+  height: 120%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--on-signal) 40%, transparent), transparent);
+  pointer-events: none;
+  transition: transform 0.6s var(--ease-sheen);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -204,12 +218,22 @@ body[data-state="error"] #retry {
     background: var(--selection);
   }
   .btn-primary:hover {
-    background: color-mix(in srgb, var(--signal) 82%, var(--control));
+    background: color-mix(in srgb, var(--signal) 90%, var(--control));
+    box-shadow: inset 0 0 4px #ffffff80;
+    transform: scale(1.025);
+  }
+  .btn-primary:hover::after {
+    transform: translateY(-48%);
   }
 }
 
+.btn:active {
+  transform: scale(0.97);
+  transition-duration: 0.16s;
+}
+
 .btn:focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--ink) 70%, transparent);
+  outline: 3px solid color-mix(in srgb, var(--ink) 65%, transparent);
   outline-offset: 2px;
 }
 
@@ -233,7 +257,8 @@ body[data-state="error"] #retry {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .btn {
+  .btn,
+  .btn-primary::after {
     transition: none;
   }
 }
