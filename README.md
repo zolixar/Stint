@@ -34,7 +34,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-**3. Open [Stint](http://127.0.0.1:3000).** The first page walks you through three steps. To look around first, choose **Try it with sample data**. It adds a fictional resume, seven applications, and two finished versions. You can remove them at any time, and anything you added yourself stays.
+**3. Open [Stint](http://127.0.0.1:3000).** The first page walks you through three steps. To look around first, choose **Try sample data**. It adds a fictional resume, seven applications, and two finished versions. You can remove them at any time, and anything you added yourself stays.
 
 ![The first page of Stint: add your resume, add a job, check the changes and get your PDF, beside an example of a marked-up resume](docs/screenshots/first-run.png)
 
@@ -47,7 +47,7 @@ Next.js downloads fonts on the first run and during production builds.
 3. **Tailor your resume to it.** The bullets and skills that match the job move to the top. If you set up a model in **Settings**, it can suggest small wording changes, and you approve each one. Stint blocks suggestions that add a number, a skill, or a claim your resume doesn't have.
 4. **Download the PDF and apply.** Saving a version builds the PDF and checks it with up to three text programs. Editing your full resume later never changes the versions you already made.
 5. **Follow up.** Mark the job as applied and set a reminder. The list of applications shows the next step for each one.
-6. **Prepare for the interview.** The brief lists what the job asks for, the lines of your resume that show it, what you left out, and the gaps.
+6. **Prepare for the interview.** The brief lists the terms found in the job description: the lines of your resume that show them, what you left out, and the gaps.
 
 The ATS check shows what general-purpose programs read from your PDF. It isn't a score, and each employer's screening can differ.
 
@@ -68,7 +68,7 @@ The ATS check shows what general-purpose programs read from your PDF. It isn't a
 
 ### Interview brief
 
-![Interview brief with the gaps and the lines of the resume that show each requirement](docs/screenshots/interview-brief.png)
+![Interview brief with the lines of the resume that show each requirement, what was left out, and the gaps](docs/screenshots/interview-brief.png)
 
 ### Analytics
 
