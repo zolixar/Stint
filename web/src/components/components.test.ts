@@ -6,7 +6,8 @@ import type { ATSReport, Resume, ResumeDiff } from "@/lib/api/types";
 
 import { AtsInspector, highlightKeywords } from "./ats-inspector";
 import { JobText } from "./job-text";
-import { ProofDiff } from "./proof-diff";
+import { Proof } from "./proof";
+import { ProofDiff, countChanges } from "./proof-diff";
 import { ResumeSheet, dateRange, formatYearMonth } from "./resume-sheet";
 
 const sampleResume: Resume = {
@@ -167,8 +168,9 @@ describe("ProofDiff", () => {
     const html = renderToStaticMarkup(createElement(ProofDiff, { diff }));
     expect(html).toContain('class="mark-del"');
     expect(html).toContain('class="mark-ins"');
-    expect(html).toContain("edited; moved from 2nd to 1st");
-    expect(html).toContain("left out Bash");
+    expect(html).toContain("Wording changed · Moved from 2nd to 1st");
+    expect(html).toContain("Left out here: Bash");
+    expect(countChanges(diff)).toBe(html.split('data-diff-change="true"').length - 1);
   });
 
   it("shows master order on the left and tailored order on the right for reordered skills", () => {
@@ -212,7 +214,8 @@ describe("ProofDiff", () => {
     );
     // Right column reflects tailored order: SQL, Python
     expect(html).toContain("<span>SQL</span><span>, Python</span>");
-    expect(html).toContain("left out Bash; reordered");
+    expect(html).toContain("Left out here: Bash · Reordered");
+    expect(countChanges(diff)).toBe(1);
     // The single column of a narrow screen has the new order, with what was cut struck out.
     expect(html).toContain(
       '<span>SQL</span><span>, Python</span><span>, <del class="mark-del">Bash</del></span>',
@@ -250,8 +253,8 @@ describe("ProofDiff", () => {
       ],
       stats: {},
     } as unknown as ResumeDiff;
-    const html = renderToStaticMarkup(createElement(ProofDiff, { diff }));
-    const quiet = "group-has-[.only-changes:checked]/proof:hidden";
+    const html = renderToStaticMarkup(createElement(Proof, { diff }));
+    const quiet = "group-data-only-changes/proof:hidden";
     expect(html).toContain("Changes only");
     const [experience, volunteering] = html.split("<section").slice(1);
     expect(experience.split(">")[0]).toContain(quiet);
@@ -306,8 +309,9 @@ describe("ProofDiff", () => {
         skills_removed: false,
       },
     };
-    const html = renderToStaticMarkup(createElement(ProofDiff, { diff: unchanged }));
-    expect(html).toContain("hidden md:grid");
+    const html = renderToStaticMarkup(createElement(Proof, { diff: unchanged }));
+    expect(html).toContain("hidden @3xl:block");
+    expect(html).not.toContain("Next");
     expect(html).not.toContain("Changes only");
   });
 });
@@ -372,9 +376,10 @@ describe("AtsInspector", () => {
       passed: true,
     };
     const html = renderToStaticMarkup(createElement(AtsInspector, { report }));
-    expect(html).toContain("Software can read this PDF");
-    expect(html).toContain("and each got back your bullet");
-    expect(html).toContain("(every program)");
+    expect(html).toContain("2 readers recovered your bullet");
+    // What the job asks for says nothing about the file, so it isn't among what is wrong with it.
+    expect(html).not.toContain("1/3 JD keywords absent");
+    expect(html).toContain("Job terms");
     expect(html).toContain("<mark class=\"hit\">Python</mark>");
     expect(html).toContain("LibertinusSerif");
     expect(html).not.toContain("ABCDEF+LibertinusSerif");

@@ -1,8 +1,6 @@
 import Link from "next/link";
 import { connection } from "next/server";
 
-import { removeSample } from "@/app/actions";
-import { ActionForm, SubmitButton } from "@/components/forms";
 import { api, getWorkspace, unwrap } from "@/lib/api/client";
 
 /** In the rail, and only when something keeps Stint from working. */
@@ -41,20 +39,11 @@ export async function SampleBanner() {
   const workspace = await unwrap(getWorkspace()).catch(() => null);
   if (!workspace?.sample) return null;
   return (
-    <div className="mb-7 max-w-7xl">
-      <ActionForm
-        action={removeSample}
-        aria-label="Sample data"
-        className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2.5 card px-4 py-3 text-sm"
-      >
-        <p className="flex flex-wrap items-center gap-2.5 text-ink-muted">
-          <span className="chip">Sample</span>
-          <span>You&apos;re looking around with sample data: a made-up person&apos;s resume and applications.</span>
-        </p>
-        <SubmitButton quiet pending="Removing…">
-          Remove it and start with mine
-        </SubmitButton>
-      </ActionForm>
-    </div>
+    <p className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-label text-ink-muted">
+      Sample data is loaded
+      <Link href="/settings#data" className="link">
+        Manage sample data
+      </Link>
+    </p>
   );
 }

@@ -8,6 +8,13 @@ const dateYearFmt = new Intl.DateTimeFormat("en-US", {
   day: "numeric",
   year: "numeric",
 });
+const timeYearFmt = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+});
 const timeFmt = new Intl.DateTimeFormat("en-US", {
   month: "short",
   day: "numeric",
@@ -21,8 +28,9 @@ export function formatDate(iso: string | null | undefined, now = new Date()): st
   return d.getFullYear() === now.getFullYear() ? dateFmt.format(d) : dateYearFmt.format(d);
 }
 
-export function formatTime(iso: string): string {
-  return timeFmt.format(new Date(iso));
+export function formatTime(iso: string, now = new Date()): string {
+  const d = new Date(iso);
+  return d.getFullYear() === now.getFullYear() ? timeFmt.format(d) : timeYearFmt.format(d);
 }
 
 /** Whole calendar days from `now` to `iso` (negative = past). */

@@ -5,11 +5,12 @@ import { Suspense, type ReactNode } from "react";
 import { loadSample, removeSample } from "@/app/actions";
 import { AccentSetting } from "@/components/accent-setting";
 import { Chip } from "@/components/chip";
-import { ActionForm, SubmitButton } from "@/components/forms";
+import { ActionForm, ConfirmDeleteForm, SubmitButton } from "@/components/forms";
 import { PageHeader } from "@/components/page-header";
 import { TailoringSettings } from "@/components/tailoring-settings";
 import { api, getWorkspace, unwrap } from "@/lib/api/client";
-import type { ToolStatus } from "@/lib/api/types";
+import type { ToolStatus, Workspace } from "@/lib/api/types";
+import { plural } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -31,10 +32,36 @@ async function Settings() {
     unwrap(api.GET("/api/system/tools")),
     unwrap(getWorkspace()),
   ]);
+  const sample = workspace.sample_data;
+  const needed = tools.filter((t) => t.name === "typst" && !t.available);
   const empty = workspace.resumes === 0 && workspace.applications === 0;
 
   return (
-    <div className="mt-8 space-y-6">
+    <div className="mt-6 space-y-6">
+      <nav aria-label="On this page" className="flex flex-wrap gap-1.5">
+        {[
+          ["#wording", "Wording"],
+          ["#accent", "Appearance"],
+          ["#tools", "PDF tools"],
+          ["#data", "Data"],
+        ].map(([href, label]) => (
+          <a key={href} href={href} className="capsule">
+            {label}
+          </a>
+        ))}
+      </nav>
+
+      {needed.length > 0 && (
+        <section aria-label="Missing tools" className="card p-5">
+          <p className="font-semibold text-alert">Stint can&apos;t make PDFs yet</p>
+          <ul className="mt-2 divide-y divide-hairline">
+            {needed.map((t) => (
+              <Tool key={t.name} tool={t} />
+            ))}
+          </ul>
+        </section>
+      )}
+
       <Section
         id="wording"
         title="Wording suggestions"
@@ -66,36 +93,78 @@ async function Settings() {
         title="Your data"
         text={
           <>
-            Everything is in{" "}
-            <code className="code">
-              {workspace.data_dir}
-            </code>{" "}
-            on this Mac. Copy that folder or run{" "}
-            <code className="code">
-              python -m app.cli backup
-            </code>{" "}
-            to back it up.
+            Everything is in <code className="code select-all">{workspace.data_dir}</code> on this Mac.
           </>
         }
       >
-        {(workspace.sample || empty) && (
-          <ActionForm
-            action={workspace.sample ? removeSample : loadSample}
-            aria-label="Sample data"
-            className="mt-5 border-t border-hairline pt-4"
-          >
-            <p className="mb-3 max-w-prose text-sm text-ink-muted">
-              {workspace.sample
-                ? "The sample resume and applications are still in it. Removing them leaves everything you added yourself."
-                : "It's empty. You can fill it with a made-up person's resume and applications to look around."}
-            </p>
-            <SubmitButton quiet pending={workspace.sample ? "Removing…" : "Filling Stint…"}>
-              {workspace.sample ? "Remove the sample data" : "Try it with sample data"}
-            </SubmitButton>
-          </ActionForm>
+        <h3 className="mt-5 text-sm font-semibold text-ink">Back it all up</h3>
+        <p className="mt-1 max-w-prose text-sm text-ink-muted">
+          In the Terminal app, go to Stint&apos;s <code className="code">backend</code> folder and run this. The file
+          holds your private documents, so keep it somewhere safe. It leaves out saved keys and logs.
+        </p>
+        <pre className="code-block mt-3 text-xs select-all" tabIndex={0} aria-label="Backup command">
+          {BACKUP}
+        </pre>
+        <p className="mt-2 max-w-prose text-xs text-ink-muted">
+          Exporting a resume as JSON, on its own page, keeps only that one resume.
+        </p>
+
+        {(sample || empty) && (
+          <div className="mt-6 border-t border-hairline pt-5">
+            <h3 className="text-sm font-semibold text-ink">Sample data</h3>
+            {sample ? (
+              <div className="mt-1">
+                <ConfirmDeleteForm
+                  action={removeSample}
+                  description="A made-up person's resume and applications, for looking around."
+                  consequence={<SampleConsequence sample={sample} />}
+                  label="Remove sample data…"
+                  confirmLabel="Remove sample data"
+                  pending="Removing…"
+                />
+              </div>
+            ) : (
+              <ActionForm action={loadSample} aria-label="Sample data" className="mt-1">
+                <p className="mb-3 max-w-prose text-sm text-ink-muted">
+                  Stint is empty. You can fill it with a made-up person&apos;s resume and seven jobs to look around, and
+                  remove them later.
+                </p>
+                <SubmitButton quiet pending="Filling Stint…">
+                  Try sample data
+                </SubmitButton>
+              </ActionForm>
+            )}
+          </div>
         )}
       </Section>
     </div>
+  );
+}
+
+const BACKUP = ".venv/bin/python -m app.cli backup ~/Stint-backup-$(date +%Y%m%d-%H%M%S).tar.gz";
+
+function SampleConsequence({ sample: s }: { sample: NonNullable<Workspace["sample_data"]> }) {
+  return (
+    <>
+      <p>
+        This removes the {plural(s.applications, "sample job")}, the sample resume and{" "}
+        {s.versions === 0 ? "every version" : `all ${plural(s.versions, "version")}`} made from it
+        {s.versions_for_own_jobs > 0 && (
+          <strong className="font-semibold">
+            , including {s.versions_for_own_jobs === 1 ? "one" : s.versions_for_own_jobs} made for your own jobs
+          </strong>
+        )}
+        . Your other jobs and resumes stay.
+      </p>
+      {s.own_versions_unlinked > 0 && (
+        <p>
+          {plural(s.own_versions_unlinked, "version")} of your own resume{" "}
+          {s.own_versions_unlinked === 1 ? "was" : "were"} made for a sample job. You keep{" "}
+          {s.own_versions_unlinked === 1 ? "it" : "them"}, without the link to that job.
+        </p>
+      )}
+      <p>This can&apos;t be undone.</p>
+    </>
   );
 }
 

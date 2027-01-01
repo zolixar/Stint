@@ -220,16 +220,16 @@ function ProofSample() {
             <span className="text-xs text-ink-muted tabular">Mar 2023 – Present</span>
           </p>
           <ul className="mt-4 space-y-4 text-base">
-            <ProofLine note="moved up · Kafka" at={1}>
+            <ProofLine note="Moved from 2nd to 1st" at={1}>
               Designed an idempotent webhook ingestion service on Kafka that processes 1.2M events per
               day with zero duplicate charges since launch.
             </ProofLine>
-            <ProofLine note="two words edited" at={2}>
+            <ProofLine note="Wording changed" at={2}>
               Rebuilt the invoice reconciliation pipeline in Python and PostgreSQL, cutting{" "}
               <ins className="proof-ins">the</ins> nightly batch <del className="proof-del">time</del> from
               3h 40m to 25m.
             </ProofLine>
-            <ProofLine note="left out this time" at={3}>
+            <ProofLine note="Left out here · kept in full resume" at={3}>
               <del className="proof-del">
                 Mentored three engineers through their first production launches and ran the weekly
                 backend design review.

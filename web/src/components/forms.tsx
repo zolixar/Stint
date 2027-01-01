@@ -262,33 +262,50 @@ export function ConfirmDeleteForm({
   hiddenName,
   hiddenValue,
   description,
+  consequence,
   label,
   confirmLabel,
+  pending = "Deleting…",
 }: {
   action: Action;
-  hiddenName: string;
-  hiddenValue: number;
+  hiddenName?: string;
+  hiddenValue?: number;
   description: string;
+  /** What exactly goes, said right before it does. */
+  consequence?: ReactNode;
   label: string;
   confirmLabel: string;
+  pending?: string;
 }) {
   const [armed, setArmed] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
 
   return (
     <ActionForm action={action}>
-      <input type="hidden" name={hiddenName} value={hiddenValue} />
-      <p className="mb-3 text-sm text-ink-muted">{description}</p>
+      {hiddenName && <input type="hidden" name={hiddenName} value={hiddenValue} />}
+      <p className="mb-3 max-w-prose text-sm text-ink-muted">{description}</p>
       {armed ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <SubmitButton danger pending="Deleting…">
-            {confirmLabel}
-          </SubmitButton>
-          <button type="button" className="btn" onClick={() => setArmed(false)}>
-            Cancel
-          </button>
+        <div role="group" aria-label={confirmLabel}>
+          {consequence && <div className="mb-3 max-w-prose space-y-2 text-sm text-ink">{consequence}</div>}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className="btn"
+              autoFocus
+              onClick={() => {
+                setArmed(false);
+                setTimeout(() => opener.current?.focus()); // once it is back on the page
+              }}
+            >
+              Cancel
+            </button>
+            <SubmitButton danger pending={pending}>
+              {confirmLabel}
+            </SubmitButton>
+          </div>
         </div>
       ) : (
-        <button type="button" className="btn" onClick={() => setArmed(true)}>
+        <button ref={opener} type="button" className="btn" onClick={() => setArmed(true)}>
           {label}
         </button>
       )}
@@ -305,7 +322,7 @@ export function ApplicationSelect({
 }: {
   label: string;
   value: number | null;
-  applications: { id: number; company: string; role?: string }[];
+  applications: { id: number; company: string; role: string; sample: boolean }[];
   /** One has to be chosen, instead of leaving it unlinked. */
   required?: boolean;
 }) {
@@ -321,14 +338,15 @@ export function ApplicationSelect({
         name="job_application_id"
         required={required}
         defaultValue={value ?? ""}
-        className={`field w-auto ${required ? "max-w-full" : "max-w-56"}`}
+        className="field w-auto max-w-full"
       >
         <option value="" disabled={required}>
           {required ? "Choose an application…" : "Not linked"}
         </option>
         {applications.map((a) => (
           <option key={a.id} value={a.id}>
-            {a.role ? `${a.company}, ${a.role}` : a.company}
+            {a.company}, {a.role}
+            {a.sample && " (sample)"}
           </option>
         ))}
       </select>
@@ -337,54 +355,78 @@ export function ApplicationSelect({
 }
 
 /**
- * When to follow up. The shortcuts save right away. They are a form of their own, because Enter
- * presses the first button of a form, and in the date that has to be "Save".
+ * When to follow up: a day from now, a day you pick, or not at all. The days save right away. The
+ * date is a form of its own, because Enter presses the first button of a form.
  */
 export function FollowUpForm({
   applicationId,
   date,
   action,
+  due = false,
+  primary = false,
 }: {
   applicationId: number;
   date: string;
   action: Action;
+  /** The day has come, so the first question is whether you did it. */
+  due?: boolean;
+  /** This is the one thing to do on the page. */
+  primary?: boolean;
 }) {
   const id = useId();
+  const [picking, setPicking] = useState(false);
   return (
     <>
       <ActionForm action={action} aria-label="Follow-up reminder" className="flex flex-wrap gap-2">
         <input type="hidden" name="application_id" value={applicationId} />
+        {due && (
+          <SubmitButton quiet={!primary} pending="Saving…" name="remind_in" value="0">
+            Done
+          </SubmitButton>
+        )}
         <SubmitButton quiet pending="Saving…" name="remind_in" value="3">
           In 3 days
         </SubmitButton>
-        <SubmitButton quiet pending="Saving…" name="remind_in" value="7">
+        <SubmitButton quiet={!primary || due} pending="Saving…" name="remind_in" value="7">
           In a week
         </SubmitButton>
-        {date && (
+        <button
+          type="button"
+          className="btn"
+          aria-expanded={picking}
+          aria-controls={`${id}-date`}
+          onClick={() => setPicking(!picking)}
+        >
+          Pick a date
+        </button>
+        {date && !due && (
           <SubmitButton quiet pending="Saving…" name="remind_in" value="0">
-            No reminder
+            Clear reminder
           </SubmitButton>
         )}
       </ActionForm>
-      <ActionForm action={action} aria-label="Follow-up on a day you pick" className="mt-4">
-        <input type="hidden" name="application_id" value={applicationId} />
-        <label className="label" htmlFor={id}>
-          Or pick a day
-        </label>
-        <div className="flex flex-wrap gap-2">
-          <input
-            key={date}
-            id={id}
-            name="next_follow_up_at"
-            type="date"
-            defaultValue={date}
-            className="field w-auto tabular"
-          />
-          <SubmitButton quiet pending="Saving…">
-            Save
-          </SubmitButton>
-        </div>
-      </ActionForm>
+      <div id={`${id}-date`} hidden={!picking}>
+        <ActionForm action={action} aria-label="Follow-up on a day you pick" className="mt-3">
+          <input type="hidden" name="application_id" value={applicationId} />
+          <label className="label" htmlFor={id}>
+            Follow up on
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <input
+              key={date}
+              id={id}
+              name="next_follow_up_at"
+              type="date"
+              defaultValue={date}
+              required
+              className="field w-auto tabular"
+            />
+            <SubmitButton quiet pending="Saving…">
+              Save date
+            </SubmitButton>
+          </div>
+        </ActionForm>
+      </div>
     </>
   );
 }

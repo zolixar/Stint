@@ -31,7 +31,7 @@ export function nextStep(a: Facts, hasResume: boolean, now = new Date()): NextSt
     if (!hasResume) return go("add-resume", "Add your resume", "/resumes/new");
     if (!a.archived_jd_markdown) return go("add-description", "Add the description");
     if (a.version_count === 0) return go("tailor", "Tailor your resume", `${page}/tailor`);
-    return go("send", "Send your application");
+    return go("send", "Review version");
   }
 
   const due = a.next_follow_up_at ? dayDelta(a.next_follow_up_at, now) : null;

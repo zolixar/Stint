@@ -6,9 +6,11 @@ import { useMemo, useRef, useState, useTransition, type ReactNode } from "react"
 import { createVersion } from "@/app/actions";
 import { Chip } from "@/components/chip";
 import { ActionForm, FormError, SaveBar, SubmitButton } from "@/components/forms";
-import { InlineDiff, ProofDiff } from "@/components/proof-diff";
+import { Proof } from "@/components/proof";
+import { InlineDiff } from "@/components/proof-diff";
 import type { Resume, TailoringStatus, TailorProposal } from "@/lib/api/types";
-import { SAME_AS_MASTER, describeDiff } from "@/lib/diff-text";
+import { SAME_AS_MASTER, describeDiff, describeOrder } from "@/lib/diff-text";
+import { plural } from "@/lib/format";
 import { keywordPattern } from "@/lib/keywords";
 import { applyAccepted, suggester } from "@/lib/tailoring";
 
@@ -36,6 +38,8 @@ function resumePlainText(r: Resume): string {
   return parts.join("\n");
 }
 
+const orderOf = (p: TailorProposal) => describeOrder(p.diff.stats);
+
 /**
  * Where a version gets made: what the job asks for, wording suggestions if you want them, and
  * the marked-up proof, which follows every suggestion you tick or untick.
@@ -61,18 +65,20 @@ export function TailorDesk({
   const [accepted, setAccepted] = useState<ReadonlySet<string>>(new Set());
   const [failure, setFailure] = useState<string | null>(null);
   const [asking, start] = useTransition();
-  const [changeCursor, setChangeCursor] = useState(-1);
-  const proofRef = useRef<HTMLDivElement>(null);
+  /** Counts what would make an answer come too late: another question, or saving. */
+  const turn = useRef(0);
 
+  /** None of the new wording is used until you say so, sentence by sentence. */
   const use = (next: TailorProposal | null) => {
     setSuggested(next);
-    setAccepted(new Set(next?.edits.map((e) => e.path)));
+    setAccepted(new Set());
     setFailure(null);
-    setChangeCursor(-1); // other changes, so start from the first one again
   };
   const ask = () =>
     start(async () => {
+      const mine = ++turn.current;
       const res = await suggest();
+      if (mine !== turn.current) return;
       if (res.proposal) use(res.proposal);
       else setFailure(res.failure ?? "The suggestions didn't arrive.");
     });
@@ -80,7 +86,6 @@ export function TailorDesk({
     const next = new Set(accepted);
     if (!next.delete(path)) next.add(path);
     setAccepted(next);
-    setChangeCursor(-1);
   };
 
   const proposal = suggested ?? ranked;
@@ -97,24 +102,13 @@ export function TailorDesk({
     });
   }, [haveKeywords, proposal.diff.base, resume]);
 
-  /** From the keyboard, or with less motion, the page is there at once. */
-  const jumpChange = (delta: 1 | -1, fromKeyboard: boolean) => {
-    const nodes = proofRef.current?.querySelectorAll<HTMLElement>('[data-diff-change="true"]');
-    if (!nodes || nodes.length === 0) return;
-    const next =
-      changeCursor < 0
-        ? delta > 0
-          ? 0
-          : nodes.length - 1
-        : (changeCursor + delta + nodes.length) % nodes.length;
-    setChangeCursor(next);
-    const still = fromKeyboard || matchMedia("(prefers-reduced-motion: reduce)").matches;
-    nodes[next].scrollIntoView({ behavior: still ? "instant" : "smooth", block: "center" });
-  };
-
   return (
     <ActionForm
       action={createVersion}
+      check={() => {
+        turn.current++; // what is saved is what the page shows now
+        return true;
+      }}
       onReset={() => use(null)}
       className="mt-7"
       aria-label="New version"
@@ -137,13 +131,17 @@ export function TailorDesk({
             <>
               <p className="mt-2 text-sm text-ink-muted">
                 {suggested.model} made {suggested.edits.length || "no"}{" "}
-                {suggested.edits.length === 1 ? "suggestion" : "suggestions"} that kept to your facts
-                {suggested.rejected.length > 0 &&
-                  `, and Stint blocked ${suggested.rejected.length} that didn't`}
-                .
+                {suggested.edits.length === 1 ? "suggestion" : "suggestions"} for the wording. Nothing is used until
+                you choose it below.
               </p>
+              {orderOf(suggested) !== orderOf(ranked) && (
+                <p className="mt-2 text-sm text-ink">
+                  <strong className="font-semibold">It also changed the order:</strong> {orderOf(suggested)}. You see
+                  each of these under What changes.
+                </p>
+              )}
               <button type="button" className="btn mt-4" onClick={() => use(null)}>
-                Go back to my wording
+                Use keyword ordering only
               </button>
             </>
           ) : (
@@ -159,41 +157,43 @@ export function TailorDesk({
             <h2 id="edits" className="title-card">
               Suggested wording
             </h2>
-            <span className="chip">
-              {accepted.size} / {suggested.edits.length} used
-            </span>
+            <button
+              type="button"
+              className="link text-sm"
+              onClick={() =>
+                setAccepted(accepted.size > 0 ? new Set() : new Set(suggested.edits.map((e) => e.path)))
+              }
+            >
+              {accepted.size > 0 ? "Use none" : "Use all"}
+            </button>
           </div>
-          <p className="mt-1 text-sm text-ink-muted">Untick any suggestion you don&apos;t want to keep.</p>
+          <p className="mt-1 text-sm text-ink-muted" role="status">
+            <strong className="font-semibold text-ink tabular">
+              {accepted.size} of {plural(suggested.edits.length, "wording change")} selected.
+            </strong>{" "}
+            Choose the edits you want. Everything else keeps your wording.
+          </p>
           <ul className="mt-4 space-y-3">
             {suggested.edits.map((e) => {
               const on = accepted.has(e.path);
               return (
-                <li
-                  key={e.path}
-                  className={`rounded-row border border-edge p-4 ${on ? "" : "opacity-70"}`}
-                >
-                  <label className="flex cursor-pointer gap-3.5">
-                    <input
-                      type="checkbox"
-                      checked={on}
-                      onChange={() => toggle(e.path)}
-                      className="mt-1 size-4 shrink-0"
-                    />
-                    <span className="min-w-0 flex-1">
-                      <span className="block leading-relaxed text-ink">
-                        <InlineDiff before={e.before} after={e.after} />
-                      </span>
-                      <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
-                        {e.reason && <span>{e.reason}</span>}
-                        {/* Without the suggestion this line is unchanged, so the proof has no mark to go to. */}
-                        {on && (
-                          <a href={`#diff-${e.bullet_id ?? "summary"}`} className="link">
-                            See in proof ↓
-                          </a>
-                        )}
-                      </span>
-                    </span>
-                  </label>
+                <li key={e.path} className={`rounded-row border p-4 ${on ? "border-control bg-surface" : "border-edge"}`}>
+                  <p className="leading-relaxed text-ink">
+                    <InlineDiff before={e.before} after={e.after} />
+                  </p>
+                  {e.reason && <p className="mt-1.5 text-sm text-ink-muted">{e.reason}</p>}
+                  <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+                    <label className="capsule">
+                      <input type="checkbox" checked={on} onChange={() => toggle(e.path)} />
+                      Use this wording
+                    </label>
+                    {/* Without the suggestion this line is unchanged, so the proof has no mark to go to. */}
+                    {on && (
+                      <a href={`#diff-${e.bullet_id ?? "summary"}`} className="link">
+                        See in proof ↓
+                      </a>
+                    )}
+                  </div>
                 </li>
               );
             })}
@@ -202,15 +202,12 @@ export function TailorDesk({
       )}
 
       {suggested && suggested.rejected.length > 0 && (
-        <section aria-labelledby="rejected" className="card mt-6 max-w-5xl p-6">
-          <div className="flex items-center justify-between gap-2">
-            <h2 id="rejected" className="title-card">
-              Blocked by Stint
-            </h2>
-            <span className="chip">{suggested.rejected.length} blocked</span>
-          </div>
-          <p className="mt-1 text-sm text-ink-muted">
-            These said something your resume doesn&apos;t, so your own wording stays.
+        <details className="card mt-6 max-w-5xl p-6">
+          <summary className="cursor-pointer text-sm font-semibold">
+            {plural(suggested.rejected.length, "suggestion")} blocked by Stint
+          </summary>
+          <p className="mt-2 text-sm text-ink-muted">
+            These said something your resume doesn&apos;t, so your own wording stays and they can&apos;t be used.
           </p>
           <ul className="mt-4 divide-y divide-hairline">
             {suggested.rejected.map((r) => (
@@ -222,34 +219,20 @@ export function TailorDesk({
               </li>
             ))}
           </ul>
-        </section>
+        </details>
       )}
 
       <section aria-labelledby="proof" className="mt-8 max-w-7xl">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 id="proof" className="title-card">
-              What changes
-            </h2>
-            <p className="mt-1 text-sm text-ink-muted">
-              {suggested
-                ? "What moves, what's left out, and the wording you accepted."
-                : summary === SAME_AS_MASTER
-                  ? "Nothing: your resume already has what this job asks for first."
-                  : "What fits the job best moved to the top. Nothing is reworded or left out."}
-            </p>
-          </div>
-          {summary !== SAME_AS_MASTER && (
-            <div className="flex items-center gap-2" role="group" aria-label="Jump between changes">
-              <button type="button" className="capsule" onClick={(e) => jumpChange(-1, e.detail === 0)}>
-                Prev change
-              </button>
-              <button type="button" className="capsule" onClick={(e) => jumpChange(1, e.detail === 0)}>
-                Next change
-              </button>
-            </div>
-          )}
-        </div>
+        <h2 id="proof" className="title-card">
+          What changes
+        </h2>
+        <p className="mt-1 text-sm text-ink-muted">
+          {summary === SAME_AS_MASTER
+            ? "Nothing: this is your full resume as it is."
+            : suggested
+              ? "What moves, what is left out of this version, and the wording you chose."
+              : "What fits the job best moved to the top. Nothing is reworded or left out."}
+        </p>
         {droppedKeywords.length > 0 && (
           <div
             role="status"
@@ -259,8 +242,8 @@ export function TailorDesk({
             <span>Left out of this version: {droppedKeywords.join(", ")}.</span>
           </div>
         )}
-        <div ref={proofRef} className="mt-5">
-          <ProofDiff diff={diff} baseLabel="Your full resume" targetLabel="The version for this job" />
+        <div className="mt-5">
+          <Proof diff={diff} baseLabel="Your full resume" targetLabel="The version for this job" />
         </div>
       </section>
 
@@ -331,8 +314,13 @@ function Offer({
         )}
       </p>
       <button type="button" className="btn mt-4" onClick={onAsk} disabled={asking} aria-busy={asking}>
-        {asking ? "Reading the job…" : "Suggest better wording"}
+        {asking ? "Waiting for suggestions…" : "Suggest better wording"}
       </button>
+      {asking && (
+        <p role="status" className="mt-2 text-xs text-ink-muted">
+          This can take a while. You can save what you see now instead; then the answer is ignored.
+        </p>
+      )}
     </>
   );
 }

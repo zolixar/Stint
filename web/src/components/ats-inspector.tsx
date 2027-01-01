@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import { Chip } from "@/components/chip";
 import type { ATSReport, EngineResult, Flag } from "@/lib/api/types";
-import { formatTime, plural } from "@/lib/format";
+import { formatTime, listJoin, plural } from "@/lib/format";
 import { keywordPattern } from "@/lib/keywords";
 
 /*
@@ -25,19 +25,31 @@ const SEVERITY_LABEL: Record<Flag["severity"], string> = {
 
 export function AtsInspector({ report }: { report: ATSReport }) {
   const ok = report.engines.filter((e) => e.status === "ok");
-  const flags = mergeFlags(report.flags).sort(
+  // The words the job uses have a section of their own. They say nothing about the file.
+  const flags = mergeFlags(report.flags.filter((f) => f.code !== "keywords_missing")).sort(
     (a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity),
   );
   const errors = flags.filter((f) => f.severity === "error");
+  const warnings = flags.filter((f) => f.severity === "warning");
   const total = ok[0]?.bullets?.total ?? 0;
   const passed = report.passed && ok.length > 0;
+  const whole = ok.every((e) => e.bullets?.exact === total && e.reading_order?.in_order);
+  const source = ok.find((e) => e.keyword_coverage)?.keyword_coverage?.jd_source;
+  const not = (status: EngineResult["status"]) =>
+    report.engines.filter((e) => e.status === status).map((e) => ENGINE_LABEL[e.engine]);
+  const skipped = not("skipped");
+  const failed = not("error");
 
   const verdict =
     ok.length === 0
       ? "No program could read this PDF"
-      : report.passed
-        ? "Software can read this PDF"
-        : `Software may misread this PDF: ${plural(errors.length, "problem")}`;
+      : errors.length > 0
+        ? `Software may misread this PDF: ${plural(errors.length, "problem")}`
+        : whole && total > 0
+          ? `${plural(ok.length, "reader")} recovered ${total === 1 ? "your bullet" : `all ${total} bullets in order`}`
+          : warnings.length > 0
+            ? `The text can be read, with ${plural(warnings.length, "warning")}`
+            : `${plural(ok.length, "reader")} could read the text`;
 
   return (
     <div className="space-y-6">
@@ -58,12 +70,19 @@ export function AtsInspector({ report }: { report: ATSReport }) {
             </h2>
             <p className="mt-1.5 max-w-prose text-sm text-ink-muted">
               Companies often run resumes through an applicant tracking system (ATS), which first turns the
-              PDF into plain text. Stint did the same with{" "}
-              {plural(ok.length, "program")}
-              {passed && total > 0
-                ? `, and ${ok.length === 1 ? "it" : "each"} got back ${total === 1 ? "your bullet" : `all ${total} bullets in the right order`}`
-                : ""}
-              . Checked <span className="tabular">{formatTime(report.generated_at)}</span>.
+              PDF into plain text. Stint did the same with {plural(ok.length, "program")} on this Mac. It can&apos;t
+              tell how an employer&apos;s system rates you.
+              {failed.length > 0 && ` ${listJoin(failed)} couldn't open the file.`}
+              {skipped.length > 0 && ` ${listJoin(skipped)} isn't installed, so it was skipped.`}
+            </p>
+            <p className="mt-1.5 text-xs text-ink-muted tabular">
+              Checked {formatTime(report.generated_at)}
+              {source === "job_application"
+                ? ", against the description saved with this job"
+                : source === "request"
+                  ? ", against a description you pasted"
+                  : ", without a job description"}
+              .
             </p>
           </div>
         </div>
@@ -94,10 +113,16 @@ export function AtsInspector({ report }: { report: ATSReport }) {
         )}
       </section>
 
-      <EngineMatrix engines={report.engines} />
       <Keywords engines={ok} />
-      <RawText engines={report.engines} />
-      <Fonts report={report} />
+
+      <details open={!passed || warnings.length > 0 || failed.length > 0}>
+        <summary className="title-section w-fit cursor-pointer">Technical details</summary>
+        <div className="mt-4 space-y-6">
+          <EngineMatrix engines={report.engines} />
+          <RawText engines={report.engines} />
+          <Fonts report={report} />
+        </div>
+      </details>
     </div>
   );
 }
@@ -247,7 +272,7 @@ function Keywords({ engines }: { engines: EngineResult[] }) {
     <section aria-labelledby="keywords" className="card max-w-4xl p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="keywords" className="title-card">
-          Words the job uses
+          Job terms
         </h2>
         <span className="chip">
           {kc.matched.length} / {kc.jd_keywords.length}
@@ -288,8 +313,8 @@ function Keywords({ engines }: { engines: EngineResult[] }) {
       </dl>
       {kc.missing.length > 0 && (
         <p className="mt-4 text-xs text-ink-muted">
-          Done one of the missing ones for real? Add it to your full resume first. A version can&apos;t
-          claim anything your resume doesn&apos;t.
+          These terms weren&apos;t found in the PDF. Include them only if they describe your experience: add them
+          to your full resume first, and then make a new version.
         </p>
       )}
     </section>

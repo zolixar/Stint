@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 
 import { dateRange } from "@/components/resume-sheet";
 import type { BulletDiff, EntryDiff, FieldDiff, ItemDiff, Resume, ResumeDiff } from "@/lib/api/types";
@@ -26,14 +26,41 @@ const FIELD_TITLE: Record<string, string> = {
   summary: "Summary",
 };
 
+const isMoved = (e: EntryDiff) => e.moved && e.to_index != null;
+const itemsChanged = (e: EntryDiff) => e.items.some((i) => i.status === "removed" || i.moved);
+
+/** How many lines of the proof are marked: what the buttons above it step through. */
+export function countChanges(diff: ResumeDiff): number {
+  const inEntry = (e: EntryDiff) => {
+    const head = e.status === "removed" || isMoved(e);
+    if (e.section === "skills") return head || itemsChanged(e) ? 1 : 0;
+    return Number(head) + e.bullets.filter((b) => !isUntouched(b)).length + Number(itemsChanged(e));
+  };
+  return (
+    diff.basics.filter((f) => f.status !== "unchanged").length +
+    Number(diff.profiles.some((p) => p.status === "removed" || p.moved)) +
+    diff.entries.reduce((n, e) => n + inEntry(e), 0)
+  );
+}
+
+/** Nothing is ever taken from the full resume, which "left out" alone could be read as. */
+const LEFT_OUT = "Left out here · kept in full resume";
+
 export function ProofDiff({
   diff,
   baseLabel = "Your full resume, as it was then",
   targetLabel = "This version",
+  tools,
+  onlyChanges = false,
+  ref,
 }: {
   diff: ResumeDiff;
   baseLabel?: string;
   targetLabel?: string;
+  /** Stays in reach above the page while it scrolls. */
+  tools?: ReactNode;
+  onlyChanges?: boolean;
+  ref?: Ref<HTMLDivElement>;
 }) {
   const changedFields = diff.basics.filter((f) => f.status !== "unchanged");
   const profileChanges = diff.profiles.some((p) => p.status === "removed" || p.moved);
@@ -41,33 +68,26 @@ export function ProofDiff({
   const sections = (Object.keys(SECTION_TITLE) as EntryDiff["section"][])
     .map((s) => [s, diff.entries.filter((e) => e.section === s)] as const)
     .filter(([, entries]) => entries.length > 0);
-
   const same = (e: EntryDiff) => !isChanged(e);
-  const anyChange = changedFields.length > 0 || profileChanges || !diff.entries.every(same);
-  const anySame = diff.entries.some((e) => same(e) || e.bullets.some(isUntouched));
 
   return (
-    // The checkbox works by CSS alone, so the proof needs no client script to toggle.
-    <div className="group/proof card p-5 sm:p-6">
+    // Two columns as soon as both have room for a sentence, whatever the window around them does.
+    <div
+      ref={ref}
+      data-only-changes={onlyChanges || undefined}
+      className="group/proof card @container p-4 sm:p-6"
+    >
       <div
-        className={`sticky top-0 z-10 -mx-5 -mt-5 grid-cols-[1fr_9.5rem_1fr] items-center glass-page rounded-t-media px-5 py-3 text-label font-medium text-ink-muted sm:-mx-6 sm:-mt-6 sm:px-6 ${
-          anyChange && anySame ? "grid" : "hidden md:grid"
+        className={`sticky top-0 z-10 -mx-4 -mt-4 glass-page rounded-t-media px-4 py-3 text-label font-medium text-ink-muted sm:-mx-6 sm:-mt-6 sm:px-6 ${
+          tools ? "" : "hidden @3xl:block"
         }`}
       >
-        <span aria-hidden className="hidden md:block">
-          {baseLabel}
-        </span>
-        <span className="md:px-3">
-          {anyChange && anySame && (
-            <label className="capsule">
-              <input type="checkbox" className="only-changes size-3.5" />
-              Changes only
-            </label>
-          )}
-        </span>
-        <span aria-hidden className="hidden pl-5 md:block">
-          {targetLabel}
-        </span>
+        {tools}
+        <div aria-hidden className={`hidden grid-cols-[1fr_9.5rem_1fr] @3xl:grid ${tools ? "mt-2.5" : ""}`}>
+          <span>{baseLabel}</span>
+          <span />
+          <span className="pl-5">{targetLabel}</span>
+        </div>
       </div>
 
       {(changedFields.length > 0 || profileChanges) && (
@@ -95,7 +115,7 @@ export function ProofDiff({
 }
 
 /** Put away while "Changes only" is ticked. */
-const QUIET = "group-has-[.only-changes:checked]/proof:hidden";
+const QUIET = "group-data-only-changes/proof:hidden";
 
 const isUntouched = (b: BulletDiff) => b.status === "unchanged" && !b.moved;
 const isChanged = (e: EntryDiff) =>
@@ -138,23 +158,23 @@ function Row({
     <div
       id={id}
       data-diff-change={same ? undefined : "true"}
-      className={`scroll-mt-20 border-b border-hairline py-3 text-base last:border-b-0 md:grid md:grid-cols-[1fr_9.5rem_1fr] md:gap-0 ${quiet ? QUIET : ""}`}
+      className={`proof-row scroll-mt-28 border-b border-hairline py-3 text-base last:border-b-0 @3xl:grid @3xl:grid-cols-[1fr_9.5rem_1fr] @3xl:gap-0 ${quiet ? QUIET : ""}`}
     >
       <div
         aria-hidden={same || undefined}
-        className={`hidden pr-5 leading-relaxed md:block ${same ? "text-ink-muted" : "text-ink"}`}
+        className={`hidden pr-5 leading-relaxed @3xl:block ${same ? "text-ink-muted" : "text-ink"}`}
       >
         {spoken("Before")}
         {before}
       </div>
-      <div className="mb-1.5 md:mb-0 md:border-x md:border-hairline md:px-3">
+      <div className="mb-1.5 @3xl:mb-0 @3xl:border-x @3xl:border-hairline @3xl:px-3">
         {note && <p className="margin-note leading-snug">{note}</p>}
       </div>
-      <div className={`hidden pl-5 leading-relaxed md:block ${same ? "text-ink-muted" : "text-ink"}`}>
+      <div className={`hidden pl-5 leading-relaxed @3xl:block ${same ? "text-ink-muted" : "text-ink"}`}>
         {after && spoken("After")}
         {after}
       </div>
-      <div className={`leading-relaxed md:hidden ${same ? "text-ink-muted" : "text-ink"}`}>{inline}</div>
+      <div className={`leading-relaxed @3xl:hidden ${same ? "text-ink-muted" : "text-ink"}`}>{inline}</div>
     </div>
   );
 }
@@ -194,7 +214,7 @@ function FieldRow({ field }: { field: FieldDiff }) {
         before={struck}
         after={null}
         inline={struck}
-        note={`${name.toLowerCase()} left out`}
+        note={`${name} left out`}
       />
     );
   }
@@ -205,7 +225,7 @@ function FieldRow({ field }: { field: FieldDiff }) {
       before={<Ops ops={side(ops, "before")} />}
       after={<Ops ops={side(ops, "after")} />}
       inline={<Ops ops={inlineOps(ops)} />}
-      note={`${name.toLowerCase()} edited`}
+      note={`${name} reworded`}
     />
   );
 }
@@ -247,9 +267,9 @@ function ItemsRow({
     ));
 
   const prefix = label ? <span className="text-sm font-semibold text-ink-muted">{label}: </span> : null;
-  const computedNote = [removed.length ? `left out ${removed.join(", ")}` : "", moved ? "reordered" : ""]
+  const computedNote = [removed.length ? `Left out here: ${removed.join(", ")}` : "", moved ? "Reordered" : ""]
     .filter(Boolean)
-    .join("; ");
+    .join(" · ");
   const note = noteOverride ?? (computedNote || undefined);
 
   return (
@@ -303,15 +323,15 @@ function EntryRows({ entry, base }: { entry: EntryDiff; base: Resume }) {
   if (entry.section === "skills") {
     const moveNote =
       entry.moved && entry.to_index != null
-        ? `moved from ${ordinal(entry.from_index + 1)} to ${ordinal(entry.to_index + 1)}`
+        ? `Moved from ${ordinal(entry.from_index + 1)} to ${ordinal(entry.to_index + 1)}`
         : "";
     const cutList = entry.items.filter((i) => i.status === "removed").map((i) => i.value);
     const reordered = entry.items.some((i) => i.moved);
     const note = removed
-      ? "left out"
-      : [moveNote, cutList.length ? `left out ${cutList.join(", ")}` : "", reordered ? "reordered" : ""]
+      ? LEFT_OUT
+      : [moveNote, cutList.length ? `Left out here: ${cutList.join(", ")}` : "", reordered ? "Reordered" : ""]
           .filter(Boolean)
-          .join("; ");
+          .join(" · ");
     const displayItems: ItemDiff[] =
       entry.items.length > 0
         ? entry.items
@@ -337,12 +357,11 @@ function EntryRows({ entry, base }: { entry: EntryDiff; base: Resume }) {
     </span>
   );
   const note = removed
-    ? "left out"
+    ? LEFT_OUT
     : entry.moved && entry.to_index != null
-      ? `moved from ${ordinal(entry.from_index + 1)} to ${ordinal(entry.to_index + 1)}`
+      ? `Moved from ${ordinal(entry.from_index + 1)} to ${ordinal(entry.to_index + 1)}`
       : undefined;
 
-  const itemChanges = entry.items.some((i) => i.status === "removed" || i.moved);
   const itemLabel = entry.section === "education" ? "Courses" : "Tech";
 
   return (
@@ -357,7 +376,7 @@ function EntryRows({ entry, base }: { entry: EntryDiff; base: Resume }) {
       {entry.bullets.map((b) => (
         <BulletRow key={b.id} bullet={b} />
       ))}
-      {itemChanges && <ItemsRow label={itemLabel} items={entry.items} baseOrder={baseItems} />}
+      {itemsChanged(entry) && <ItemsRow label={itemLabel} items={entry.items} baseOrder={baseItems} />}
     </div>
   );
 }
@@ -367,7 +386,7 @@ function BulletRow({ bullet: b }: { bullet: BulletDiff }) {
   const dot = <span aria-hidden className="mr-2 text-ink-muted">•</span>;
   const moveNote =
     b.moved && b.to_index != null
-      ? `moved from ${ordinal(b.from_index + 1)} to ${ordinal(b.to_index + 1)}`
+      ? `Moved from ${ordinal(b.from_index + 1)} to ${ordinal(b.to_index + 1)}`
       : null;
 
   if (b.status === "removed") {
@@ -377,7 +396,7 @@ function BulletRow({ bullet: b }: { bullet: BulletDiff }) {
         <Struck>{b.before}</Struck>
       </>
     );
-    return <Row id={anchor} before={struck} after={null} inline={struck} note="left out" />;
+    return <Row id={anchor} before={struck} after={null} inline={struck} note={LEFT_OUT} />;
   }
   if (b.status === "edited") {
     const ops = wordDiff(b.before, b.after ?? "");
@@ -387,7 +406,7 @@ function BulletRow({ bullet: b }: { bullet: BulletDiff }) {
         before={<>{dot}<Ops ops={side(ops, "before")} /></>}
         after={<>{dot}<Ops ops={side(ops, "after")} /></>}
         inline={<>{dot}<Ops ops={inlineOps(ops)} /></>}
-        note={moveNote ? `edited; ${moveNote}` : "edited"}
+        note={moveNote ? `Wording changed · ${moveNote}` : "Wording changed"}
       />
     );
   }

@@ -61,18 +61,18 @@ export function SyncForm() {
   const id = useId();
   return (
     <ActionForm action={syncEmail} aria-label="Check mail">
-      <div className="flex flex-wrap items-end gap-3">
-        <div>
-          <label className="label" htmlFor={id}>
-            Look back
-          </label>
-          <select id={id} name="days" defaultValue="30" className="field w-auto">
-            <option value="7">7 days</option>
-            <option value="30">30 days</option>
-            <option value="90">90 days</option>
-          </select>
-        </div>
-        <SubmitButton pending="Reading mail…">Check now</SubmitButton>
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="sr-only" htmlFor={id}>
+          How far to look back
+        </label>
+        <select id={id} name="days" defaultValue="30" className="capsule">
+          <option value="7">Last 7 days</option>
+          <option value="30">Last 30 days</option>
+          <option value="90">Last 90 days</option>
+        </select>
+        <SubmitButton quiet pending="Reading mail…">
+          Check now
+        </SubmitButton>
       </div>
     </ActionForm>
   );
@@ -81,8 +81,8 @@ export function SyncForm() {
 export function ScanForm() {
   return (
     <ActionForm action={() => scanLibrary()} aria-label="Look for new PDFs">
-      <SubmitButton quiet pending="Looking…">
-        Look for new PDFs
+      <SubmitButton quiet pending="Scanning…">
+        Scan now
       </SubmitButton>
     </ActionForm>
   );

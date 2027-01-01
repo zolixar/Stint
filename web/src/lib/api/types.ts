@@ -30,6 +30,8 @@ export type Analytics = S["AnalyticsRead"];
 export type Funnel = S["FunnelRead"];
 export type SentApplication = S["SentRead"];
 export type Pairing = S["PairingRead"];
+export type Brief = S["BriefRead"];
+export type Workspace = S["WorkspaceRead"];
 
 export const STATUSES: ApplicationStatus[] = [
   "Saved",

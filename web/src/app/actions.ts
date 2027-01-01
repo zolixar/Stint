@@ -15,7 +15,7 @@ import {
   type Pairing,
   type Resume,
 } from "@/lib/api/types";
-import { BUILD_PROBLEM } from "@/lib/build-problem";
+import { BUILD_PROBLEM, CHECK_PROBLEM } from "@/lib/build-problem";
 import { parsePositiveInt, plural, webAddress } from "@/lib/format";
 
 /*
@@ -104,6 +104,15 @@ function dateAt9(value: string | undefined): string | null {
   return date.toISOString();
 }
 
+/** The day an application was sent. Nothing for today: the backend then takes the time it is now. */
+function appliedOn(form: FormData): string | null {
+  const day = text(form, "applied_on");
+  const today = new Date().toLocaleDateString("en-CA");
+  if (!day || day === today) return null;
+  if (day > today) throw new Error("The day you applied can't be in the future.");
+  return dateAt9(day);
+}
+
 function url(form: FormData, key: string): string | null {
   const value = text(form, key);
   if (!value) return null;
@@ -135,6 +144,7 @@ export async function createApplication(_prev: ActionState, form: FormData): Pro
           company: required(form, "company", complaint),
           role: required(form, "role", complaint),
           status: status(form) ?? "Saved",
+          applied_at: status(form) === "Saved" ? null : appliedOn(form),
           job_url: link,
           archived_jd_markdown: description,
         },
@@ -344,6 +354,14 @@ function clampCookie(value: string, maxEncodedBytes = 1000): string {
   return `${text}…`;
 }
 
+/** Tell the page of a version what just went wrong, or that it no longer is. */
+async function noteProblem(name: string, versionId: number, problem: string | null): Promise<void> {
+  const path = `/versions/${versionId}`;
+  const all = await cookies();
+  if (problem === null) all.delete({ name, path });
+  else all.set(name, clampCookie(problem), { path, maxAge: 60, httpOnly: true, sameSite: "strict" });
+}
+
 /** Save the master as it is, or a reviewed tailoring proposal, as a version ready to send. */
 export async function createVersion(_prev: ActionState, form: FormData): Promise<ActionState> {
   return saveAndOpen(async () => {
@@ -360,14 +378,9 @@ export async function createVersion(_prev: ActionState, form: FormData): Promise
     // The version is saved either way. If the PDF can't be built (say, Typst isn't
     // installed), its page shows this reason and offers to build it again.
     try {
-      await buildPdf(created.id);
+      await noteProblem(CHECK_PROBLEM, created.id, await buildPdf(created.id));
     } catch (err) {
-      (await cookies()).set(BUILD_PROBLEM, clampCookie(message(err)), {
-        path: `/versions/${created.id}`,
-        maxAge: 60,
-        httpOnly: true,
-        sameSite: "strict",
-      });
+      await noteProblem(BUILD_PROBLEM, created.id, message(err));
     }
     return `/versions/${created.id}`;
   });
@@ -376,8 +389,9 @@ export async function createVersion(_prev: ActionState, form: FormData): Promise
 export async function compileVersion(_prev: ActionState, form: FormData): Promise<ActionState> {
   return save(async () => {
     const versionId = id(form, "version_id");
-    (await cookies()).delete({ name: BUILD_PROBLEM, path: `/versions/${versionId}` });
+    await noteProblem(BUILD_PROBLEM, versionId, null);
     const problem = await buildPdf(versionId);
+    await noteProblem(CHECK_PROBLEM, versionId, problem);
     return problem ? `The PDF is ready, but Stint couldn't check it: ${problem}` : "PDF ready.";
   });
 }
@@ -390,6 +404,7 @@ export async function runAtsTest(_prev: ActionState, form: FormData): Promise<Ac
         body: { jd_text: text(form, "jd_text") ?? null },
       }),
     );
+    await noteProblem(CHECK_PROBLEM, id(form, "version_id"), null);
     return "Checked.";
   });
 }

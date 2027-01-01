@@ -82,7 +82,7 @@ export default function GuidePage() {
             In your full resume, left out of this version.
           </Item>
           <Item term={<ins className="mark-ins">Green and underlined</ins>}>New wording you approved.</Item>
-          <Item term={<span className="margin-note">moved from 3rd to 1st</span>}>
+          <Item term={<span className="margin-note">Moved from 3rd to 1st</span>}>
             Notes between the two columns say what moved.
           </Item>
         </Section>

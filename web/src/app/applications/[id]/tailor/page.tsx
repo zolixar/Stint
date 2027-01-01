@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { PageHeader } from "@/components/page-header";
+import { SourcePicker } from "@/components/source-picker";
 import { TailorDesk } from "@/components/tailor-desk";
 import { api, getApplication, getBrief, unwrap } from "@/lib/api/client";
 import type { Requirement, TailorProposal } from "@/lib/api/types";
@@ -82,25 +83,28 @@ async function TailorView({
   return (
     <>
       <PageHeader back={back} title={`Tailor your resume for ${application.company}`}>
-        Check what changes, then save it as a version for this job. Your full resume stays as it is.
+        <p className="font-medium text-ink">{application.role}</p>
+        <p className="mt-1 text-sm">
+          Made from{" "}
+          <Link href={`/resumes/${master.id}`} className="link">
+            {master.name}
+          </Link>
+          {master.sample && " (sample)"}, which stays as it is. Check what changes, then save it as a version.
+        </p>
       </PageHeader>
 
+      {master.sample && !application.sample && (
+        <p className="mt-4 max-w-prose text-sm text-ink">
+          <strong className="font-semibold">This is the sample resume.</strong> A version made from it goes away when
+          you remove the sample data, even for a job of your own.
+        </p>
+      )}
+
       {masters.length > 1 && (
-        <nav aria-label="Resume to use" className="mt-6 flex flex-wrap items-center gap-3 text-sm">
-          <span className="group-label">Made from</span>
-          <div className="segmented">
-            {masters.map((m) => (
-              <Link
-                key={m.id}
-                prefetch={false}
-                href={`/applications/${id}/tailor?master=${m.id}`}
-                aria-current={master.id === m.id ? "page" : undefined}
-                >
-                {m.name}
-              </Link>
-            ))}
-          </div>
-        </nav>
+        <SourcePicker
+          current={master.id}
+          resumes={masters.map(({ id, name, sample }) => ({ id, name: sample ? `${name} (sample)` : name }))}
+        />
       )}
 
       <TailorDesk
@@ -135,36 +139,21 @@ function Asked({ requirements, masterId }: { requirements: Requirement[]; master
       </div>
       {requirements.length === 0 ? (
         <p className="mt-2 text-sm text-ink-muted">
-          Stint looks for technical terms and for the skills in your resume, and found none in this
-          description. It can&apos;t tell what to put first.
+          No matching terms found. Review the job description or use your full resume.
         </p>
       ) : (
-        <dl className="mt-4 space-y-4">
-          {have.length > 0 && (
-            <div>
-              <dt className="group-label mb-2">In your resume</dt>
-              <dd className="flex flex-wrap gap-1.5">
-                {have.map((kw) => (
-                  <span key={kw} className="chip">
-                    {kw}
-                  </span>
-                ))}
-              </dd>
-            </div>
-          )}
-          {missing.length > 0 && (
-            <div>
-              <dt className="group-label mb-2">Not in your resume</dt>
-              <dd className="flex flex-wrap gap-1.5">
-                {missing.map((kw) => (
-                  <span key={kw} className="chip chip-missing">
-                    {kw}
-                  </span>
-                ))}
-              </dd>
-            </div>
-          )}
-        </dl>
+        <>
+          <p className="mt-1.5 text-sm text-ink-muted">
+            Stint found {have.length || "none"} of these {requirements.length} terms in your resume. That says what to
+            put first, not whether you qualify.
+          </p>
+          <div className="mt-3 space-y-2 text-sm">
+            {have.length > 0 && <Terms label={`In your resume (${have.length})`} words={have} />}
+            {missing.length > 0 && (
+              <Terms label={`Not in your resume (${missing.length})`} words={missing} className="chip-missing" open />
+            )}
+          </div>
+        </>
       )}
       {missing.length > 0 && (
         <p className="mt-4 text-xs text-ink-muted">
@@ -176,5 +165,30 @@ function Asked({ requirements, masterId }: { requirements: Requirement[]; master
         </p>
       )}
     </section>
+  );
+}
+
+function Terms({
+  label,
+  words,
+  className = "",
+  open = false,
+}: {
+  label: string;
+  words: string[];
+  className?: string;
+  open?: boolean;
+}) {
+  return (
+    <details open={open}>
+      <summary className="w-fit cursor-pointer font-medium text-ink tabular">{label}</summary>
+      <ul className="mt-2 mb-1 flex flex-wrap gap-1.5">
+        {words.map((word) => (
+          <li key={word} className={`chip ${className}`}>
+            {word}
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }

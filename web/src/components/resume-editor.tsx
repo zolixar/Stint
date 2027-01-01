@@ -26,6 +26,7 @@ import {
   blankSchool,
   blankSkills,
   problems,
+  putBack,
   toResume,
   type Draft,
   type DraftBullet,
@@ -177,7 +178,7 @@ export function ResumeEditor({
   ) => ({
     items: draft[key],
     onChange: (items: Draft[K], removed?: string) => {
-      setUndo(removed ? { draft, what: removed } : null);
+      if (removed) setUndo({ draft, what: removed });
       set({ [key]: items } as Partial<Draft>);
     },
   });
@@ -567,7 +568,7 @@ export function ResumeEditor({
                 type="button"
                 className="link"
                 onClick={() => {
-                  setDraft(undo.draft);
+                  setDraft(putBack(undo.draft, draft)); // only that: what you changed since stays
                   setUndo(null);
                 }}
               >

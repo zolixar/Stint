@@ -953,6 +953,10 @@
     text-decoration-thickness: 1.5px;
     text-underline-offset: 3px;
   }
+  /* Where Previous and Next have brought you. */
+  .proof-row[data-current] {
+    animation: proof-here 1.6s ease-out;
+  }
   .margin-note {
     font-size: 0.8125rem;
     font-weight: 500;
@@ -998,6 +1002,13 @@
 @keyframes ring-fill {
   from {
     stroke-dashoffset: var(--arc);
+  }
+}
+
+@keyframes proof-here {
+  0%,
+  40% {
+    background: var(--selection);
   }
 }
 

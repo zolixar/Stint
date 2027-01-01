@@ -1,21 +1,19 @@
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
 import Link from "next/link";
 import { Suspense } from "react";
 
-import { compileVersion, runAtsTest } from "@/app/actions";
+import { runAtsTest } from "@/app/actions";
 import { AtsInspector } from "@/components/ats-inspector";
-import { Chip } from "@/components/chip";
 import { AreaField } from "@/components/fields";
-import { ActionForm, FormError, SubmitButton } from "@/components/forms";
+import { ActionForm, SubmitButton } from "@/components/forms";
 import { MarkApplied } from "@/components/next-step-panel";
 import { PageHeader } from "@/components/page-header";
-import { ProofDiff } from "@/components/proof-diff";
-import { api, getApplication, getMaster, unwrap } from "@/lib/api/client";
-import { CLOSED_STATUSES, type Application, type ATSReport, type Version } from "@/lib/api/types";
-import { BUILD_PROBLEM } from "@/lib/build-problem";
+import { Proof } from "@/components/proof";
+import { BuildPdf, VersionStatus } from "@/components/version-status";
+import { api, getApplication, getMaster } from "@/lib/api/client";
+import { CLOSED_STATUSES, STATUS_LABEL, type Application } from "@/lib/api/types";
 import { SAME_AS_MASTER, describeDiff } from "@/lib/diff-text";
-import { formatDate, plural, shortSha } from "@/lib/format";
+import { formatDate, formatTime, shortSha } from "@/lib/format";
 import { orNotFound, orNull, routeId } from "@/lib/page";
 
 export const metadata: Metadata = { title: "Resume version" };
@@ -60,6 +58,8 @@ async function VersionView({
   ]);
   const built = Boolean(version.pdf_sha256);
   const pdf = `/backend/resumes/${id}/pdf${built ? `?v=${shortSha(version.pdf_sha256)}` : ""}`;
+  const savedJd = Boolean(application?.archived_jd_markdown);
+  const pasted = report?.engines.some((e) => e.keyword_coverage?.jd_source === "request");
 
   return (
     <>
@@ -71,30 +71,29 @@ async function VersionView({
         }
         title={application ? `Your resume for ${application.company}` : "A version of your resume"}
         actions={
-          built ? (
-            <>
-              <a href={pdf} className="btn btn-primary" download>
-                Download PDF
-              </a>
-              {application && <Applied application={application} />}
-            </>
-          ) : (
-            <BuildPdf versionId={id} />
+          built && (
+            <a href={pdf} className="btn btn-primary" download>
+              Download PDF
+            </a>
           )
         }
       >
-        <p className="tabular">
-          {application && `${application.role}. `}
-          Made on {formatDate(version.created_at)} from{" "}
+        {application && <p className="font-medium text-ink">{application.role}</p>}
+        <p className="mt-1 text-sm tabular">
+          Made {formatTime(version.created_at)} from{" "}
           <Link href={`/resumes/${version.master_id}`} className="link">
             {master?.name ?? "your resume"}
           </Link>
-          . {describeDiff(version.diff_stats)}.
+          {master?.sample && " (sample)"}.
         </p>
-        <Verdict version={version} report={report} />
       </PageHeader>
 
-      <nav aria-label="Version views" className="mt-7">
+      <div className="mt-5 flex max-w-7xl flex-wrap items-center justify-between gap-x-8 gap-y-3">
+        <VersionStatus version={version} report={report} />
+        {application && <Applied application={application} />}
+      </div>
+
+      <nav aria-label="Version views" className="mt-6">
         <div className="segmented">
           {TABS.map((t) => (
             <Link
@@ -108,10 +107,16 @@ async function VersionView({
         </div>
       </nav>
 
-      <div className="mt-6">
+      <div className="mt-5">
         {tab === "pdf" &&
           (built ? (
             <div className="card p-4 sm:p-5">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-3 px-1 text-sm">
+                <a href={pdf} target="_blank" rel="noreferrer" className="link">
+                  Open PDF in a new tab ↗
+                </a>
+                <BuildPdf versionId={id} label="Build it again" quiet />
+              </div>
               <div className="mat overflow-hidden p-2">
                 <iframe
                   key={version.pdf_sha256}
@@ -120,15 +125,11 @@ async function VersionView({
                   className="h-[78vh] w-full rounded-[6px] bg-page"
                 />
               </div>
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 px-1 text-sm">
-                <a href={pdf} target="_blank" rel="noreferrer" className="link">
-                  Open PDF in a new tab ↗
-                </a>
-                <BuildPdf versionId={id} again />
-              </div>
             </div>
           ) : (
-            <NotBuilt />
+            <div className="card p-6">
+              <p className="text-ink-muted">There is no PDF yet. What changed is already here to check.</p>
+            </div>
           ))}
 
         {tab === "changes" &&
@@ -141,7 +142,10 @@ async function VersionView({
               <p className="text-ink-muted">Nothing: this is your full resume as it was that day.</p>
             </div>
           ) : (
-            <ProofDiff diff={diff} />
+            <>
+              <p className="mb-4 max-w-prose text-sm text-ink-muted tabular">{describeDiff(diff.stats)}.</p>
+              <Proof diff={diff} />
+            </>
           ))}
 
         {tab === "ats" && (
@@ -158,8 +162,22 @@ async function VersionView({
             {built && (
               <details className="card mt-6 p-6" open={!report}>
                 <summary className="cursor-pointer text-sm font-semibold">
-                  {report ? "Check it again, or against another job" : "Check this PDF"}
+                  {report ? "Check it against another description" : "Check this PDF"}
                 </summary>
+                {report && (
+                  <p className="mt-3 max-w-prose text-sm text-ink-muted">
+                    Checking another description replaces this version&apos;s last report. Your resume and the saved
+                    listing stay as they are.
+                  </p>
+                )}
+                {report && pasted && savedJd && (
+                  <ActionForm action={runAtsTest} className="mt-4" aria-label="Check the saved listing">
+                    <input type="hidden" name="version_id" value={id} />
+                    <SubmitButton quiet pending="Checking…">
+                      Check saved listing again
+                    </SubmitButton>
+                  </ActionForm>
+                )}
                 <ActionForm action={runAtsTest} className="mt-4 max-w-2xl space-y-3" aria-label="ATS check">
                   <input type="hidden" name="version_id" value={id} />
                   <AreaField
@@ -168,7 +186,7 @@ async function VersionView({
                     name="jd_text"
                     rows={6}
                     hint={
-                      application?.archived_jd_markdown
+                      application && savedJd
                         ? `Leave this empty to use the one you saved for ${application.company}.`
                         : "Without one, Stint still checks the text, its order, the fonts and your contact details."
                     }
@@ -186,76 +204,20 @@ async function VersionView({
   );
 }
 
-/** Mark the job as applied, and once you did, what comes after that. */
+/** What is known about the application itself. Which file was sent isn't, so this never says it. */
 function Applied({ application: a }: { application: Application }) {
   if (a.status === "Saved") return <MarkApplied applicationId={a.id} />;
-  if (CLOSED_STATUSES.has(a.status)) return null;
+  const followUp = !CLOSED_STATUSES.has(a.status);
   return (
-    <p role="status" aria-live="polite" className="chip flex-wrap rounded-row py-1.5 whitespace-normal">
-      <span className="text-ink">
-        {a.applied_at ? `Applied on ${formatDate(a.applied_at)}.` : "Applied."}
-      </span>{" "}
-      <Link href={`/applications/${a.id}#follow-up`} className="link font-semibold">
-        {a.next_follow_up_at ? `Follow up on ${formatDate(a.next_follow_up_at)}` : "Set a reminder"}
-      </Link>
-    </p>
-  );
-}
-
-/** Why there is no PDF: what just went wrong, or else what would go wrong. */
-async function NotBuilt() {
-  const [problem, tools] = await Promise.all([
-    cookies().then((all) => all.get(BUILD_PROBLEM)?.value),
-    unwrap(api.GET("/api/system/tools")).catch(() => []),
-  ]);
-  const typst = tools.find((t) => t.name === "typst");
-  return (
-    <div className="card p-6">
-      <p className="text-ink-muted">
-        The PDF isn&apos;t built yet. Your version is saved, so you can build it at any time.
-      </p>
-      {typst && !typst.available ? (
-        <p className="mt-3 rounded-row bg-surface px-4 py-3 text-sm text-alert">
-          It needs a free tool called Typst, which isn&apos;t installed.{" "}
-          <Link href="/settings#tools" className="link font-semibold">
-            How to install it
-          </Link>
-        </p>
-      ) : (
-        problem && <FormError>{problem}</FormError>
+    <p role="status" aria-live="polite" className="text-sm text-ink-muted tabular">
+      {a.applied_at
+        ? `Application marked applied on ${formatDate(a.applied_at)}.`
+        : `Application marked ${STATUS_LABEL[a.status].toLowerCase()}.`}{" "}
+      {followUp && (
+        <Link href={`/applications/${a.id}#follow-up`} className="link">
+          {a.next_follow_up_at ? `Follow up on ${formatDate(a.next_follow_up_at)}` : "Set a reminder"}
+        </Link>
       )}
-    </div>
-  );
-}
-
-/** One line on whether this can go out as it is. */
-function Verdict({ version, report }: { version: Version; report: ATSReport | null }) {
-  if (!version.pdf_sha256 || !report) return null;
-  const check = (label: string) => (
-    <Link href={`/versions/${version.id}?tab=ats`} className="link font-semibold">
-      {label}
-    </Link>
-  );
-  return report.passed ? (
-    <p className="mt-2.5 flex flex-wrap items-center gap-2 text-sm text-ink">
-      <Chip mark="done">Ready to send · {plural(report.page_count, "page")}</Chip>
-      <span className="text-ink-muted">Software can read all of it. {check("See the check")}</span>
     </p>
-  ) : (
-    <p className="mt-2.5 flex flex-wrap items-center gap-2 text-sm text-alert">
-      <Chip wrong>ATS warnings</Chip>
-      <span>Software may misread this PDF. {check("See what goes wrong")}</span>
-    </p>
-  );
-}
-
-function BuildPdf({ versionId, again = false }: { versionId: number; again?: boolean }) {
-  return (
-    <ActionForm action={compileVersion} aria-label="Build the PDF" className="max-w-md">
-      <input type="hidden" name="version_id" value={versionId} />
-      <SubmitButton quiet={again} pending="Building the PDF…">
-        {again ? "Build it again" : "Build the PDF"}
-      </SubmitButton>
-    </ActionForm>
   );
 }

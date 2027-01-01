@@ -3,6 +3,12 @@ import { listJoin, plural } from "@/lib/format";
 
 export const SAME_AS_MASTER = "Same as your full resume";
 
+/** Only what moves or is left out, without any wording: "1 bullet moved and 2 left out". */
+export function describeOrder(stats: DiffStats): string {
+  const text = describeDiff({ ...stats, bullets_edited: 0, header_changed: false });
+  return text === SAME_AS_MASTER ? "nothing moves or is left out" : text;
+}
+
 /** "1 bullet edited, 1 moved and 2 left out; skills reordered" or "Same as your full resume". */
 export function describeDiff(stats: DiffStats | null | undefined): string {
   if (!stats) return "The changes weren't recorded";

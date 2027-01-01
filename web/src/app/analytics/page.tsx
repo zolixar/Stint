@@ -5,7 +5,7 @@ import { Suspense } from "react";
 
 import { EnergyBar, GlassRing } from "@/components/charts";
 import { PageHeader } from "@/components/page-header";
-import { FUNNEL_STEPS, percent, resultOf, resumeLabel } from "@/lib/analytics";
+import { FUNNEL_STEPS, SHOWN, percent, resultOf, resumeLabel, toShown, type Shown } from "@/lib/analytics";
 import { api, unwrap } from "@/lib/api/client";
 import type { Analytics } from "@/lib/api/types";
 import { formatDate, plural } from "@/lib/format";
@@ -18,16 +18,33 @@ const RANGES = [
   { days: 30, label: "Last 30 days" },
 ];
 
+const TITLE = "Analytics";
+const LEDE = "How many applications got an answer, and which resume is linked to them.";
+
 export default function AnalyticsPage({ searchParams }: PageProps<"/analytics">) {
   return (
     <div className="max-w-5xl">
-      <PageHeader title="Analytics">How many applications got an answer, and which resume they had.</PageHeader>
-      <Suspense fallback={<p className="mt-8 text-sm text-ink-muted">Counting applications…</p>}>
+      <Suspense
+        fallback={
+          <>
+            <PageHeader title={TITLE}>{LEDE}</PageHeader>
+            <p className="mt-8 text-sm text-ink-muted">Counting applications…</p>
+          </>
+        }
+      >
         <AnalyticsView searchParams={searchParams} />
       </Suspense>
     </div>
   );
 }
+
+const address = (days: number | null, show?: Shown) => {
+  const query = new URLSearchParams();
+  if (days) query.set("days", String(days));
+  if (show) query.set("show", show);
+  const text = query.toString();
+  return `/analytics${text ? `?${text}` : ""}${show ? "#behind" : ""}`;
+};
 
 async function AnalyticsView({
   searchParams,
@@ -35,29 +52,36 @@ async function AnalyticsView({
   searchParams: PageProps<"/analytics">["searchParams"];
 }) {
   await connection();
-  const requested = Number((await searchParams).days);
+  const query = await searchParams;
+  const requested = Number(query.days);
   const days = RANGES.find((r) => r.days === requested)?.days ?? null;
+  const show = toShown(query.show);
   const data = await unwrap(
     api.GET("/api/analytics", { params: { query: days ? { days } : {} } }),
   );
 
   return (
     <>
-      <nav aria-label="Period" className="mt-6">
-        <div className="segmented">
-          {RANGES.map((r) => (
-            <Link
-              key={r.label}
-              href={r.days ? `/analytics?days=${r.days}` : "/analytics"}
-              aria-current={r.days === days ? "page" : undefined}
-            >
-              {r.label}
-            </Link>
-          ))}
-        </div>
-      </nav>
+      <PageHeader
+        title={TITLE}
+        actions={
+          <nav aria-label="Period" className="segmented">
+            {RANGES.map((r) => (
+              <Link
+                key={r.label}
+                href={address(r.days)}
+                aria-current={r.days === days ? "page" : undefined}
+              >
+                {r.label}
+              </Link>
+            ))}
+          </nav>
+        }
+      >
+        {LEDE}
+      </PageHeader>
       {data.funnel.sent === 0 ? (
-        <div className="card mt-8 p-8 text-center">
+        <div className="card mt-6 p-8 text-center">
           <p className="mx-auto max-w-prose text-ink-muted">
             {days
               ? `You sent no applications in the last ${days} days.`
@@ -65,77 +89,87 @@ async function AnalyticsView({
           </p>
         </div>
       ) : (
-        <div className="mt-7 space-y-6">
-          <Summary data={data} />
-          <FunnelBars data={data} />
+        <div className="mt-6 space-y-5">
+          {data.sample_applications > 0 && (
+            <p className="text-sm text-ink">
+              <strong className="font-semibold">
+                {data.sample_applications === data.funnel.sent
+                  ? "These are all sample applications."
+                  : `Includes ${plural(data.sample_applications, "sample application")} of ${data.funnel.sent}.`}
+              </strong>{" "}
+              <span className="text-ink-muted">The numbers aren&apos;t your own results until you remove them.</span>
+            </p>
+          )}
+          <Summary data={data} days={days} />
+          <FunnelBars data={data} days={days} />
           <ByResume data={data} />
           <Weeks data={data} />
-          <Behind data={data} />
+          <Behind data={data} days={days} show={show} />
         </div>
       )}
     </>
   );
 }
 
-function Summary({ data }: { data: Analytics }) {
+function Summary({ data, days }: { data: Analytics; days: number | null }) {
   const { funnel, waiting, no_reply, median_days_to_reply: wait } = data;
   const share = percent(funnel.replied, funnel.sent);
   const roundedWait = wait !== null ? Math.round(wait) : null;
-  const waitPhrase =
-    roundedWait === null
-      ? null
-      : `${data.reply_times_known === 1 ? "The reply" : "Half of the replies"} came ${
-          roundedWait === 0 ? "the same day" : `within ${plural(roundedWait, "day")}`
-        }${
-          data.reply_times_known < funnel.replied
-            ? ` (the date is known for ${data.reply_times_known} of ${funnel.replied})`
-            : ""
-        }.`;
-  const sentences = [
-    waiting > 0 &&
-      `${waiting} ${waiting === 1 ? "is" : "are"} still waiting, less than ${data.reply_window_days} days after you applied.`,
-    no_reply > 0 && `${no_reply} ${no_reply === 1 ? "has" : "have"} had no reply.`,
-    waitPhrase,
-  ].filter(Boolean);
+  const known = data.reply_times_known;
+  const count = (n: number, show: Shown, label: string) => (
+    <div>
+      <p className="group-label">{label}</p>
+      <p className="figure mt-2">
+        {n > 0 ? (
+          <Link href={address(days, show)} className="link">
+            {n}
+          </Link>
+        ) : (
+          n
+        )}
+      </p>
+    </div>
+  );
 
   return (
-    <section aria-label="Overview" className="card p-6">
-      <div className="grid items-center gap-6 sm:grid-cols-[1.4fr_1fr_1fr]">
+    <section aria-label="Overview" className="card p-5 sm:p-6">
+      <div className="grid items-center gap-6 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr]">
         <div className="flex items-center gap-4">
           <GlassRing share={funnel.replied / funnel.sent}>{share ?? `${funnel.replied}/${funnel.sent}`}</GlassRing>
           <div>
             <p className="group-label">Reply rate</p>
-            <p className="mt-1 max-w-[9rem] text-sm text-ink-muted tabular">
-              {funnel.replied} of {plural(funnel.sent, "application")} replied
+            <p className="mt-1 max-w-[10rem] text-sm text-ink-muted tabular">
+              <Link href={address(days, "replied")} className="link">
+                {funnel.replied} of {plural(funnel.sent, "application")}
+              </Link>{" "}
+              received a reply
             </p>
           </div>
         </div>
+        {count(waiting, "waiting", "Waiting for a reply")}
+        {count(no_reply, "no_reply", "No reply")}
         <div>
           <p className="group-label">Median wait</p>
           <p className="figure mt-2">
             {roundedWait === null ? "—" : roundedWait === 0 ? "Same day" : plural(roundedWait, "day")}
           </p>
-          <p className="mt-2 text-xs text-ink-muted">Until first response</p>
-        </div>
-        <div>
-          <p className="group-label">Open / silent</p>
-          <p className="figure mt-2">
-            {waiting} <span className="text-lg font-medium text-ink-muted">/ {no_reply}</span>
-          </p>
-          <p className="mt-2 text-xs text-ink-muted">Waiting vs. no reply</p>
         </div>
       </div>
-      {sentences.length > 0 && (
-        <p className="mt-5 border-t border-hairline pt-4 text-sm text-ink-muted">{sentences.join(" ")}</p>
-      )}
+      <p className="mt-5 border-t border-hairline pt-4 text-sm text-ink-muted tabular">
+        An application counts as no reply {data.reply_window_days} days after you applied, or as soon as you move it to
+        No reply yourself.
+        {roundedWait !== null &&
+          known < funnel.replied &&
+          ` The wait is known for ${known} of ${plural(funnel.replied, "reply", "replies")}.`}
+      </p>
     </section>
   );
 }
 
-function FunnelBars({ data }: { data: Analytics }) {
+function FunnelBars({ data, days }: { data: Analytics; days: number | null }) {
   const { funnel } = data;
   return (
-    <section aria-labelledby="funnel" className="card p-6">
+    <section aria-labelledby="funnel" className="card p-5 sm:p-6">
       <h2 id="funnel" className="title-card">
         How far they got
       </h2>
@@ -145,12 +179,19 @@ function FunnelBars({ data }: { data: Analytics }) {
       <dl className="mt-5 space-y-4">
         {FUNNEL_STEPS.map(({ key, label, detail }) => {
           const n = funnel[key];
+          const show = toShown(key);
           const share = key === "sent" ? null : percent(n, funnel.sent);
           return (
             <div key={key} className="space-y-1.5">
               <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
                 <dt className="font-semibold text-ink">
-                  {label}
+                  {show && n > 0 ? (
+                    <Link href={address(days, show)} className="link">
+                      {label}
+                    </Link>
+                  ) : (
+                    label
+                  )}
                   {detail && <span className="ml-2 font-sans text-xs font-normal text-ink-muted">{detail}</span>}
                 </dt>
                 <dd className="text-sm tabular">
@@ -173,13 +214,13 @@ function ByResume({ data }: { data: Analytics }) {
   return (
     <section aria-labelledby="by-resume" className="card p-6">
       <h2 id="by-resume" className="title-card">
-        By resume sent
+        By linked resume
       </h2>
-      {small && (
-        <p className="mt-1 max-w-prose text-sm text-ink-muted">
-          Some rows have fewer than 10 applications, so a difference between them may be chance.
-        </p>
-      )}
+      <p className="mt-1 max-w-prose text-sm text-ink-muted">
+        Stint links an application to the latest version made for it that has a PDF. It doesn&apos;t know which file you
+        sent.
+        {small && " Some rows have fewer than 10 applications, so a difference between them may be chance."}
+      </p>
       <div className="mt-4 overflow-x-auto">
         <table className="w-full min-w-[34rem] border-collapse text-left text-sm">
           <thead>
@@ -235,7 +276,8 @@ function Weeks({ data }: { data: Analytics }) {
           </h2>
           <p className="mt-1 text-sm text-ink-muted">
             Weeks start on Monday.
-            {shown < data.funnel.sent && ` Only the latest ${weeks.length} weeks are shown.`}
+            {shown < data.funnel.sent &&
+              ` Only the latest ${weeks.length} weeks are shown, with ${shown} of ${data.funnel.sent} applications.`}
           </p>
         </div>
         <ul aria-label="Key" className="flex gap-4 text-xs font-medium text-ink-muted">
@@ -303,16 +345,46 @@ function Weeks({ data }: { data: Analytics }) {
           ))}
         </div>
       </div>
+      <details className="mt-4 text-sm">
+        <summary className="w-fit cursor-pointer font-medium">The same as numbers</summary>
+        <table className="mt-2 w-full max-w-md border-collapse text-left tabular">
+          <thead>
+            <tr className="border-b border-hairline text-label text-ink-muted">
+              <th scope="col" className="py-2 pr-4">Week of</th>
+              <th scope="col" className="py-2 pr-4 text-right">Sent</th>
+              <th scope="col" className="py-2 text-right">Got a reply</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-hairline">
+            {weeks.map((w) => (
+              <tr key={w.starts_on}>
+                <th scope="row" className="py-2 pr-4 font-normal text-ink">{formatDate(`${w.starts_on}T00:00`)}</th>
+                <td className="py-2 pr-4 text-right">{w.sent}</td>
+                <td className="py-2 text-right">{w.replied}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
     </section>
   );
 }
 
-function Behind({ data }: { data: Analytics }) {
+function Behind({ data, days, show }: { data: Analytics; days: number | null; show: Shown | null }) {
+  const rows = show ? data.applications.filter(SHOWN[show].has) : data.applications;
   return (
-    <section aria-labelledby="behind" className="card p-6">
+    <section aria-labelledby="behind" className="card scroll-mt-6 p-5 sm:p-6">
       <h2 id="behind" className="title-card">
         The applications behind these numbers
       </h2>
+      {show && (
+        <p role="status" className="mt-2 flex flex-wrap items-center gap-3 text-sm text-ink tabular">
+          Showing {plural(rows.length, "application")} {SHOWN[show].label}.
+          <Link href={`${address(days)}#behind`} scroll={false} className="capsule">
+            Clear
+          </Link>
+        </p>
+      )}
       <div className="mt-4 overflow-x-auto">
         <table className="w-full border-collapse text-left text-sm">
           <thead>
@@ -325,7 +397,7 @@ function Behind({ data }: { data: Analytics }) {
             </tr>
           </thead>
           <tbody className="divide-y divide-hairline">
-            {data.applications.map((a) => (
+            {rows.map((a) => (
               <tr key={a.application_id} className="align-top">
                 <td className="py-3 pr-4">
                   <Link
@@ -334,7 +406,10 @@ function Behind({ data }: { data: Analytics }) {
                   >
                     {a.company}
                   </Link>
-                  <div className="text-xs text-ink-muted">{a.role}</div>
+                  <div className="text-xs text-ink-muted">
+                    {a.role}
+                    {a.sample && " · Sample"}
+                  </div>
                 </td>
                 <td className="whitespace-nowrap py-3 pr-4 tabular text-ink-muted">{formatDate(a.applied_at)}</td>
                 <td className="py-3 pr-4 text-ink">{resultOf(a, data.reply_window_days)}</td>
@@ -352,7 +427,7 @@ function Behind({ data }: { data: Analytics }) {
                 <td className="py-3">
                   {a.version_id !== null ? (
                     <Link href={`/versions/${a.version_id}`} className="link">
-                      Open it
+                      Linked version
                     </Link>
                   ) : (
                     <span className="text-ink-muted">None in Stint</span>

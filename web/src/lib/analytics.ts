@@ -35,3 +35,24 @@ export function resumeLabel(g: { kind: SentApplication["resume_kind"]; master_na
   const name = g.master_name ?? "a deleted resume";
   return g.kind === "tailored" ? `Tailored from ${name}` : `${name}, unchanged`;
 }
+
+/** What a number on the page counts, for showing just those applications below it. */
+export const SHOWN = {
+  waiting: { label: "waiting for a reply", has: (a: SentApplication) => a.outcome === "waiting" },
+  no_reply: { label: "with no reply", has: (a: SentApplication) => a.outcome === "no_reply" },
+  replied: { label: "that got a reply", has: (a: SentApplication) => a.outcome === "replied" },
+  advanced: {
+    label: "that moved forward",
+    has: (a: SentApplication) => ["OA", "Interview", "Offer"].includes(a.furthest),
+  },
+  interviewed: {
+    label: "that got an interview",
+    has: (a: SentApplication) => ["Interview", "Offer"].includes(a.furthest),
+  },
+  offers: { label: "with an offer", has: (a: SentApplication) => a.furthest === "Offer" },
+} as const;
+export type Shown = keyof typeof SHOWN;
+
+export function toShown(raw: unknown): Shown | null {
+  return typeof raw === "string" && raw in SHOWN ? (raw as Shown) : null;
+}

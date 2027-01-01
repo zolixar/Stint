@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { percent, resultOf, resumeLabel } from "./analytics";
+import { SHOWN, percent, resultOf, resumeLabel, toShown } from "./analytics";
 import type { SentApplication } from "./api/types";
 
 const row = (over: Partial<SentApplication>): SentApplication => ({
   application_id: 1,
+  sample: false,
   company: "A",
   role: "B",
   status: "Applied",
@@ -45,5 +46,18 @@ describe("resumeLabel", () => {
   it("names what was sent", () => {
     expect(resumeLabel({ kind: "tailored", master_name: "Main" })).toBe("Tailored from Main");
     expect(resumeLabel({ kind: "none", master_name: null })).toBe("No resume linked");
+  });
+});
+
+describe("the applications behind a number", () => {
+  it("counts a rejection after an interview as a reply, forward and an interview", () => {
+    const rejected = row({ status: "Rejected", furthest: "Interview", outcome: "replied" });
+    const counts = Object.entries(SHOWN).filter(([, s]) => s.has(rejected));
+    expect(counts.map(([key]) => key)).toEqual(["replied", "advanced", "interviewed"]);
+  });
+
+  it("only knows its own names", () => {
+    expect(toShown("replied")).toBe("replied");
+    for (const other of ["sent", "", undefined, ["replied"]]) expect(toShown(other)).toBeNull();
   });
 });

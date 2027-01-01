@@ -53,7 +53,9 @@ def _read(v: ResumeVersion, settings: Settings) -> VersionRead:
         diff_stats=(v.diff_summary or {}).get("stats"),
         has_ats_report=v.ats_score_json is not None,
         ats_passed=v.ats_score_json.get("passed") if v.ats_score_json else None,
-        ats_problems=sum(f["severity"] != "info" for f in flags) if v.ats_score_json else None,
+        ats_problems=len({(f["code"], f["message"]) for f in flags if f["severity"] != "info"})
+        if v.ats_score_json
+        else None,
     )
 
 

@@ -52,6 +52,40 @@ export type Draft = {
 let made = 0;
 const newKey = () => `k${++made}`;
 
+// --------------------------------------------------------------------------- taking out, and back
+
+function withMissing<T extends { key: string }>(before: T[], now: T[]): T[] {
+  const there = new Set(now.map((x) => x.key));
+  const list = [...now];
+  before.forEach((item, i) => {
+    if (there.has(item.key)) return;
+    // Right after the row that was above it, wherever that one is by now.
+    const above = before.slice(0, i).findLast((x) => list.some((y) => y.key === x.key));
+    list.splice(above ? list.findIndex((x) => x.key === above.key) + 1 : 0, 0, item);
+  });
+  return list.length === now.length ? now : list;
+}
+
+function withMissingBullets<T extends { key: string; bullets: DraftBullet[] }>(before: T[], now: T[]): T[] {
+  return withMissing(before, now).map((row) => {
+    const was = before.find((x) => x.key === row.key);
+    return was ? { ...row, bullets: withMissing(was.bullets, row.bullets) } : row;
+  });
+}
+
+/** What was taken out since `before`, back in its place. Everything else stays as it is now. */
+export function putBack(before: Draft, now: Draft): Draft {
+  return {
+    ...now,
+    links: withMissing(before.links, now.links),
+    experience: withMissingBullets(before.experience, now.experience),
+    projects: withMissingBullets(before.projects, now.projects),
+    education: withMissing(before.education, now.education),
+    volunteering: withMissingBullets(before.volunteering, now.volunteering),
+    skills: withMissing(before.skills, now.skills),
+  };
+}
+
 // --------------------------------------------------------------------------- blank rows
 
 export const blankBullet = (): DraftBullet => ({ key: newKey(), id: "", text: "", tags: [] });

@@ -2,24 +2,41 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { createVersion, markApplied, updateApplication } from "@/app/actions";
-import { ActionForm, SubmitButton } from "@/components/forms";
+import { ActionForm, FollowUpForm, SubmitButton } from "@/components/forms";
+import { BuildPdf } from "@/components/version-status";
 import type { Application, MasterSummary, Version } from "@/lib/api/types";
-import { formatDate, relativeDays } from "@/lib/format";
+import { formatDate, formatTime, relativeDays } from "@/lib/format";
 import { nextStep } from "@/lib/next-step";
+import { stateText, versionState } from "@/lib/version-state";
+
+/** The steps where the panel itself is where you set the reminder. */
+export const REMINDER_STEPS: ReadonlySet<string> = new Set(["set-reminder", "wait", "follow-up"]);
 
 /** The one thing to do now for an application, with the button that does it. */
 export function NextStepPanel({
   application: a,
   resumes,
-  latest,
+  versions,
   now,
 }: {
   application: Application;
   resumes: MasterSummary[];
-  latest: Version | undefined;
+  /** The newest first. */
+  versions: Version[];
   now: Date;
 }) {
+  const latest = versions[0];
+  const older = versions.find((v) => v.pdf_sha256);
   const next = nextStep(a, resumes.length > 0, now);
+  const reminder = (
+    <FollowUpForm
+      applicationId={a.id}
+      date={a.next_follow_up_at ? new Date(a.next_follow_up_at).toLocaleDateString("en-CA") : ""}
+      action={updateApplication}
+      due={next.step === "follow-up"}
+      primary={next.step !== "wait"}
+    />
+  );
   switch (next.step) {
     case "closed":
       return null;
@@ -36,7 +53,6 @@ export function NextStepPanel({
         <Panel
           title="Add the job description"
           text="Stint matches your resume against it, and you'll want it again before an interview."
-         
         >
           <a href="#description" className="btn btn-primary">
             Paste it below
@@ -48,7 +64,6 @@ export function NextStepPanel({
         <Panel
           title="Tailor your resume"
           text="Stint puts what fits this job first. You check every change, then get the PDF."
-         
         >
           <Link href={next.href} className="btn btn-primary">
             Tailor your resume
@@ -57,15 +72,33 @@ export function NextStepPanel({
         </Panel>
       );
     case "send":
+      if (latest && !latest.pdf_sha256) {
+        return (
+          <Panel
+            title="Build the PDF"
+            text={stateText("saved", null)}
+            more={
+              older && (
+                <Link href={`/versions/${older.id}`} className="link tabular">
+                  Open your PDF from {formatTime(older.created_at, now)}
+                </Link>
+              )
+            }
+          >
+            <BuildPdf versionId={latest.id} label="Build PDF" />
+            <MarkApplied applicationId={a.id} />
+          </Panel>
+        );
+      }
       return (
         <Panel
           title="Send your application"
-          text="Your resume for this job is ready. Send the PDF through the company's site, then mark it here."
-         
+          text="Stint doesn't send anything. Send the PDF through the company's site, then mark it here."
+          more={latest && <CheckLine version={latest} />}
         >
           {latest && (
             <Link href={`/versions/${latest.id}`} className="btn btn-primary">
-              {latest.pdf_sha256 ? "Open the PDF" : "Finish the PDF"}
+              Open the PDF
             </Link>
           )}
           <MarkApplied applicationId={a.id} />
@@ -74,28 +107,32 @@ export function NextStepPanel({
     case "set-reminder":
       return (
         <Panel
+          id="follow-up"
           title="Set a reminder to follow up"
           text="If nobody answers, a short message after a week often helps. Stint will list it here on the day."
         >
-          <Remind applicationId={a.id} days={[7, 14]} />
+          {reminder}
         </Panel>
       );
     case "wait":
       return (
         <Panel
+          id="follow-up"
           title={`Follow up on ${formatDate(a.next_follow_up_at, now)}`}
           text="Nothing to do until then, unless they answer first."
-         
-        />
+        >
+          {reminder}
+        </Panel>
       );
     case "follow-up":
       return (
         <Panel
+          id="follow-up"
           title={next.late ? `Follow up: it was due ${relativeDays(a.next_follow_up_at, now)}` : "Follow up today"}
-          text="Send them a short message, then choose when to look at this again."
+          text="Send them a short message. Then press Done, or choose when to look at this again."
           waiting
         >
-          <Remind applicationId={a.id} days={[7]} done />
+          {reminder}
         </Panel>
       );
     case "assess":
@@ -111,7 +148,6 @@ export function NextStepPanel({
         <Panel
           title="Prepare for the interview"
           text="Your brief lists what the job asks for, the lines of your resume that show it, and what's missing."
-         
         >
           <Link href={next.href} className="btn btn-primary">
             Open the interview brief
@@ -122,8 +158,7 @@ export function NextStepPanel({
       return (
         <Panel
           title="You have an offer"
-          text="Give them your answer. Stint keeps everything you sent."
-         
+          text="Give them your answer. Stint keeps the versions you made and the listing."
         />
       );
   }
@@ -132,11 +167,16 @@ export function NextStepPanel({
 function Panel({
   title,
   text,
+  id,
   waiting = false,
+  more,
   children,
 }: {
   title: string;
   text: string;
+  id?: string;
+  /** A line below it, such as how the PDF is doing. */
+  more?: ReactNode;
   /** Someone or a date is waiting for this, so the icon is a clock. */
   waiting?: boolean;
   children?: ReactNode;
@@ -144,7 +184,8 @@ function Panel({
   return (
     <section
       aria-label="Next step"
-      className="card mt-7 flex flex-wrap items-center justify-between gap-x-8 gap-y-4 p-5"
+      id={id}
+      className="card mt-6 flex scroll-mt-6 flex-wrap items-center justify-between gap-x-8 gap-y-4 p-5"
     >
       <div className="flex min-w-0 flex-1 basis-72 items-start gap-3.5">
         <span className="tile mt-0.5">
@@ -162,10 +203,24 @@ function Panel({
         <div className="max-w-prose">
           <h2 className="title-section">{title}</h2>
           <p className="mt-1 text-sm text-ink-muted">{text}</p>
+          {more && <div className="mt-2 text-sm text-ink-muted">{more}</div>}
         </div>
       </div>
-      {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
+      {children && <div className="flex max-w-full flex-wrap items-center gap-2">{children}</div>}
     </section>
+  );
+}
+
+/** How the PDF is doing, next to the button that opens it. */
+function CheckLine({ version }: { version: Version }) {
+  const state = versionState(version);
+  const text = stateText(state, version.ats_problems);
+  return state === "passed" ? (
+    text
+  ) : (
+    <Link href={`/versions/${version.id}?tab=ats`} className="link">
+      {text}
+    </Link>
   );
 }
 
@@ -176,26 +231,6 @@ export function MarkApplied({ applicationId }: { applicationId: number }) {
       <SubmitButton quiet pending="Saving…">
         Mark as applied
       </SubmitButton>
-    </ActionForm>
-  );
-}
-
-const LATER: Record<number, string> = { 7: "In a week", 14: "In two weeks" };
-
-function Remind({ applicationId, days, done }: { applicationId: number; days: number[]; done?: boolean }) {
-  return (
-    <ActionForm action={updateApplication} aria-label="Follow-up reminder" className="flex flex-wrap gap-2">
-      <input type="hidden" name="application_id" value={applicationId} />
-      {days.map((n) => (
-        <SubmitButton key={n} quiet={n !== days[0]} pending="Saving…" name="remind_in" value={String(n)}>
-          {done ? `Done, again ${LATER[n].toLowerCase()}` : LATER[n]}
-        </SubmitButton>
-      ))}
-      {done && (
-        <SubmitButton quiet pending="Saving…" name="remind_in" value="0">
-          Done
-        </SubmitButton>
-      )}
     </ActionForm>
   );
 }

@@ -13,6 +13,7 @@ import {
   blankSkills,
   problems,
   profileOf,
+  putBack,
   toDraft,
   toResume,
   type Draft,
@@ -255,5 +256,37 @@ describe("an import that is missing things", () => {
 
   it("copes with something that isn't a resume at all", () => {
     for (const junk of [null, 3, "x", [], {}]) expect(toDraft(junk).name).toBe("");
+  });
+});
+
+describe("putting back what was taken out", () => {
+  it("brings back only that row, where it was, and keeps later edits", () => {
+    const before = toDraft(seed);
+    const [first, second] = before.experience;
+    const now = {
+      ...before,
+      email: "new@example.com",
+      experience: [{ ...second, position: "Staff Engineer" }],
+    };
+    const again = putBack(before, now);
+    expect(again.email).toBe("new@example.com");
+    expect(again.experience.map((r) => r.key)).toEqual([first.key, second.key]);
+    expect(again.experience[1].position).toBe("Staff Engineer");
+  });
+
+  it("brings back a bullet under the one that was above it", () => {
+    const before = toDraft(seed);
+    const [first, ...rest] = before.experience;
+    const [a, b, c, ...more] = first.bullets;
+    const edited = { ...a, text: "Edited since" };
+    const now = { ...before, experience: [{ ...first, bullets: [c, edited, ...more] }, ...rest] };
+    const bullets = putBack(before, now).experience[0].bullets;
+    expect(bullets.map((x) => x.key)).toEqual([c.key, a.key, b.key, ...more.map((x) => x.key)]);
+    expect(bullets[1].text).toBe("Edited since");
+  });
+
+  it("changes nothing when nothing is missing", () => {
+    const draft = toDraft(seed);
+    expect(putBack(draft, { ...draft, summary: "New" })).toEqual({ ...draft, summary: "New" });
   });
 });
