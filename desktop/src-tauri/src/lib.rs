@@ -60,9 +60,22 @@ struct ReapLock(Mutex<()>);
 #[derive(Default)]
 struct Supervised(AtomicBool);
 
-/// Bumped on explicit "Restart Services" so an older supervisor exits promptly.
+/// Says that nobody looks after the services any more, also when the thread that did panicked.
+struct SupervisionEnds(AppHandle);
+
+impl Drop for SupervisionEnds {
+    fn drop(&mut self) {
+        self.0.state::<Supervised>().0.store(false, Ordering::SeqCst);
+    }
+}
+
+/// Bumped on explicit "Restart Services" so an older run, starting or not, ends promptly.
 #[derive(Default)]
 struct RunEpoch(AtomicU64);
+
+/// Held while restarting, so a second restart waits for the first one to hand over.
+#[derive(Default)]
+struct RestartLock(Mutex<()>);
 
 /// Active loopback ports for the backend API and web server.
 struct ActivePorts(Mutex<(u16, u16)>);
@@ -98,6 +111,10 @@ impl StartupError {
     fn quitting() -> Self {
         Self { message: "Stint is quitting.".into(), hint: String::new(), quitting: true }
     }
+}
+
+fn run_epoch(app: &AppHandle) -> u64 {
+    app.state::<RunEpoch>().0.load(Ordering::SeqCst)
 }
 
 fn env_port(name: &str) -> Option<u16> {
@@ -528,9 +545,11 @@ fn take_exited(
     Some((name, status))
 }
 
-/// Wait until `ready()` returns true, failing early if the child we started exits or app quits.
-fn wait_for<F: Fn() -> bool>(
-    ready: F,
+/// Wait until `ready()` returns true, failing early if the child we started exits, the app quits or
+/// a restart has `replaced` this run.
+fn wait_for(
+    ready: impl Fn() -> bool,
+    replaced: impl Fn() -> bool,
     port: u16,
     name: &'static str,
     log: Option<&Path>,
@@ -544,7 +563,7 @@ fn wait_for<F: Fn() -> bool>(
     loop {
         {
             let mut guard = lock(&children.0);
-            if guard.stopping {
+            if guard.stopping || replaced() {
                 return Err(StartupError::quitting());
             }
             if let Some((_, status)) = take_exited(&mut guard.list, |n| n == name) {
@@ -596,10 +615,12 @@ struct Booted {
 fn boot(
     app: &AppHandle,
     window: &WebviewWindow,
+    epoch: u64,
     root: &Path,
     path: &str,
 ) -> Result<Booted, StartupError> {
     let children = app.state::<Children>();
+    let replaced = || run_epoch(app) != epoch;
     let env_api = env_port("STINT_API_PORT");
     let env_web = env_port("STINT_WEB_PORT");
     let preferred_api = env_api.unwrap_or(DEFAULT_API_PORT);
@@ -609,14 +630,21 @@ fn boot(
         choose_port(preferred_api, env_api.is_some(), backend_healthy, is_busy)?;
     let can_reuse_web = |p: u16| (api_reused || api_port == preferred_api) && web_healthy(p);
     let (web_port, _) = choose_port(preferred_web, env_web.is_some(), can_reuse_web, is_busy)?;
+    if replaced() {
+        return Err(StartupError::quitting());
+    }
     *lock(&app.state::<ActivePorts>().0) = (api_port, web_port);
 
     let backend_log = start_backend(root, path, api_port, &children)?;
     let web_log = start_web(root, path, api_port, web_port, &children)?;
 
-    wait_for(|| backend_healthy(api_port), api_port, "backend", backend_log.as_deref(), &children)?;
+    let backend_log = backend_log.as_deref();
+    wait_for(|| backend_healthy(api_port), replaced, api_port, "backend", backend_log, &children)?;
     let ollama_started = start_ollama(api_port, path, &children)?;
-    wait_for(|| web_healthy(web_port), web_port, "web", web_log.as_deref(), &children)?;
+    wait_for(|| web_healthy(web_port), replaced, web_port, "web", web_log.as_deref(), &children)?;
+    if replaced() {
+        return Err(StartupError::quitting()); // its services are about to stop
+    }
 
     // Replaced rather than followed, so going back never ends on this page, which would say
     // "Starting" for good.
@@ -638,7 +666,7 @@ fn supervise(
     let mut offered_ollama = booted.ollama_started;
     for tick in 1u32.. {
         thread::sleep(Duration::from_secs(1));
-        if app.state::<RunEpoch>().0.load(Ordering::SeqCst) != epoch {
+        if run_epoch(app) != epoch {
             return StartupError::quitting();
         }
         let ended = {
@@ -685,17 +713,17 @@ fn supervise(
 }
 
 /// Start the services and look after them, on a thread of their own. Does nothing while an earlier
-/// one is still at it.
-fn launch(app: &AppHandle, window: &WebviewWindow) {
+/// one is still at it. A restart since `epoch` ends it.
+fn launch(app: &AppHandle, window: &WebviewWindow, epoch: u64) {
     if app.state::<Supervised>().0.swap(true, Ordering::SeqCst) {
         return;
     }
     show_status(app, window, "working", "Starting", "");
-    let epoch = app.state::<RunEpoch>().0.load(Ordering::SeqCst);
     let (app, window) = (app.clone(), window.clone());
     thread::spawn(move || {
+        let _ends = SupervisionEnds(app.clone());
         let (root, path) = (repo_root(), search_path());
-        let err = match boot(&app, &window, &root, &path) {
+        let err = match boot(&app, &window, epoch, &root, &path) {
             Ok(booted) => supervise(&app, epoch, &root, &path, booted, &app.state::<Children>()),
             Err(err) => err,
         };
@@ -703,25 +731,30 @@ fn launch(app: &AppHandle, window: &WebviewWindow) {
             stop_children(&app, false);
             show_error(&app, &window, &err);
         }
-        app.state::<Supervised>().0.store(false, Ordering::SeqCst);
     });
 }
 
 fn restart_services(app: &AppHandle) {
     let app = app.clone();
-    app.state::<RunEpoch>().0.fetch_add(1, Ordering::SeqCst);
+    let epoch = app.state::<RunEpoch>().0.fetch_add(1, Ordering::SeqCst) + 1;
     if let Some(window) = app.get_webview_window("main") {
         show_status(&app, &window, "working", "Restarting", "");
         let _ = window.navigate(Url::parse("tauri://localhost/index.html").expect("static url"));
     }
     thread::spawn(move || {
-        let deadline = Instant::now() + STOP_GRACE + Duration::from_secs(2);
-        while app.state::<Supervised>().0.load(Ordering::SeqCst) && Instant::now() < deadline {
+        let restart_lock = app.state::<RestartLock>();
+        let _one_at_a_time = lock(&restart_lock.0);
+        // The older run may still start something, so wait for its end before stopping everything.
+        // A newer restart takes over from this one.
+        while app.state::<Supervised>().0.load(Ordering::SeqCst) {
+            if run_epoch(&app) != epoch {
+                return;
+            }
             thread::sleep(Duration::from_millis(100));
         }
         stop_children(&app, false);
         if let Some(window) = app.get_webview_window("main") {
-            launch(&app, &window);
+            launch(&app, &window, epoch);
         }
     });
 }
@@ -906,6 +939,7 @@ pub fn run() {
         .manage(SplashStatus::default())
         .manage(Supervised::default())
         .manage(RunEpoch::default())
+        .manage(RestartLock::default())
         .manage(ActivePorts::default())
         .on_menu_event(|app, event| match event.id().as_ref() {
             "open-browser" => {
@@ -943,7 +977,7 @@ pub fn run() {
                 .on_navigation(move |url| {
                     if url.scheme() == RETRY_SCHEME {
                         if let Some(window) = nav_handle.get_webview_window("main") {
-                            launch(&nav_handle, &window);
+                            launch(&nav_handle, &window, run_epoch(&nav_handle));
                         }
                         return false;
                     }
@@ -984,7 +1018,7 @@ pub fn run() {
                 })
                 .build()?;
             stop_on_signals(handle.clone())?;
-            launch(&handle, &window);
+            launch(&handle, &window, run_epoch(&handle));
             Ok(())
         })
         .build(tauri::generate_context!())
@@ -1070,6 +1104,25 @@ mod tests {
         assert!(mark.is_file());
         assert!(!signal_group(&child, 0));
         let _ = fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn a_restart_ends_the_wait_for_a_service_and_leaves_it_to_be_stopped() {
+        let children = Children::default();
+        let child = Command::new("/bin/sleep").arg("30").process_group(0).spawn().unwrap();
+        lock(&children.0).list.push(("backend", child));
+        let asked = std::cell::Cell::new(0);
+        let replaced = || {
+            asked.set(asked.get() + 1);
+            asked.get() > 2
+        };
+        let began = Instant::now();
+        let ended = wait_for(|| false, replaced, 1, "backend", None, &children);
+        assert!(ended.is_err_and(|err| err.quitting));
+        assert!(began.elapsed() < Duration::from_secs(5));
+        let mut left = std::mem::take(&mut lock(&children.0).list);
+        assert_eq!(left.len(), 1);
+        reap(&mut left[0].1, Instant::now());
     }
 
     #[test]
