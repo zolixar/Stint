@@ -14,11 +14,9 @@ struct PairingGuide: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 HStack(spacing: 10) {
-                    Image(systemName: "text.alignleft")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(DS.Colors.onSignal)
+                    Image(.brandMark)
+                        .resizable()
                         .frame(width: 30, height: 30)
-                        .background(DS.Colors.signal, in: RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous))
                         .accessibilityHidden(true)
                     Text("stint")
                         .textRole(.heading)
