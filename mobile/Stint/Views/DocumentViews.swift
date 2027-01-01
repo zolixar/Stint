@@ -4,43 +4,86 @@ import SwiftUI
 
 struct PDFScreen: View {
     let document: Document
-    let url: URL
     @Environment(AppModel.self) private var model
-    /// Read once, when the screen opens.
+    /// Read once, when the file is there.
     @State private var pdf: PDFDocument?
-    @State private var isBroken = false
+    @State private var problem: Problem?
+    @State private var isLoading = false
+
+    private enum Problem { case missing, broken, unavailable(String) }
 
     var body: some View {
         Group {
             if let pdf {
                 PDFPages(pdf: pdf).ignoresSafeArea(edges: .bottom)
-            } else if isBroken {
-                ContentUnavailableView(
-                    "Couldn't open this PDF", systemImage: "doc.text",
-                    description: Text("Pull down on Applications to download it again from your Mac."))
-                    .background(DS.Colors.canvasApp)
+            } else if let problem {
+                unavailable(problem)
             } else {
                 DS.Colors.canvasApp
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(DS.Colors.canvasApp)
-        .onAppear {
-            guard pdf == nil, !isBroken else { return }
-            pdf = PDFDocument(url: url)
-            if pdf == nil {
-                isBroken = true
-                model.discardPDF(document, notify: false)
-            }
-        }
-        .onDisappear { if isBroken { model.discardPDF(document, notify: true) } }
+        .onAppear(perform: open)
         .navigationTitle(document.kind == .compiled ? "Your resume" : document.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if pdf != nil {
+            if pdf != nil, let url = model.pdfURL(document) {
                 ShareLink(
                     item: SharedPDF(name: document.name, url: url),
                     preview: SharePreview(document.name))
             }
+        }
+    }
+
+    private func unavailable(_ problem: Problem) -> some View {
+        ContentUnavailableView {
+            Label(
+                { if case .broken = problem { "Couldn't open this PDF" } else { "Not on this iPhone yet" } }(),
+                systemImage: "doc.text")
+        } description: {
+            switch problem {
+            case .missing: Text("Download it while this iPhone is on your Mac's Wi-Fi.")
+            case .broken: Text("The copy on this iPhone is damaged. Download it again from your Mac.")
+            case .unavailable(let reason): Text(reason)
+            }
+        } actions: {
+            Button {
+                Task { await download() }
+            } label: {
+                if isLoading { ProgressView() } else { Text("Sync to download") }
+            }
+            .buttonStyle(PrimaryButtonStyle())
+            .disabled(isLoading)
+        }
+    }
+
+    private func open() {
+        guard pdf == nil else { return }
+        guard let url = model.pdfURL(document) else {
+            if problem == nil { problem = .missing }
+            return
+        }
+        pdf = PDFDocument(url: url)
+        if pdf == nil {
+            problem = .broken
+            model.discardPDF(document)  // so that the next sync downloads it
+        } else {
+            problem = nil
+        }
+    }
+
+    private func download() async {
+        isLoading = true
+        await model.sync()
+        isLoading = false
+        open()
+        guard pdf == nil, model.pdfURL(document) == nil else { return }
+        if case .broken = problem, model.syncState == .idle { return }
+        if case .failed(let reason) = model.syncState {
+            problem = .unavailable("\(reason). Open Stint on your Mac, then try again.")
+        } else {
+            problem = .unavailable("Your Mac doesn't have this file any more.")
         }
     }
 }
@@ -85,9 +128,9 @@ struct BriefView: View {
                         ForEach(brief.notes, id: \.self) { Label($0, systemImage: "exclamationmark.triangle") }
                     }
                 }
-                group(.missing, "Gaps", "They ask for these and your resume doesn't show them. Have an honest answer ready.")
+                group(.shown, "Evidence", "Lines of your resume that show what they ask for. Expect questions about each.")
                 group(.cut, "Left out of this version", "These are in your full resume, so you can bring them up.")
-                group(.shown, "On your resume", "Expect questions about each of these.")
+                group(.missing, "Gaps", "They ask for these and your resume doesn't show them. Have an honest answer ready.")
             }
             .paperRows()
         }

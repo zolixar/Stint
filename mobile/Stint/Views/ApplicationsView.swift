@@ -31,11 +31,6 @@ struct ApplicationsView: View {
                             .listRowBackground(Color.clear)
                             .listRowInsets(.init(top: 0, leading: 4, bottom: 0, trailing: 4))
                     }
-                    if !all.isEmpty && trimmedSearch.isEmpty {
-                        Section {
-                            PipelineSummary(applications: all)
-                        }
-                    }
                     if all.isEmpty {
                         Section { emptyRow }
                             .listRowBackground(Color.clear)
@@ -57,6 +52,11 @@ struct ApplicationsView: View {
                                 }
                             } header: {
                                 SectionTitle("Follow up", count: due.count)
+                            }
+                        }
+                        if trimmedSearch.isEmpty {
+                            Section {
+                                PipelineSummary(applications: all)
                             }
                         }
                         ForEach(ApplicationStatus.byProgress.filter { !$0.isClosed }, id: \.self) { status in
@@ -183,7 +183,7 @@ private struct PipelineSummary: View {
             Text("Active pipeline")
                 .textRole(.caption)
                 .foregroundStyle(DS.Colors.inkMuted)
-            Text("\(open.count) open")
+            Text("\(open.count) of \(applications.count) open")
                 .textRole(.title)
                 .monospacedDigit()
                 .foregroundStyle(DS.Colors.ink)
@@ -202,7 +202,7 @@ private struct PipelineSummary: View {
             let count = open.filter { $0.status == stage }.count
             return count == 0 ? nil : "\(count) \(stage.label)"
         }
-        let summary = "Active pipeline: \(open.count) open."
+        let summary = "Active pipeline: \(open.count) of \(applications.count) open."
         return stages.isEmpty ? summary : "\(summary) \(stages.formatted(.list(type: .and)))"
     }
 
@@ -292,6 +292,9 @@ private struct FollowUpRow: View {
                     Text(application.company)
                         .textRole(.heading)
                         .foregroundStyle(DS.Colors.ink)
+                    Text(application.role)
+                        .textRole(.secondary)
+                        .foregroundStyle(DS.Colors.inkMuted)
                     if let date = application.nextFollowUpAt {
                         Text(DayText.followUp(date, now: model.today))
                             .textRole(.secondary)
@@ -336,7 +339,7 @@ private struct ApplicationRow: View {
                     .textRole(.secondary)
                     .foregroundStyle(DS.Colors.inkMuted)
                 if model.hasPendingChange(application.id) {
-                    Label("Change waiting to sync", systemImage: "arrow.triangle.2.circlepath")
+                    Label("Waiting to sync", systemImage: "arrow.triangle.2.circlepath")
                         .textRole(.caption)
                         .foregroundStyle(DS.Colors.ink)
                 }

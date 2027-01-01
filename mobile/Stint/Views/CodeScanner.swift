@@ -11,6 +11,7 @@ struct CodeScanner: View {
     /// Nil until iOS has asked, or already knows.
     @State private var mayUseCamera: Bool?
     @State private var sawAnotherCode = false
+    @AppStorage(Accent.key) private var accent = Accent.ink
 
     /// False in the Simulator and on phones without the hardware for it.
     static var isSupported: Bool { DataScannerViewController.isSupported }
@@ -29,12 +30,17 @@ struct CodeScanner: View {
                     ContentUnavailableView {
                         Label("Stint can't use the camera", systemImage: "camera")
                     } description: {
-                        Text("Allow it in Settings, or scan the code with the Camera app instead.")
+                        Text(sawAnotherCode ? Self.wrongCode : "Allow it in Settings, or choose Copy link on your Mac and paste it here.")
                     } actions: {
                         Button("Open Settings") {
                             if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                         }
                         .buttonStyle(PrimaryButtonStyle())
+                        PasteButton(payloadType: String.self) { strings in
+                            Task { @MainActor in _ = read(strings.first ?? "") }
+                        }
+                        .buttonBorderShape(.capsule)
+                        .tint(accent.underWhite)
                     }
                 }
             }

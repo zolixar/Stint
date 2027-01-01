@@ -231,7 +231,9 @@ final class AppModelTests {
         await model.sync()
         #expect(model.application(1)?.status == .offer)
         #expect(model.pendingChanges.isEmpty)
-        #expect(model.notice?.contains("Already moved to Offer.") == true)
+        // Named, with what the Mac says now: it is not on screen which job this is about.
+        #expect(model.notice?.contains("Quayside") == true)
+        #expect(model.notice?.contains("The stage is Offer now.") == true)
     }
 
     @Test func changeToADeletedApplicationIsDropped() async throws {
@@ -468,6 +470,30 @@ final class AppModelTests {
         model.setFollowUp(2, to: now.addingTimeInterval(3600))
         try await settle(model)
         #expect(reminders.askedPermissionCount == 1)
+    }
+
+    @Test func onlyTheChangedValueWaits() async throws {
+        let mac = FakeMac([application()])
+        let model = model(mac)
+        await model.sync()
+        await mac.set(failure: .unreachable)
+        model.setStatus(1, to: .offer)
+        #expect(model.isWaiting(1, followUp: false))
+        #expect(!model.isWaiting(1, followUp: true))
+    }
+
+    @Test func aDamagedPDFIsDownloadedAgain() async {
+        let data = Data("a pdf".utf8)
+        let sha = SHA256.hash(data: data).hex
+        let doc = Document(sha256: sha, name: "a.pdf", kind: .folder, sizeBytes: 5, createdAt: now)
+        let mac = FakeMac([application(documents: [doc])])
+        await mac.set(files: [sha: data])
+        let model = model(mac)
+        await model.sync()
+        model.discardPDF(doc)
+        #expect(model.pdfURL(doc) == nil)
+        await model.sync()
+        #expect(model.pdfURL(doc) != nil)
     }
 
     @Test func silentDiscardRemovesCorruptPDFFromDiskImmediately() async {

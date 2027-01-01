@@ -102,6 +102,8 @@ struct JSONTests {
         }
         #expect(document(.compiled).title == "Your resume for this job")
         #expect(document(.folder).title == "Jo-Resume.pdf")
+        #expect(document(.compiled).origin.hasPrefix("Made in Stint "))
+        #expect(document(.folder).origin.hasPrefix("From a folder on your Mac, "))
     }
 
     @Test func onlyWebAddressesBecomeLinks() {

@@ -41,6 +41,12 @@ struct Document: Codable, Hashable, Identifiable, Sendable {
 
     /// The file name matters once the PDF leaves the app; in it, what it is says more.
     var title: String { kind == .compiled ? "Your resume for this job" : name }
+
+    /// Where it comes from and when, with the time: two copies can be from one day.
+    var origin: String {
+        let when = createdAt.formatted(.dateTime.month().day().hour().minute())
+        return kind == .compiled ? "Made in Stint \(when)" : "From a folder on your Mac, \(when)"
+    }
 }
 
 struct HistoryItem: Codable, Hashable, Sendable {

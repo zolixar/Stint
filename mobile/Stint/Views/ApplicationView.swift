@@ -53,8 +53,10 @@ private struct ApplicationDetail: View {
                 }
                 papers
                 Section {
-                    Picker("Stage", selection: status) {
+                    Picker(selection: status) {
                         ForEach(ApplicationStatus.allCases, id: \.self) { Text($0.label).tag($0) }
+                    } label: {
+                        ChangeLabel("Stage", isWaiting: model.isWaiting(application.id, followUp: false))
                     }
                     if !application.status.isClosed {
                         followUp
@@ -65,10 +67,6 @@ private struct ApplicationDetail: View {
                             .textRole(.secondary)
                             .fontWeight(.medium)
                         }
-                    }
-                } footer: {
-                    if model.hasPendingChange(application.id) {
-                        SectionNote("Not sent to your Mac yet. It will go out on your next sync.")
                     }
                 }
                 if application.status == .interview { afterInterview }
@@ -106,7 +104,7 @@ private struct ApplicationDetail: View {
     }
 
     private var followUp: some View {
-        LabeledContent("Follow up") {
+        LabeledContent {
             Menu {
                 Button("In 3 days") { remind(inDays: 3) }
                 Button("In a week") { remind(inDays: 7) }
@@ -128,6 +126,8 @@ private struct ApplicationDetail: View {
                         .fontWeight(.medium)
                 }
             }
+        } label: {
+            ChangeLabel("Follow up", isWaiting: model.isWaiting(application.id, followUp: true))
         }
     }
 
@@ -147,16 +147,11 @@ private struct ApplicationDetail: View {
         }
     }
 
-    /// What you'd open in the lobby, so it comes first: the resume you sent and the job.
+    /// What you'd open in the lobby, so it comes first: the newest resume, the brief and the job.
     private var papers: some View {
         Section {
             if let newest = application.documents.first {
                 row(newest)
-                if application.documents.count > 1 {
-                    DisclosureGroup("Earlier files") {
-                        ForEach(application.documents.dropFirst()) { row($0) }
-                    }
-                }
             } else {
                 Text("You haven't made a resume for this job yet. You can do that in Stint on your Mac.")
                     .foregroundStyle(DS.Colors.inkMuted)
@@ -170,6 +165,11 @@ private struct ApplicationDetail: View {
                         Text("Interview brief")
                             .textRole(.row)
                     }
+                }
+            }
+            if application.documents.count > 1 {
+                DisclosureGroup("Earlier files (\(application.documents.count - 1))") {
+                    ForEach(application.documents.dropFirst()) { row($0) }
                 }
             }
             if let description = application.description, !description.isEmpty {
@@ -197,16 +197,13 @@ private struct ApplicationDetail: View {
         }
     }
 
-    @ViewBuilder
+    /// Opens also without the file: the screen can get it. Were the link to come and go with the
+    /// file, downloading it again would close that screen.
     private func row(_ document: Document) -> some View {
-        if let url = model.pdfURL(document) {
-            NavigationLink {
-                PDFScreen(document: document, url: url)
-            } label: {
-                DocumentRow(document: document, isSaved: true)
-            }
-        } else {
-            DocumentRow(document: document, isSaved: false)
+        NavigationLink {
+            PDFScreen(document: document)
+        } label: {
+            DocumentRow(document: document, isSaved: model.pdfURL(document) != nil)
         }
     }
 
@@ -251,18 +248,38 @@ private struct DocumentRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(document.title)
                     .textRole(.row)
-                Text(detail)
-                    .textRole(.caption)
-                    .monospacedDigit()
-                    .foregroundStyle(DS.Colors.inkMuted)
+                Group {
+                    Text(document.origin)
+                    Text(isSaved ? "Saved on this iPhone" : "Sync to download")
+                }
+                .textRole(.caption)
+                .monospacedDigit()
+                .foregroundStyle(DS.Colors.inkMuted)
             }
             .foregroundStyle(isSaved ? DS.Colors.ink : DS.Colors.inkMuted)
         }
     }
+}
 
-    private var detail: String {
-        let date = document.createdAt.formatted(.dateTime.month().day())
-        return isSaved ? "From \(date), saved on this iPhone" : "From \(date), not downloaded yet"
+/// What you can change, with a word below it while the Mac doesn't have your change yet.
+private struct ChangeLabel: View {
+    let title: String
+    let isWaiting: Bool
+
+    init(_ title: String, isWaiting: Bool) {
+        self.title = title
+        self.isWaiting = isWaiting
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+            if isWaiting {
+                Text("Waiting to sync")
+                    .textRole(.caption)
+                    .foregroundStyle(DS.Colors.inkMuted)
+            }
+        }
     }
 }
 

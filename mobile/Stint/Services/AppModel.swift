@@ -53,6 +53,8 @@ final class AppModel {
     /// The keychain couldn't be read, which isn't the same as not being paired.
     private var mustLoadAgain = false
     private var reminderWork: Task<Void, Never>?
+    /// Changes the Mac didn't take because its own were newer, until they have been told about.
+    private var refused: [(change: PendingChange, message: String)] = []
 
     init(
         store: LocalStore = .standard,
@@ -112,6 +114,11 @@ final class AppModel {
 
     func hasPendingChange(_ id: Int) -> Bool {
         pendingChanges.contains { $0.applicationID == id }
+    }
+
+    /// Whether the stage, or the reminder, was changed here and the Mac doesn't know yet.
+    func isWaiting(_ id: Int, followUp: Bool) -> Bool {
+        pendingChanges.contains { $0.applicationID == id && $0.isFollowUp == followUp }
     }
 
     func pdfURL(_ document: Document) -> URL? {
@@ -198,6 +205,7 @@ final class AppModel {
             do {
                 try await sendChanges(api, token)
                 try await fetchApplications(api, token)
+                tellRefused(isFresh: true)
                 try await downloadPDFs(api, token)
             } catch is Superseded {
                 return
@@ -214,6 +222,7 @@ final class AppModel {
             }
         } while syncAgain
 
+        tellRefused(isFresh: false)  // the Mac stopped answering before its copy came
         syncState = failedReason.map(SyncState.failed) ?? .idle
         await refreshReminders()
     }
@@ -238,7 +247,7 @@ final class AppModel {
             } catch APIError.conflict(let message) {
                 try check(token)
                 dropWithDependents(change)
-                notice = "\(message) Your change on this iPhone wasn't applied."
+                refused.append((change, message))
             } catch APIError.gone {
                 try check(token)
                 let company = application(change.applicationID)?.company ?? "That application"
@@ -250,6 +259,23 @@ final class AppModel {
                 notice = "A change wasn't applied: \(message)"
             }
         }
+    }
+
+    /// Names the job and, once the Mac's copy is here, what it says now.
+    private func tellRefused(isFresh: Bool) {
+        for (change, message) in refused {
+            guard isFresh, let job = application(change.applicationID) else {
+                notice = "\(message) Your change on this iPhone wasn't applied."
+                continue
+            }
+            let now = change.isFollowUp
+                ? job.nextFollowUpAt.map { "The follow-up is \($0.formatted(.dateTime.month().day()))" }
+                    ?? "There is no follow-up"
+                : "The stage is \(job.status.label)"
+            notice = "\(job.company), \(job.role) was changed on your Mac, so your change on this iPhone "
+                + "wasn't applied. \(now) now."
+        }
+        refused = []
     }
 
     /// Later status changes were built on an earlier one, so they go with it.
@@ -387,6 +413,7 @@ final class AppModel {
         api = new.map(makeAPI)
         snapshot = LocalStore.Snapshot()
         pendingChanges = []
+        refused = []
         path = []
         syncState = .idle
         syncAgain = false

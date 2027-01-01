@@ -28,14 +28,15 @@ struct PairingGuide: View {
                         .textRole(.hero)
                         .foregroundStyle(DS.Colors.ink)
                         .accessibilityAddTraits(.isHeader)
-                    Text("The resume you sent and the job description for every company, even without a connection. They come from Stint on your Mac, so set it up there first.")
+                    Text("Each job's resume and description, even without a connection. They come from Stint on your Mac, so set it up there first.")
                         .foregroundStyle(DS.Colors.inkMuted)
                 }
 
                 VStack(alignment: .leading, spacing: 16) {
-                    step(1, "On your Mac, open Stint and choose Phone.")
-                    step(2, "Turn on phone access, then choose Pair an iPhone.")
-                    step(3, canScan
+                    step(1, "Put this iPhone on the same Wi-Fi as your Mac.")
+                    step(2, "On your Mac, open Stint and choose Phone.")
+                    step(3, "Turn on phone access, then choose Pair an iPhone.")
+                    step(4, canScan
                         ? "Scan the code it shows."
                         : "Scan the code it shows with the Camera app, then tap the Stint link.")
                 }
@@ -64,7 +65,7 @@ struct PairingGuide: View {
                 .padding(18)
                 .paperCard()
 
-                Text("Both need to be on the same Wi-Fi. Your data goes straight from your Mac to this iPhone, encrypted, and nowhere else.")
+                Text("Your data goes straight from your Mac to this iPhone, encrypted, and nowhere else.")
                     .textRole(.caption)
                     .foregroundStyle(DS.Colors.inkMuted)
             }
@@ -121,9 +122,13 @@ struct ConfirmPairing: View {
             Form {
                 Group {
                     Section {
-                        LabeledContent("Mac") {
-                            Text(link.name).foregroundStyle(DS.Colors.inkMuted)
+                        HStack(spacing: 12) {
+                            RowIcon("laptopcomputer")
+                            Text(link.name)
+                                .textRole(.title)
+                                .foregroundStyle(DS.Colors.ink)
                         }
+                        .accessibilityElement(children: .combine)
                         LabeledContent(link.hosts.count == 1 ? "Address" : "Addresses") {
                             VStack(alignment: .trailing) {
                                 ForEach(link.hosts, id: \.self) {
@@ -137,16 +142,16 @@ struct ConfirmPairing: View {
                     } footer: {
                         SectionNote("Only continue if this is your Mac and you just opened its pairing code.")
                     }
+                    if let current = model.connection {
+                        Section {
+                            Label(replacing(current.name), systemImage: "exclamationmark.triangle")
+                        }
+                    }
                     Section {
                         TextField("This iPhone", text: $deviceName)
                             .submitLabel(.done)
                     } header: {
                         SectionTitle("Name shown on your Mac")
-                    }
-                    if let current = model.connection {
-                        Section {
-                            Label(replacing(current.name), systemImage: "exclamationmark.triangle")
-                        }
                     }
                     if let problem {
                         Section { Text(problem).foregroundStyle(DS.Colors.alert) }
