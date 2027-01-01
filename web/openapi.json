@@ -1746,7 +1746,7 @@
           "interview-brief"
         ],
         "summary": "Get Brief",
-        "description": "Compared with the version you made for this job, or else with your full resume. With\n``master_id``, that resume and the versions made from it are the only ones that count.",
+        "description": "Compared with the latest version made for this job, or else with your full resume. With\n``master_id``, that resume and the versions made from it are the only ones that count.",
         "operationId": "get_brief_api_applications__application_id__brief_get",
         "parameters": [
           {
@@ -2386,6 +2386,10 @@
             "type": "integer",
             "title": "Reply Window Days"
           },
+          "sample_applications": {
+            "type": "integer",
+            "title": "Sample Applications"
+          },
           "by_resume": {
             "items": {
               "$ref": "#/components/schemas/ResumeGroupRead"
@@ -2416,6 +2420,7 @@
           "median_days_to_reply",
           "reply_times_known",
           "reply_window_days",
+          "sample_applications",
           "by_resume",
           "weeks",
           "applications"
@@ -2502,6 +2507,11 @@
           "id": {
             "type": "integer",
             "title": "Id"
+          },
+          "sample": {
+            "type": "boolean",
+            "title": "Sample",
+            "description": "Part of the sample data"
           },
           "company": {
             "type": "string",
@@ -2625,6 +2635,7 @@
         "type": "object",
         "required": [
           "id",
+          "sample",
           "company",
           "role",
           "status",
@@ -2885,6 +2896,22 @@
             ],
             "title": "Applied At"
           },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "built_version",
+                  "draft_version",
+                  "full_resume"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
           "version_id": {
             "anyOf": [
               {
@@ -2895,6 +2922,40 @@
               }
             ],
             "title": "Version Id"
+          },
+          "version_created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version Created At"
+          },
+          "master_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Master Id"
+          },
+          "master_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Master Name"
           },
           "version_pdf_sha256": {
             "anyOf": [
@@ -2951,7 +3012,11 @@
           "role",
           "status",
           "applied_at",
+          "source",
           "version_id",
+          "version_created_at",
+          "master_id",
+          "master_name",
           "version_pdf_sha256",
           "jd_markdown",
           "requirements",
@@ -4419,6 +4484,11 @@
             "type": "string",
             "title": "Name"
           },
+          "sample": {
+            "type": "boolean",
+            "title": "Sample",
+            "description": "Part of the sample data"
+          },
           "structured_json": {
             "$ref": "#/components/schemas/ResumeDocument"
           },
@@ -4437,6 +4507,7 @@
         "required": [
           "id",
           "name",
+          "sample",
           "structured_json",
           "created_at",
           "updated_at"
@@ -4452,6 +4523,11 @@
           "name": {
             "type": "string",
             "title": "Name"
+          },
+          "sample": {
+            "type": "boolean",
+            "title": "Sample",
+            "description": "Part of the sample data"
           },
           "bullet_count": {
             "type": "integer",
@@ -4472,6 +4548,7 @@
         "required": [
           "id",
           "name",
+          "sample",
           "bullet_count",
           "created_at",
           "updated_at"
@@ -5051,11 +5128,52 @@
         ],
         "title": "ResumeGroupRead"
       },
+      "SampleRead": {
+        "properties": {
+          "applications": {
+            "type": "integer",
+            "title": "Applications"
+          },
+          "resumes": {
+            "type": "integer",
+            "title": "Resumes"
+          },
+          "versions": {
+            "type": "integer",
+            "title": "Versions",
+            "description": "Every version made from a sample resume"
+          },
+          "versions_for_own_jobs": {
+            "type": "integer",
+            "title": "Versions For Own Jobs",
+            "description": "Those of them that were made for your own jobs"
+          },
+          "own_versions_unlinked": {
+            "type": "integer",
+            "title": "Own Versions Unlinked",
+            "description": "Versions of your own resumes that lose their link to a sample job"
+          }
+        },
+        "type": "object",
+        "required": [
+          "applications",
+          "resumes",
+          "versions",
+          "versions_for_own_jobs",
+          "own_versions_unlinked"
+        ],
+        "title": "SampleRead",
+        "description": "What removing the sample data would do, so it can be said before it happens."
+      },
       "SentRead": {
         "properties": {
           "application_id": {
             "type": "integer",
             "title": "Application Id"
+          },
+          "sample": {
+            "type": "boolean",
+            "title": "Sample"
           },
           "company": {
             "type": "string",
@@ -5142,6 +5260,7 @@
         "type": "object",
         "required": [
           "application_id",
+          "sample",
           "company",
           "role",
           "status",
@@ -6019,6 +6138,18 @@
             ],
             "title": "Ats Passed"
           },
+          "ats_problems": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ats Problems",
+            "description": "Problems and warnings in its last text check"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -6036,6 +6167,7 @@
           "pdf_sha256",
           "has_ats_report",
           "ats_passed",
+          "ats_problems",
           "created_at"
         ],
         "title": "VersionRead"
@@ -6199,6 +6331,17 @@
             "title": "Sample",
             "description": "Whether the sample data is loaded"
           },
+          "sample_data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SampleRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What there is of it"
+          },
           "data_dir": {
             "type": "string",
             "title": "Data Dir",
@@ -6211,6 +6354,7 @@
           "applications",
           "versions",
           "sample",
+          "sample_data",
           "data_dir"
         ],
         "title": "WorkspaceRead",

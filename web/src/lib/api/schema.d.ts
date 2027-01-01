@@ -656,7 +656,7 @@ export interface paths {
         };
         /**
          * Get Brief
-         * @description Compared with the version you made for this job, or else with your full resume. With
+         * @description Compared with the latest version made for this job, or else with your full resume. With
          *     ``master_id``, that resume and the versions made from it are the only ones that count.
          */
         get: operations["get_brief_api_applications__application_id__brief_get"];
@@ -925,6 +925,8 @@ export interface components {
             reply_times_known: number;
             /** Reply Window Days */
             reply_window_days: number;
+            /** Sample Applications */
+            sample_applications: number;
             /** By Resume */
             by_resume: components["schemas"]["ResumeGroupRead"][];
             /** Weeks */
@@ -953,6 +955,11 @@ export interface components {
         ApplicationRead: {
             /** Id */
             id: number;
+            /**
+             * Sample
+             * @description Part of the sample data
+             */
+            sample: boolean;
             /** Company */
             company: string;
             /** Role */
@@ -1045,8 +1052,16 @@ export interface components {
             status: string;
             /** Applied At */
             applied_at: string | null;
+            /** Source */
+            source: ("built_version" | "draft_version" | "full_resume") | null;
             /** Version Id */
             version_id: number | null;
+            /** Version Created At */
+            version_created_at: string | null;
+            /** Master Id */
+            master_id: number | null;
+            /** Master Name */
+            master_name: string | null;
             /** Version Pdf Sha256 */
             version_pdf_sha256: string | null;
             /** Jd Markdown */
@@ -1571,6 +1586,11 @@ export interface components {
             id: number;
             /** Name */
             name: string;
+            /**
+             * Sample
+             * @description Part of the sample data
+             */
+            sample: boolean;
             structured_json: components["schemas"]["ResumeDocument"];
             /**
              * Created At
@@ -1589,6 +1609,11 @@ export interface components {
             id: number;
             /** Name */
             name: string;
+            /**
+             * Sample
+             * @description Part of the sample data
+             */
+            sample: boolean;
             /** Bullet Count */
             bullet_count: number;
             /**
@@ -1777,10 +1802,37 @@ export interface components {
             master_name: string | null;
             funnel: components["schemas"]["FunnelRead"];
         };
+        /**
+         * SampleRead
+         * @description What removing the sample data would do, so it can be said before it happens.
+         */
+        SampleRead: {
+            /** Applications */
+            applications: number;
+            /** Resumes */
+            resumes: number;
+            /**
+             * Versions
+             * @description Every version made from a sample resume
+             */
+            versions: number;
+            /**
+             * Versions For Own Jobs
+             * @description Those of them that were made for your own jobs
+             */
+            versions_for_own_jobs: number;
+            /**
+             * Own Versions Unlinked
+             * @description Versions of your own resumes that lose their link to a sample job
+             */
+            own_versions_unlinked: number;
+        };
         /** SentRead */
         SentRead: {
             /** Application Id */
             application_id: number;
+            /** Sample */
+            sample: boolean;
             /** Company */
             company: string;
             /** Role */
@@ -2106,6 +2158,11 @@ export interface components {
             /** Ats Passed */
             ats_passed: boolean | null;
             /**
+             * Ats Problems
+             * @description Problems and warnings in its last text check
+             */
+            ats_problems: number | null;
+            /**
              * Created At
              * Format: date-time
              */
@@ -2170,6 +2227,8 @@ export interface components {
              * @description Whether the sample data is loaded
              */
             sample: boolean;
+            /** @description What there is of it */
+            sample_data: components["schemas"]["SampleRead"] | null;
             /**
              * Data Dir
              * @description The folder everything is kept in

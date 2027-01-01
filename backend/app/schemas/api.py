@@ -48,6 +48,7 @@ class MasterResumeUpdate(BaseModel):
 class MasterResumeSummary(BaseModel):
     id: int
     name: str
+    sample: bool = Field(description="Part of the sample data")
     bullet_count: int
     created_at: datetime
     updated_at: datetime
@@ -56,6 +57,7 @@ class MasterResumeSummary(BaseModel):
 class MasterResumeRead(BaseModel):
     id: int
     name: str
+    sample: bool = Field(description="Part of the sample data")
     structured_json: ResumeDocument
     created_at: datetime
     updated_at: datetime
@@ -95,6 +97,7 @@ class VersionRead(BaseModel):
     pdf_sha256: str | None
     has_ats_report: bool
     ats_passed: bool | None
+    ats_problems: int | None = Field(description="Problems and warnings in its last text check")
     created_at: datetime
 
 
@@ -115,6 +118,18 @@ class ATSTestRequest(BaseModel):
     )
 
 
+class SampleRead(BaseModel):
+    """What removing the sample data would do, so it can be said before it happens."""
+
+    applications: int
+    resumes: int
+    versions: int = Field(description="Every version made from a sample resume")
+    versions_for_own_jobs: int = Field(description="Those of them that were made for your own jobs")
+    own_versions_unlinked: int = Field(
+        description="Versions of your own resumes that lose their link to a sample job"
+    )
+
+
 class WorkspaceRead(BaseModel):
     """What there is so far, so the app can show a new user where to start."""
 
@@ -122,6 +137,7 @@ class WorkspaceRead(BaseModel):
     applications: int
     versions: int
     sample: bool = Field(description="Whether the sample data is loaded")
+    sample_data: SampleRead | None = Field(description="What there is of it")
     data_dir: str = Field(description="The folder everything is kept in")
 
 
@@ -217,6 +233,7 @@ class SnapshotRead(BaseModel):
 
 class ApplicationRead(BaseModel):
     id: int
+    sample: bool = Field(description="Part of the sample data")
     company: str
     role: str
     status: ApplicationStatus

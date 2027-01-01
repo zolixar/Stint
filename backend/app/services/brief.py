@@ -1,8 +1,9 @@
-"""Interview prep brief: what they asked for, what you sent, and where the gaps are.
+"""Interview prep brief: what they asked for, what your resume shows, and where the gaps are.
 
 Built from records only, deterministically, every time it is opened: the archived job
-description, the exact resume version linked to the application, and the master. A
-requirement is "shown" if the sent resume backs it, "cut" if the master backs it but it
+description, the latest version made for the application, and the master. Stint doesn't know
+which file the user really sent, so it never says so. A
+requirement is "shown" if that version backs it, "cut" if the master backs it but it
 was tailored out (true experience you can still bring up), or "missing" if nothing you've
 verified backs it (prepare an honest answer rather than a bluff).
 """
@@ -23,9 +24,9 @@ from app.services.lexicon import normalize_tag
 def latest_version(
     session: Session, application_id: int, master_id: int | None = None
 ) -> tuple[ResumeVersion | None, MasterResume | None]:
-    """The version that was sent and the resume it came from, or the oldest resume when there
-    is no version. "Sent" means the newest one with a PDF; drafts come last. ``master_id``
-    leaves only that resume and the versions made from it."""
+    """The version to compare with and the resume it came from, or the oldest resume when there
+    is no version. That is the newest one with a PDF; drafts come last. ``master_id`` leaves only
+    that resume and the versions made from it."""
     query = (
         select(ResumeVersion)
         .where(ResumeVersion.job_application_id == application_id)
@@ -100,10 +101,11 @@ def build_brief(
     master: ResumeDocument | None,
     version: ResumeVersion | None,
     events: Iterable[EmailEvent],
+    master_row: MasterResume | None = None,
 ) -> BriefRead:
     assert application.id is not None
     notes: list[str] = []
-    sent = ResumeDocument.model_validate(version.tailored_json) if version else None
+    tailored = ResumeDocument.model_validate(version.tailored_json) if version else None
     if version is None:
         if master is not None:
             notes.append(
@@ -113,23 +115,23 @@ def build_brief(
         else:
             notes.append("Add your resume to compare it with what the job asks for.")
     elif not version.pdf_sha256:
-        notes.append("The version for this job has no PDF, so what you sent isn't on record.")
+        notes.append("The version this is compared with has no PDF yet.")
     if not (application.archived_jd_markdown or "").strip():
         notes.append("No job description is saved, so there are no requirements to check.")
 
     requirements: list[RequirementRead] = []
-    reference = sent or master
+    reference = tailored or master
     if application.archived_jd_markdown and reference is not None:
         for keyword in jd_keywords(application.archived_jd_markdown, master or reference):
             coverage: Coverage = "shown"
             evidence = _evidence(reference, keyword)
             if not evidence:
-                evidence = _evidence(master, keyword) if master and sent else []
+                evidence = _evidence(master, keyword) if master and tailored else []
                 coverage = "cut" if evidence else "missing"
             requirements.append(
                 RequirementRead(keyword=keyword, coverage=coverage, evidence=evidence)
             )
-        order = {"missing": 0, "cut": 1, "shown": 2}
+        order = {"shown": 0, "cut": 1, "missing": 2}
         requirements.sort(key=lambda r: (order[r.coverage], r.keyword.lower()))
 
     timeline = sorted(
@@ -147,7 +149,15 @@ def build_brief(
         role=application.role,
         status=application.status.value,
         applied_at=application.applied_at,
+        source=(
+            ("built_version" if version.pdf_sha256 else "draft_version")
+            if version
+            else ("full_resume" if master else None)
+        ),
         version_id=version.id if version else None,
+        version_created_at=version.created_at if version else None,
+        master_id=master_row.id if master_row else None,
+        master_name=master_row.name if master_row else None,
         version_pdf_sha256=version.pdf_sha256 if version else None,
         jd_markdown=application.archived_jd_markdown,
         requirements=requirements,

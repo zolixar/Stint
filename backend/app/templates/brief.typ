@@ -19,7 +19,7 @@
 #muted[
   Stage: #data.status.
   #if data.applied_at != none [Applied #data.applied_at.]
-  #if data.version_id != none [Compared with the resume you made for this job. ]
+  #if data.compared_with != none [#data.compared_with ]
   Generated #data.generated.
 ]
 
@@ -29,21 +29,22 @@
 #let cut = data.requirements.filter(r => r.coverage == "cut")
 #let shown = data.requirements.filter(r => r.coverage == "shown")
 
-#if missing.len() > 0 {
-  section("Gaps: asked for, not in your resume")
-  [Prepare an honest answer for each: what you'd need to learn, or the nearest thing you have done.]
-  list(..missing.map(r => [*#r.keyword*]))
+#if shown.len() > 0 {
+  section("Evidence in this resume")
+  [Expect questions about each of these.]
+  list(..shown.map(r => [*#r.keyword*: #r.evidence.at(0).text]))
 }
 
 #if cut.len() > 0 {
-  section("Real experience you cut from this version")
+  section("Left out of this version")
   [You can bring these up; they are in your full resume.]
   list(..cut.map(r => [*#r.keyword*: #r.evidence.at(0).text]))
 }
 
-#if shown.len() > 0 {
-  section("On the resume you sent: expect follow-ups")
-  list(..shown.map(r => [*#r.keyword*: #r.evidence.at(0).text]))
+#if missing.len() > 0 {
+  section("Gaps: asked for, not in your resume")
+  [Prepare an honest answer for each: what you'd need to learn, or the nearest thing you have done.]
+  list(..missing.map(r => [*#r.keyword*]))
 }
 
 #if data.timeline.len() > 0 {

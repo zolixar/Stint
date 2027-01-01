@@ -37,6 +37,7 @@ class WeekRead(BaseModel):
 
 class SentRead(BaseModel):
     application_id: int
+    sample: bool
     company: str
     role: str
     status: ApplicationStatus
@@ -57,6 +58,8 @@ class AnalyticsRead(BaseModel):
     median_days_to_reply: float | None
     reply_times_known: int
     reply_window_days: int
+    sample_applications: int
+    """How many of the counted ones are part of the sample data."""
     by_resume: list[ResumeGroupRead]
     weeks: list[WeekRead]
     applications: list[SentRead]

@@ -1,7 +1,7 @@
 """Sample data for looking around Stint before adding your own: a made-up person's resume,
 seven applications and two finished versions.
 
-The rows carry a ``sample`` mark, so removing them never touches anything the user added.
+The rows carry a ``sample`` mark, so removing them leaves the user's own jobs and resumes alone.
 """
 
 from __future__ import annotations
@@ -9,6 +9,7 @@ from __future__ import annotations
 import threading
 from pathlib import Path
 
+from sqlalchemy import ColumnElement
 from sqlmodel import Session, SQLModel, col, delete, func, select, update
 
 from app.config import Settings
@@ -32,7 +33,7 @@ from app.models import (
     StatusEvent,
     utcnow,
 )
-from app.schemas.api import WorkspaceRead
+from app.schemas.api import SampleRead, WorkspaceRead
 from app.schemas.resume import ResumeDocument
 from app.services.ats import run_ats_test
 from app.services.compiler import CompileError, compile_and_record
@@ -56,17 +57,36 @@ def read_workspace(session: Session, settings: Settings) -> WorkspaceRead:
     def count(model: type[SQLModel]) -> int:
         return session.exec(select(func.count()).select_from(model)).one()
 
-    marked = [
-        session.exec(select(model.id).where(col(model.sample))).first()
-        for model in (MasterResume, JobApplication)
-    ]
+    sample = _read_sample(session)
     return WorkspaceRead(
         resumes=count(MasterResume),
         applications=count(JobApplication),
         versions=count(ResumeVersion),
-        sample=any(row is not None for row in marked),
+        sample=sample is not None,
+        sample_data=sample,
         data_dir=str(settings.data_dir),
     )
+
+
+def _read_sample(session: Session) -> SampleRead | None:
+    """Counted the way ``remove_sample`` removes them."""
+    masters = select(MasterResume.id).where(col(MasterResume.sample))
+    jobs = select(JobApplication.id).where(col(JobApplication.sample))
+    from_sample = col(ResumeVersion.master_id).in_(masters)
+    for_sample = col(ResumeVersion.job_application_id).in_(jobs)
+    for_job = col(ResumeVersion.job_application_id).is_not(None)
+
+    def count(model: type[SQLModel], *where: ColumnElement[bool]) -> int:
+        return session.exec(select(func.count()).select_from(model).where(*where)).one()
+
+    found = SampleRead(
+        applications=count(JobApplication, col(JobApplication.sample).is_(True)),
+        resumes=count(MasterResume, col(MasterResume.sample).is_(True)),
+        versions=count(ResumeVersion, from_sample),
+        versions_for_own_jobs=count(ResumeVersion, from_sample, for_job, ~for_sample),
+        own_versions_unlinked=count(ResumeVersion, ~from_sample, for_sample),
+    )
+    return found if found.applications or found.resumes else None
 
 
 def load_sample(session: Session, settings: Settings) -> None:
@@ -154,8 +174,9 @@ def add_sample_applications(
 
 
 def remove_sample(session: Session, settings: Settings) -> None:
-    """Remove the sample and every version of its resume. Anything the user added stays, even
-    a version of their own resume made for a sample job: it only loses the link to that job."""
+    """Remove the sample and every version of its resume, also one made for a job of the user's own.
+    Their jobs and resumes stay. A version of their own resume made for a sample job stays too, and
+    only loses the link to that job."""
     masters = list(session.exec(select(MasterResume.id).where(col(MasterResume.sample))).all())
     applications = [
         a for a in session.exec(select(JobApplication.id).where(col(JobApplication.sample))) if a

@@ -46,12 +46,14 @@ router = APIRouter(prefix="/api/resumes", tags=["resume-versions"])
 
 def _read(v: ResumeVersion, settings: Settings) -> VersionRead:
     pdf = v.compiled_pdf_path
+    flags = (v.ats_score_json or {}).get("flags", [])
     return VersionRead(
         **v.model_dump(exclude={"compiled_pdf_path"}),
         compiled_pdf_path=str(settings.locate(pdf)) if pdf else None,
         diff_stats=(v.diff_summary or {}).get("stats"),
         has_ats_report=v.ats_score_json is not None,
         ats_passed=v.ats_score_json.get("passed") if v.ats_score_json else None,
+        ats_problems=sum(f["severity"] != "info" for f in flags) if v.ats_score_json else None,
     )
 
 

@@ -119,7 +119,7 @@ def delete_master_resume(master_id: int, session: SessionDep) -> Response:
     if versions:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            "This resume can't be deleted: versions made from it are your record of what you sent.",
+            "This resume can't be deleted: versions made from it are part of your records.",
         )
     session.delete(master)
     try:

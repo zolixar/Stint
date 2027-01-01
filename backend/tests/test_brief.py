@@ -56,11 +56,13 @@ def test_brief_sorts_requirements_into_shown_cut_and_missing(
     # The demo version dropped Bash from skills, but the master still backs it.
     assert coverage["Bash"]["coverage"] == "cut"
     assert coverage["Bash"]["evidence"][0]["where"] == "skills"
-    # Nothing verified mentions Rust: a real gap, listed first.
+    # Nothing verified mentions Rust: a real gap, listed after the evidence.
     assert coverage["Rust"]["coverage"] == "missing" and coverage["Rust"]["evidence"] == []
-    assert brief["requirements"][0]["coverage"] == "missing"
+    order = [r["coverage"] for r in brief["requirements"]]
+    assert order == sorted(order, key=["shown", "cut", "missing"].index)
 
-    assert brief["version_id"] is not None
+    assert brief["version_id"] is not None and brief["source"] == "draft_version"
+    assert brief["version_created_at"] and brief["master_name"]
     assert "has no PDF" in brief["notes"][0]
     assert brief["jd_markdown"] == JD
 
@@ -74,6 +76,7 @@ def test_brief_without_a_version_uses_the_master(
     assert coverage["Bash"] == "shown" and coverage["Rust"] == "missing"
     assert "cut" not in coverage.values()
     assert "haven't made a version" in brief["notes"][0]
+    assert brief["source"] == "full_resume" and brief["version_id"] is None
 
 
 @requires_typst
@@ -160,3 +163,29 @@ def test_the_brief_pdf_is_built_once(
     client.patch(f"/api/applications/{aid}", json={"role": "Another role"})
     assert client.get(url).headers["etag"] != first.headers["etag"]
     assert len(built) == 2 and [p.exists() for p in built] == [False, True]
+
+
+@requires_typst
+def test_a_second_pdf_is_named_as_the_source_and_never_as_what_was_sent(
+    client: TestClient, seed_json: dict[str, Any]
+) -> None:
+    """Stint doesn't record which file left the computer, so it only says what it compares with."""
+    aid = _setup(client, seed_json)
+    first = client.get(f"/api/applications/{aid}/brief").json()["version_id"]
+    client.post(f"/api/resumes/{first}/compile")
+    client.patch(f"/api/applications/{aid}", json={"status": "Applied"})
+    master = client.get("/api/master-resumes").json()[0]["id"]
+    body = {"master_id": master, "job_application_id": aid}
+    second = client.post("/api/resumes/versions", json=body).json()["id"]
+    brief = client.get(f"/api/applications/{aid}/brief").json()
+    assert (brief["version_id"], brief["source"]) == (first, "built_version")
+
+    client.post(f"/api/resumes/{second}/compile")
+    brief = client.get(f"/api/applications/{aid}/brief").json()
+    assert (brief["version_id"], brief["source"]) == (second, "built_version")
+    pdf = client.get(f"/api/applications/{aid}/brief.pdf").content
+    text = " ".join(" ".join(p.extract_text() for p in PdfReader(io.BytesIO(pdf)).pages).split())
+    assert "Compared with the latest built version, made" in text
+    assert "Evidence in this resume" in text
+    for said in (text.partition("Job description")[0], str(brief["notes"])):
+        assert "you sent" not in said

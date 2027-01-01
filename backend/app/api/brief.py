@@ -39,12 +39,12 @@ def _brief(session: Session, application_id: int, master_id: int | None = None) 
     events = session.exec(
         select(EmailEvent).where(EmailEvent.job_application_id == application_id)
     ).all()
-    return build_brief(application, master, version, events)
+    return build_brief(application, master, version, events, master_row)
 
 
 @router.get("/{application_id}/brief", response_model=BriefRead)
 def get_brief(application_id: int, session: SessionDep, master_id: int | None = None) -> BriefRead:
-    """Compared with the version you made for this job, or else with your full resume. With
+    """Compared with the latest version made for this job, or else with your full resume. With
     ``master_id``, that resume and the versions made from it are the only ones that count."""
     return _brief(session, application_id, master_id)
 
@@ -54,6 +54,18 @@ def _day(dt: datetime | None) -> str | None:
         return None
     local = dt.astimezone()  # the day it was here, as the dates on screen are
     return f"{local.strftime('%b')} {local.day}, {local.year}"
+
+
+def _compared_with(brief: BriefRead) -> str | None:
+    """What the brief was compared with. The time tells two versions of one day apart."""
+    if brief.source == "full_resume":
+        return f"Compared with your full resume, {brief.master_name}."
+    if brief.version_created_at is None:
+        return None
+    made = brief.version_created_at.astimezone()
+    kind = "latest built version" if brief.source == "built_version" else "draft without a PDF"
+    time = made.strftime("%I:%M %p").lstrip("0")
+    return f"Compared with the {kind}, made {_day(made)} at {time}."
 
 
 def _safe_filename(company: str) -> str:
@@ -102,7 +114,7 @@ def brief_pdf(
         "role": brief.role,
         "status": brief.status,
         "applied_at": _day(brief.applied_at),
-        "version_id": brief.version_id,
+        "compared_with": _compared_with(brief),
         "generated": _day(utcnow()),
         "notes": brief.notes,
         "requirements": [r.model_dump() for r in brief.requirements],

@@ -25,7 +25,7 @@ def _workspace(client: TestClient) -> dict[str, Any]:
 
 
 def _counts(workspace: dict[str, Any]) -> dict[str, Any]:
-    return {key: value for key, value in workspace.items() if key != "data_dir"}
+    return {k: v for k, v in workspace.items() if k not in ("data_dir", "sample_data")}
 
 
 @requires_typst
@@ -37,6 +37,13 @@ def test_sample_fills_an_empty_stint_and_leaves_nothing_behind(
     loaded = client.post("/api/system/sample")
     assert loaded.status_code == 201, loaded.text
     assert loaded.json()["data_dir"] == str(settings.data_dir)
+    assert loaded.json()["sample_data"] == {
+        "applications": 7,
+        "resumes": 1,
+        "versions": 2,
+        "versions_for_own_jobs": 0,
+        "own_versions_unlinked": 0,
+    }
     assert _counts(loaded.json()) == {
         "resumes": 1,
         "applications": 7,
@@ -111,6 +118,14 @@ def test_removing_the_sample_keeps_what_you_added(
             )
         )
         session.commit()
+
+    warned = client.get("/api/system/workspace").json()["sample_data"]
+    assert warned["versions"] == 3
+    assert warned["versions_for_own_jobs"] == 1 and warned["own_versions_unlinked"] == 1
+    marked = {m["id"]: m["sample"] for m in client.get("/api/master-resumes").json()}
+    assert marked == {mine: False, sample_master: True}
+    jobs = {a["id"]: a["sample"] for a in client.get("/api/applications").json()}
+    assert jobs.pop(job) is False and set(jobs.values()) == {True}
 
     left = _counts(client.delete("/api/system/sample").json())
     assert left == {"resumes": 1, "applications": 1, "versions": 2, "sample": False}

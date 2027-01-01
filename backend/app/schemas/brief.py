@@ -8,6 +8,9 @@ from typing import Literal
 from pydantic import BaseModel
 
 Coverage = Literal["shown", "cut", "missing"]
+Source = Literal["built_version", "draft_version", "full_resume"]
+"""What the brief was compared with. Which file the user really sent isn't recorded, so none of
+these says it was."""
 
 
 class EvidenceRead(BaseModel):
@@ -21,7 +24,7 @@ class EvidenceRead(BaseModel):
 class RequirementRead(BaseModel):
     keyword: str
     coverage: Coverage
-    evidence: list[EvidenceRead]  # from the sent version if shown, from the master if cut
+    evidence: list[EvidenceRead]  # from the version if shown, from the master if cut
 
 
 class TimelineRead(BaseModel):
@@ -36,7 +39,11 @@ class BriefRead(BaseModel):
     role: str
     status: str
     applied_at: datetime | None
+    source: Source | None
     version_id: int | None
+    version_created_at: datetime | None
+    master_id: int | None
+    master_name: str | None
     version_pdf_sha256: str | None
     jd_markdown: str | None
     requirements: list[RequirementRead]

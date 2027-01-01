@@ -106,8 +106,9 @@ def trace(application: JobApplication, events: Iterable[StatusEvent]) -> Journey
     return Journey(stage, replied, first_reply if replied else None)
 
 
-def sent_version(versions: Iterable[VersionFacts]) -> VersionFacts | None:
-    """The newest version compiled to a PDF; a draft only counts when there is nothing else."""
+def linked_version(versions: Iterable[VersionFacts]) -> VersionFacts | None:
+    """The newest version compiled to a PDF; a draft only counts when there is nothing else. It is
+    the one Stint links to the application, not proof of what was sent."""
     return max(versions, key=lambda v: (v.has_pdf, v.created_at, v.id), default=None)
 
 
@@ -180,10 +181,11 @@ def build_analytics(
         elif a.status == S.GHOSTED or age >= REPLY_WINDOW_DAYS:
             outcome = "no_reply"
         waited = (journey.first_reply_at - a.applied_at).days if journey.first_reply_at else None
-        version = sent_version(versions_of[a.id])
+        version = linked_version(versions_of[a.id])
         rows.append(
             SentRead(
                 application_id=a.id,
+                sample=a.sample,
                 company=a.company,
                 role=a.role,
                 status=a.status,
@@ -212,6 +214,7 @@ def build_analytics(
         median_days_to_reply=median(waits) if waits else None,
         reply_times_known=len(waits),
         reply_window_days=REPLY_WINDOW_DAYS,
+        sample_applications=sum(r.sample for r in rows),
         by_resume=[
             ResumeGroupRead(
                 kind=kind,
