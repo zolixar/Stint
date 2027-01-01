@@ -45,7 +45,7 @@ async function PhoneView() {
                 : "Phone access is off"}
           </h2>
           <Chip mark={access.running ? "done" : undefined} wrong={!access.running && Boolean(access.error)}>
-            {access.running ? "LAN HTTPS Active" : access.error ? "Error" : "Off"}
+            {access.running ? "Active on Wi-Fi" : access.error ? "Error" : "Off"}
           </Chip>
         </div>
         {access.running ? (

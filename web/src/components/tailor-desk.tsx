@@ -9,6 +9,7 @@ import { ActionForm, FormError, SaveBar, SubmitButton } from "@/components/forms
 import { InlineDiff, ProofDiff } from "@/components/proof-diff";
 import type { Resume, TailoringStatus, TailorProposal } from "@/lib/api/types";
 import { SAME_AS_MASTER, describeDiff } from "@/lib/diff-text";
+import { keywordPattern } from "@/lib/keywords";
 import { applyAccepted, suggester } from "@/lib/tailoring";
 
 function resumePlainText(r: Resume): string {
@@ -33,10 +34,6 @@ function resumePlainText(r: Resume): string {
     ...(r.skills ?? []).flatMap((s) => s.keywords ?? []),
   ];
   return parts.join("\n");
-}
-
-function escapeRegExp(term: string): string {
-  return term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 /**
@@ -71,6 +68,7 @@ export function TailorDesk({
     setSuggested(next);
     setAccepted(new Set(next?.edits.map((e) => e.path)));
     setFailure(null);
+    setChangeCursor(-1); // other changes, so start from the first one again
   };
   const ask = () =>
     start(async () => {
@@ -82,17 +80,19 @@ export function TailorDesk({
     const next = new Set(accepted);
     if (!next.delete(path)) next.add(path);
     setAccepted(next);
+    setChangeCursor(-1);
   };
 
   const proposal = suggested ?? ranked;
-  const { resume, diff } = applyAccepted(proposal, accepted);
+  const { resume, diff } = useMemo(() => applyAccepted(proposal, accepted), [proposal, accepted]);
+  const json = useMemo(() => JSON.stringify(resume), [resume]);
   const summary = describeDiff(diff.stats);
   const droppedKeywords = useMemo(() => {
     if (haveKeywords.length === 0) return [];
     const baseText = resumePlainText(proposal.diff.base);
     const text = resumePlainText(resume);
     return haveKeywords.filter((kw) => {
-      const re = new RegExp(`(?<![\\w+#.])${escapeRegExp(kw)}(?![\\w+#])`, "i");
+      const re = keywordPattern(kw);
       return re.test(baseText) && !re.test(text);
     });
   }, [haveKeywords, proposal.diff.base, resume]);
@@ -122,7 +122,7 @@ export function TailorDesk({
     >
       <input type="hidden" name="master_id" value={masterId} />
       <input type="hidden" name="job_application_id" value={applicationId} />
-      <input type="hidden" name="tailored_json" value={JSON.stringify(resume)} />
+      <input type="hidden" name="tailored_json" value={json} />
 
       <div className="grid max-w-7xl gap-5 lg:grid-cols-2">
         {asked}
@@ -185,12 +185,12 @@ export function TailorDesk({
                       </span>
                       <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
                         {e.reason && <span>{e.reason}</span>}
-                        <a
-                          href={`#diff-${e.bullet_id ?? "summary"}`}
-                          className="link"
-                        >
-                          See in proof ↓
-                        </a>
+                        {/* Without the suggestion this line is unchanged, so the proof has no mark to go to. */}
+                        {on && (
+                          <a href={`#diff-${e.bullet_id ?? "summary"}`} className="link">
+                            See in proof ↓
+                          </a>
+                        )}
                       </span>
                     </span>
                   </label>

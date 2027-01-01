@@ -46,7 +46,7 @@ async function ResumeView({ params }: { params: Promise<{ id: string }> }) {
           </Link>
         }
       >
-        Your full resume, edited {formatDate(resume.updated_at)}. Versions you already made stay as they are
+        Your full resume, edited <span className="tabular">{formatDate(resume.updated_at)}</span>. Versions you already made stay as they are
         when you change it.
       </PageHeader>
 

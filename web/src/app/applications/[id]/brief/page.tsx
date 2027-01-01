@@ -55,7 +55,7 @@ async function BriefView({ params }: { params: Promise<{ id: string }> }) {
         <p className="text-base font-medium text-ink">
           {brief.role} at {brief.company}
         </p>
-        <p className="mt-1 text-sm text-ink-muted">
+        <p className="mt-1 text-sm text-ink-muted tabular">
           {brief.applied_at && `Applied ${formatDate(brief.applied_at)}. `}
           {brief.version_id && (
             <>

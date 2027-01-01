@@ -10,6 +10,7 @@ import {
   relativeDays,
   safeHttpUrl,
   shortSha,
+  webAddress,
 } from "./format";
 
 describe("formatDate", () => {
@@ -95,5 +96,16 @@ describe("plural, listJoin, ordinal and shortSha", () => {
     expect(safeHttpUrl("data:text/html,hi")).toBeNull();
     expect(safeHttpUrl("not a url")).toBeNull();
     expect(safeHttpUrl(null)).toBeNull();
+  });
+
+  it("completes a web address that lacks its https://", () => {
+    expect(webAddress("company.com/jobs/123")?.href).toBe("https://company.com/jobs/123");
+    expect(webAddress("  www.company.com ")?.href).toBe("https://www.company.com/");
+    expect(webAddress("company.com:8443/a")?.href).toBe("https://company.com:8443/a");
+    expect(webAddress("http://localhost:3000/a")?.href).toBe("http://localhost:3000/a");
+    expect(webAddress("HTTPS://company.com")?.href).toBe("https://company.com/");
+    for (const other of ["", "hello", "two words", "javascript:alert(1)", "mailto:me@company.com", "ftp://a.com"]) {
+      expect(webAddress(other)).toBeNull();
+    }
   });
 });

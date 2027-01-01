@@ -71,32 +71,41 @@ export function TailoringSettings({ status }: { status: TailoringStatus }) {
               what you use.
             </>,
             askKey ? (
-              <TextField
-                label="API key"
-                name="api_key"
-                type="password"
-                spellCheck={false}
-                placeholder="sk-…"
-                hint={
-                  <>
-                    {status.openai_host === "api.openai.com" && (
-                      <>
-                        Create one at{" "}
-                        <a
-                          href="https://platform.openai.com/api-keys"
-                          target="_blank"
-                          rel="noreferrer"
-                          className="link"
-                        >
-                          platform.openai.com
-                        </a>
-                        .{" "}
-                      </>
-                    )}
-                    Stint keeps it in this Mac&apos;s keychain and uses {status.openai_model}.
-                  </>
-                }
-              />
+              <div className="flex flex-wrap items-start gap-x-2.5 gap-y-2">
+                <TextField
+                  className="min-w-0 flex-1 basis-64"
+                  label="API key"
+                  name="api_key"
+                  type="password"
+                  spellCheck={false}
+                  placeholder="sk-…"
+                  hint={
+                    <>
+                      {status.openai_host === "api.openai.com" && (
+                        <>
+                          Create one at{" "}
+                          <a
+                            href="https://platform.openai.com/api-keys"
+                            target="_blank"
+                            rel="noreferrer"
+                            className="link"
+                          >
+                            platform.openai.com
+                          </a>
+                          .{" "}
+                        </>
+                      )}
+                      Stint keeps it in this Mac&apos;s keychain and uses {status.openai_model}.
+                    </>
+                  }
+                />
+                {replacing && status.openai_key !== null && (
+                  // Below the label, in line with the field.
+                  <button type="button" className="btn sm:mt-[1.5625rem]" onClick={() => setReplacing(false)}>
+                    Cancel
+                  </button>
+                )}
+              </div>
             ) : (
               <>
                 <p className="text-sm text-ink-muted">

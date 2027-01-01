@@ -6,7 +6,7 @@ import { createMaster, readResumePdf } from "@/app/actions";
 import { Chip } from "@/components/chip";
 import { FormError } from "@/components/forms";
 import { PageHeader } from "@/components/page-header";
-import { ResumeEditor } from "@/components/resume-editor";
+import { forgetDraft, ResumeEditor } from "@/components/resume-editor";
 import { blankDraft, toDraft, type Draft } from "@/lib/resume-draft";
 
 const MAX_BYTES = 10_000_000;
@@ -94,7 +94,14 @@ export function NewResume({ blank, back }: { blank: boolean; back: { href: strin
                 <button type="button" className="btn" autoFocus onClick={() => setLeaving(false)}>
                   Keep editing
                 </button>
-                <button type="button" className="btn btn-danger" onClick={() => show(null)}>
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  onClick={() => {
+                    forgetDraft();
+                    show(null);
+                  }}
+                >
                   Discard it
                 </button>
               </div>

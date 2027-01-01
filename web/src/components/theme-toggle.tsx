@@ -1,12 +1,12 @@
 "use client";
 
 import { preference } from "@/lib/preference";
-import { APPEARANCE_KEY, nextAppearance, toAppearance, type Appearance } from "@/lib/theme";
+import { APPEARANCE_KEY, nextAppearance, showTheme, toAppearance, type Appearance } from "@/lib/theme";
 
 const [useAppearance, chooseAppearance] = preference(APPEARANCE_KEY, toAppearance, (appearance) => {
   const dark =
     appearance === "dark" || (appearance === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
-  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  showTheme(dark ? "dark" : "light");
 });
 
 const NAME: Record<Appearance, string> = { light: "Light", dark: "Dark", auto: "System" };

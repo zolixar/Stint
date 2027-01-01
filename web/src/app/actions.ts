@@ -16,7 +16,7 @@ import {
   type Resume,
 } from "@/lib/api/types";
 import { BUILD_PROBLEM } from "@/lib/build-problem";
-import { parsePositiveInt, plural, safeHttpUrl } from "@/lib/format";
+import { parsePositiveInt, plural, webAddress } from "@/lib/format";
 
 /*
  * Every mutation in the UI goes through these server actions; the browser never talks to
@@ -107,8 +107,8 @@ function dateAt9(value: string | undefined): string | null {
 function url(form: FormData, key: string): string | null {
   const value = text(form, key);
   if (!value) return null;
-  const parsed = safeHttpUrl(value);
-  if (!parsed) throw new Error("The link must start with http:// or https://.");
+  const parsed = webAddress(value);
+  if (!parsed) throw new Error("That isn't a link to a web page. Copy it from your browser's address bar.");
   return parsed.toString();
 }
 
@@ -154,8 +154,10 @@ export async function createApplication(_prev: ActionState, form: FormData): Pro
 /** Read a job page to fill in the form. Nothing is saved. */
 export async function readListing(link: string): Promise<{ listing?: Listing; error?: string }> {
   try {
-    const parsed = safeHttpUrl(link.trim());
-    if (!parsed) return { error: "Paste a link that starts with https://." };
+    const parsed = webAddress(link);
+    if (!parsed) {
+      return { error: "That isn't a link to a web page. Copy it from your browser's address bar." };
+    }
     return {
       listing: await unwrap(
         api.POST("/api/applications/read-listing", { body: { url: parsed.toString() } }),

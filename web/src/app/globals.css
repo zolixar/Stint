@@ -66,6 +66,7 @@
   --ring-rim: #ffffffd9;
   --ring-hub-top: #fff;
   --ring-hub-bottom: #eef3fa;
+  --ring-hub-shadow: 0 6px 18px -6px #1f202526;
 
   /* Shadows */
   --lift-card: 0 1px 2px #1f20250a, 0 6px 20px -10px #1f20251a;
@@ -155,6 +156,7 @@
   --ring-rim: #ffffff38;
   --ring-hub-top: #252c42;
   --ring-hub-bottom: #151928;
+  --ring-hub-shadow: 0 6px 18px -6px #00000080;
 
   --lift-card: 0 2px 6px #00000033, 0 8px 24px -10px #00000059;
   --lift-float: 0 6px 24px #00000073;
@@ -519,6 +521,15 @@
     transform: scale(0.97);
     transition-duration: 0.16s;
   }
+  /* Without motion a button only changes colour. */
+  @media (prefers-reduced-motion: reduce) {
+    :is(.btn, .icon-button, a.capsule, button.capsule):is(:hover, :active):not(:disabled) {
+      transform: none;
+    }
+    .btn-primary::after {
+      display: none;
+    }
+  }
   @media (pointer: coarse) {
     :is(.btn, .capsule, .icon-button, .nav-row) {
       min-height: 2.75rem;
@@ -797,8 +808,8 @@
     font-variant-numeric: tabular-nums;
     color: var(--ink);
   }
-  /* In the header of a page it lies on the canvas. */
-  header .chip:not([class*="chip-"]) {
+  /* On the canvas or the sky its own colour would hardly show. */
+  :is(header, .sky) .chip:not([class*="chip-"]) {
     background: var(--paper);
   }
   /* How something stands. An icon and words say it too. */
@@ -875,7 +886,7 @@
     box-shadow:
       inset 0 1px 0 var(--ring-rim),
       var(--glass-glow),
-      0 6px 18px -6px #1f202526;
+      var(--ring-hub-shadow);
     font-size: 1.25rem;
     font-weight: 600;
     letter-spacing: -0.025em;

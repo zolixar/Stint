@@ -49,7 +49,7 @@ async function AnalyticsView({
             <Link
               key={r.label}
               href={r.days ? `/analytics?days=${r.days}` : "/analytics"}
-              aria-current={r.days === days ? "true" : undefined}
+              aria-current={r.days === days ? "page" : undefined}
             >
               {r.label}
             </Link>
@@ -253,13 +253,12 @@ function Weeks({ data }: { data: Analytics }) {
           {weeks.map((w, idx) => {
             const label = formatDate(`${w.starts_on}T00:00`);
             const silent = w.sent - w.replied;
-            const bar = (n: number) => ({ height: `${(n / max) * PLOT_PX}px` });
+            // One of many would be thinner than its rounded corners.
+            const bar = (n: number) => ({ height: `${Math.max(4, (n / max) * PLOT_PX)}px` });
+            // Wider than a column, so the two at each end would be cut off by the edge.
+            const edge = weeks.length > 3 ? 1 : 0;
             const alignTip =
-              idx === 0
-                ? "left-0"
-                : idx === weeks.length - 1
-                  ? "right-0"
-                  : "left-1/2 -translate-x-1/2";
+              idx <= edge ? "left-0" : idx >= weeks.length - 1 - edge ? "right-0" : "left-1/2 -translate-x-1/2";
             return (
               <li
                 key={w.starts_on}

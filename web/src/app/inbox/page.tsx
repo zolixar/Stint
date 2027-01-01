@@ -180,7 +180,7 @@ function Account({ account: a }: { account: EmailAccount }) {
         {a.error ? (
           <p className="mt-1 text-sm text-alert">{a.error}</p>
         ) : a.connected ? (
-          <p className="mt-1 text-sm text-ink-muted">
+          <p className="mt-1 text-sm text-ink-muted tabular">
             Reading <strong className="font-medium text-ink">{a.account}</strong>
             {a.last_sync_at ? `, last checked ${formatTime(a.last_sync_at)}` : ", not checked yet"}.
           </p>

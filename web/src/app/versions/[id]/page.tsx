@@ -83,7 +83,7 @@ async function VersionView({
           )
         }
       >
-        <p>
+        <p className="tabular">
           {application && `${application.role}. `}
           Made on {formatDate(version.created_at)} from{" "}
           <Link href={`/resumes/${version.master_id}`} className="link">

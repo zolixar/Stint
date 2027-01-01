@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Chip } from "@/components/chip";
 import type { ATSReport, EngineResult, Flag } from "@/lib/api/types";
 import { formatTime, plural } from "@/lib/format";
+import { keywordPattern } from "@/lib/keywords";
 
 /*
  * What real programs read from the PDF. No scores: the text each one gets, the checks run
@@ -21,36 +22,6 @@ const SEVERITY_LABEL: Record<Flag["severity"], string> = {
   warning: "Check",
   info: "Note",
 };
-const CASE_SENSITIVE_TERMS = new Set([
-  "rest",
-  "rag",
-  "go",
-  "c",
-  "r",
-  "s3",
-  "ai",
-  "ci",
-  "ml",
-  "qa",
-  "ui",
-  "ux",
-  "os",
-  "db",
-  "io",
-  "vm",
-  "ip",
-  "id",
-  "pr",
-  "pm",
-  "bi",
-  "vr",
-  "ar",
-  "xr",
-]);
-
-function needsExactCase(term: string): boolean {
-  return CASE_SENSITIVE_TERMS.has(term.toLowerCase()) || (term.length <= 2 && /^[a-z]+$/i.test(term));
-}
 
 export function AtsInspector({ report }: { report: ATSReport }) {
   const ok = report.engines.filter((e) => e.status === "ok");
@@ -162,7 +133,7 @@ function EngineMatrix({ engines }: { engines: EngineResult[] }) {
             {b.checks
               .filter((c) => c.level === "missing")
               .map((c) => (
-                <span key={c.id} className="block text-xs text-alert" title={c.text}>
+                <span key={c.id} className="block text-xs text-alert tabular" title={c.text}>
                   {Math.round(c.best_overlap * 100)}% of “{c.text.split(" ").slice(0, 5).join(" ")}…”
                 </span>
               ))}
@@ -176,7 +147,7 @@ function EngineMatrix({ engines }: { engines: EngineResult[] }) {
         e.reading_order!.in_order ? (
           <span className="text-ink">Same as your resume</span>
         ) : (
-          <span className="text-alert">
+          <span className="text-alert tabular">
             {plural(e.reading_order!.out_of_order_ids.length, "bullet")} out of order
           </span>
         ),
@@ -186,7 +157,7 @@ function EngineMatrix({ engines }: { engines: EngineResult[] }) {
       cell: (e) => {
         const bad = e.contact.filter((c) => c.level !== "exact");
         return bad.length === 0 ? (
-          `All ${e.contact.length} readable`
+          <span className="tabular">All {e.contact.length} readable</span>
         ) : (
           <>
             {bad.map((c) => (
@@ -204,7 +175,7 @@ function EngineMatrix({ engines }: { engines: EngineResult[] }) {
         e.glyph_issues.length === 0 ? (
           "None"
         ) : (
-          <span className="text-alert">
+          <span className="text-alert tabular">
             {e.glyph_issues.map((g) => `${g.count} ${g.kind.replaceAll("_", " ")}`).join(", ")}
           </span>
         ),
@@ -332,13 +303,10 @@ function Keywords({ engines }: { engines: EngineResult[] }) {
 export function highlightKeywords(raw: string, terms: string[]): ReactNode[] {
   if (terms.length === 0) return [raw];
   const sorted = [...new Set(terms)].sort((a, b) => b.length - a.length);
-  const escape = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
   const spans: { start: number; end: number }[] = [];
   for (const term of sorted) {
-    const flags = needsExactCase(term) ? "g" : "gi";
-    const re = new RegExp(`(?<![\\w+#.])${escape(term)}(?![\\w+#])`, flags);
-    for (const m of raw.matchAll(re)) {
+    for (const m of raw.matchAll(keywordPattern(term, "g"))) {
       if (m.index !== undefined) spans.push({ start: m.index, end: m.index + m[0].length });
     }
   }

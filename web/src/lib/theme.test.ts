@@ -1,13 +1,31 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
-import { ACCENTS, ACCENT_KEY, APPEARANCE_KEY, THEME_SCRIPT, nextAppearance, toAccent, toAppearance } from "./theme";
+import {
+  ACCENTS,
+  ACCENT_KEY,
+  APPEARANCE_KEY,
+  THEME_COLOR,
+  THEME_SCRIPT,
+  nextAppearance,
+  toAccent,
+  toAppearance,
+} from "./theme";
 
 /** What the script in <head> puts on the page, for the saved choices and what the computer prefers. */
 function first(saved: Record<string, string>, prefersDark: boolean) {
-  const document = { documentElement: { dataset: { theme: "light" } as Record<string, string> } };
+  const added: { name?: string; content?: string }[] = [];
+  const document = {
+    documentElement: { dataset: { theme: "light" } as Record<string, string> },
+    createElement: () => ({}),
+    head: { append: (element: object) => added.push(element) },
+  };
   const localStorage = { getItem: (key: string) => saved[key] ?? null };
   const matchMedia = () => ({ matches: prefersDark });
   new Function("document", "localStorage", "matchMedia", THEME_SCRIPT)(document, localStorage, matchMedia);
+  const content = THEME_COLOR[document.documentElement.dataset.theme as "light" | "dark"];
+  expect(added).toEqual([{ name: "theme-color", content }]);
   return document.documentElement.dataset;
 }
 
@@ -30,6 +48,12 @@ describe("theme", () => {
   it("follows the computer when asked to", () => {
     expect(firstTheme("auto", true)).toBe("dark");
     expect(firstTheme("auto", false)).toBe("light");
+  });
+
+  it("gives the browser's bars the colour of the page", () => {
+    const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+    const canvas = [...css.matchAll(/^ {2}--canvas-app: (#\w+);/gm)].map(([, color]) => color);
+    expect(canvas).toEqual([THEME_COLOR.light, THEME_COLOR.dark]);
   });
 
   it("steps through light, dark and system", () => {

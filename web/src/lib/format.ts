@@ -67,6 +67,14 @@ export function parsePositiveInt(raw: string): number | null {
   return Number.isSafeInteger(n) && n > 0 ? n : null;
 }
 
+/** The web page that someone typed or pasted, also without the "https://". Null if it isn't one. */
+export function webAddress(raw: string): URL | null {
+  const value = raw.trim();
+  if (/^[a-z][a-z\d+.-]*:\/\//i.test(value)) return safeHttpUrl(value);
+  const parsed = safeHttpUrl(`https://${value}`);
+  return parsed && parsed.hostname.includes(".") && !parsed.username ? parsed : null;
+}
+
 /** Parse an http(s) URL safely so invalid strings or javascript: links never crash or execute. */
 export function safeHttpUrl(raw: string | null | undefined): URL | null {
   if (!raw) return null;

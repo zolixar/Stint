@@ -3,7 +3,7 @@ import { Suspense } from "react";
 
 import { ListingForm } from "@/components/listing-form";
 import { PageHeader } from "@/components/page-header";
-import { safeHttpUrl } from "@/lib/format";
+import { webAddress } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Add a job" };
 
@@ -20,6 +20,6 @@ export default function NewApplicationPage({ searchParams }: PageProps<"/applica
 
 async function Form({ searchParams }: { searchParams: PageProps<"/applications/new">["searchParams"] }) {
   const { link } = await searchParams;
-  const given = typeof link === "string" ? (safeHttpUrl(link)?.toString() ?? "") : "";
+  const given = typeof link === "string" ? (webAddress(link)?.toString() ?? link) : "";
   return <ListingForm key={given} link={given} />;
 }

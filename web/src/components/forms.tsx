@@ -223,7 +223,7 @@ export function StatusSelect({
   };
 
   return (
-    <div>
+    <div className="min-w-0">
       <div className="flex items-center gap-2">
         {heading && (
           <label className="text-label font-medium text-ink-muted" htmlFor={id}>
@@ -238,7 +238,7 @@ export function StatusSelect({
           disabled={pending}
           aria-busy={pending}
           onChange={(e) => onChange(e.target.value as ApplicationStatus)}
-          className="capsule"
+          className="capsule max-w-full"
         >
           {STATUSES.map((s) => (
             <option key={s} value={s}>

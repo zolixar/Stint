@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Edit resume" };
 
 export default function EditResumePage({ params }: PageProps<"/resumes/[id]/edit">) {
   return (
-    <Suspense fallback={<p className="text-ink-muted">Loading resume…</p>}>
+    <Suspense fallback={<p className="text-sm text-ink-muted">Loading resume…</p>}>
       <Edit params={params} />
     </Suspense>
   );

@@ -34,6 +34,17 @@ import {
 
 type Errors = ReadonlyMap<string, string>;
 
+const draftKey = (masterId?: number) => `stint-draft:${masterId ?? "new"}`;
+
+/** Drops what an editor kept in this browser in case you leave. */
+export function forgetDraft(masterId?: number) {
+  try {
+    sessionStorage.removeItem(draftKey(masterId));
+  } catch {
+    // Private mode: nothing was kept either.
+  }
+}
+
 /**
  * The full resume as a form, beside the page it makes. What still has to change is marked in
  * place: right away for an imported resume, after the first try to save for one typed in.
@@ -62,7 +73,7 @@ export function ResumeEditor({
   children?: ReactNode;
 }) {
   const router = useRouter();
-  const storageKey = `stint-draft:${masterId ?? "new"}`;
+  const storageKey = draftKey(masterId);
   const [draft, setDraft] = useState(initial);
   const [undo, setUndo] = useState<{ draft: Draft; what: string } | null>(null);
   const [checking, setChecking] = useState(checkNow);
@@ -84,8 +95,10 @@ export function ResumeEditor({
 
   const dirty = draft !== initial || title !== name;
 
-  // Offer to restore an unsaved sessionStorage draft from earlier on this route.
+  // Offer to restore an unsaved sessionStorage draft from earlier on this route. Not over a file
+  // that was just opened: that is the newer one.
   useEffect(() => {
+    if (checkNow) return;
     try {
       const raw = sessionStorage.getItem(storageKey);
       if (!raw) return;
@@ -98,7 +111,7 @@ export function ResumeEditor({
     } catch {
       // Ignore corrupt storage entries.
     }
-  }, [storageKey]);
+  }, [checkNow, storageKey]);
 
   // Keep a lightweight local copy while dirty so accidental reloads/closes don't lose typing.
   useEffect(() => {
@@ -109,6 +122,15 @@ export function ResumeEditor({
       // Quota or private mode.
     }
   }, [dirty, draft, title, storageKey]);
+
+  /** The draft is saved, or thrown away on purpose. This page can come back from Next's memory. */
+  const startOver = () => {
+    forgetDraft(masterId);
+    setDraft(initial);
+    setTitle(name);
+    setUndo(null);
+    setSavedDraft(null);
+  };
 
   useEffect(() => {
     onDirty?.(dirty);
@@ -227,17 +249,14 @@ export function ResumeEditor({
         }
         // Written out only now: doing it for every key you press would slow down the typing.
         if (json.current) json.current.value = JSON.stringify(toResume(draft));
-        try {
-          sessionStorage.removeItem(storageKey);
-        } catch {
-          // Ignore storage restrictions.
-        }
-        setSavedDraft(null);
         setPendingNav(null);
         return true;
       }}
       statusInBar
-      onReset={onReset}
+      onReset={() => {
+        startOver(); // only now is it saved: until then the copy in this browser is the only one
+        onReset?.();
+      }}
       aria-label="Resume"
       className="mt-8"
     >
@@ -268,9 +287,7 @@ export function ResumeEditor({
               type="button"
               className="btn"
               onClick={() => {
-                try {
-                  sessionStorage.removeItem(storageKey);
-                } catch {}
+                forgetDraft(masterId);
                 setSavedDraft(null);
               }}
             >
@@ -535,9 +552,7 @@ export function ResumeEditor({
                 className="link text-alert"
                 onClick={() => {
                   const href = pendingNav;
-                  try {
-                    sessionStorage.removeItem(storageKey);
-                  } catch {}
+                  startOver();
                   setPendingNav(null);
                   router.push(href);
                 }}
@@ -934,7 +949,7 @@ function MonthField({
           onChange={(e) => say(e.target.value.replace(/\D/g, ""), month)}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${id}-note` : undefined}
-          className="field w-20"
+          className="field w-20 tabular"
         />
       </div>
       {error && (

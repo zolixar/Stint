@@ -234,10 +234,10 @@ function Versions({ versions }: { versions: Version[] }) {
     <ul className="divide-y divide-hairline">
       {versions.map((v) => (
         <li key={v.id} className="py-3 first:pt-0 last:pb-0">
-          <Link href={`/versions/${v.id}`} className="text-sm font-semibold text-ink no-underline hover:underline">
+          <Link href={`/versions/${v.id}`} className="text-sm font-semibold text-ink no-underline tabular hover:underline">
             Version from {formatDate(v.created_at)}
           </Link>
-          <p className="mt-0.5 text-xs text-ink-muted">{describeDiff(v.diff_stats)}.</p>
+          <p className="mt-0.5 text-xs text-ink-muted tabular">{describeDiff(v.diff_stats)}.</p>
           {!v.pdf_sha256 ? (
             <p className="mt-1.5">
               <Chip mark="attention">PDF not built</Chip>
@@ -289,7 +289,7 @@ function Listing({ application: a, copies, now }: { application: Application; co
       )}
       <ActionForm action={snapshotListing} className="space-y-2.5" aria-label="Check the listing">
         <input type="hidden" name="application_id" value={a.id} />
-        {!a.job_url && <TextField label="Link to the listing" name="url" type="url" required placeholder="https://" />}
+        {!a.job_url && <TextField label="Link to the listing" name="url" inputMode="url" required placeholder="https://" />}
         <SubmitButton quiet pending="Opening the page…">
           {latest ? "Check it again" : "Save a copy of the page"}
         </SubmitButton>
@@ -341,7 +341,7 @@ function EditDetails({ application: a }: { application: Application }) {
           key={`link ${a.job_url}`}
           label="Link to the listing"
           name="job_url"
-          type="url"
+          inputMode="url"
           defaultValue={a.job_url ?? ""}
           placeholder="https://"
           className="sm:col-span-2"

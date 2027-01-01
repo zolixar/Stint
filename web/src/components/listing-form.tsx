@@ -8,7 +8,7 @@ import { createApplication, readListing } from "@/app/actions";
 import { AreaField, SelectField, TextField } from "@/components/fields";
 import { ActionForm, FormError, SubmitButton } from "@/components/forms";
 import { STATUS_LABEL, STATUSES } from "@/lib/api/types";
-import { listJoin, safeHttpUrl } from "@/lib/format";
+import { listJoin, webAddress } from "@/lib/format";
 
 /** On the first-run guide: a link is all it takes to start. */
 export function LinkStart() {
@@ -29,7 +29,7 @@ export function LinkStart() {
         <input
           id={id}
           name="link"
-          type="url"
+          inputMode="url"
           required
           placeholder="https://"
           autoComplete="off"
@@ -79,7 +79,7 @@ export function ListingForm({ link: given }: { link: string }) {
         !found.role && "the role",
         !found.description && "the description",
       ].filter((m): m is string => Boolean(m));
-      const site = safeHttpUrl(link)?.hostname.replace(/^www\./, "") ?? "the page";
+      const site = webAddress(link)?.hostname.replace(/^www\./, "") ?? "the page";
       setNote(
         missing.length
           ? `Read from ${site}, which doesn't say ${listJoin(missing)} clearly. Add that yourself.`
@@ -115,14 +115,14 @@ export function ListingForm({ link: given }: { link: string }) {
           <TextField
             label="Link to the listing"
             name="job_url"
-            type="url"
+            inputMode="url"
             placeholder="https://"
             value={link}
             onChange={(e) => setLink(e.target.value)}
             onKeyDown={(e) => {
               if (e.key !== "Enter" || !link.trim()) return;
-              e.preventDefault();
-              read();
+              e.preventDefault(); // or it would add the job before the page is read
+              if (!reading) read();
             }}
             className="min-w-0 flex-1 basis-72"
           />
