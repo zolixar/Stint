@@ -4,7 +4,7 @@ import { Suspense } from "react";
 
 import { removePhone, setPhoneAccess } from "@/app/actions";
 import { Chip } from "@/components/chip";
-import { ActionForm, SubmitButton } from "@/components/forms";
+import { ActionForm, ConfirmDeleteForm, SubmitButton } from "@/components/forms";
 import { PageHeader } from "@/components/page-header";
 import { PhonePairing } from "@/components/phone-pairing";
 import { api, unwrap } from "@/lib/api/client";
@@ -16,8 +16,8 @@ export default function PhonePage() {
   return (
     <div className="max-w-3xl">
       <PageHeader title="Phone">
-        Have the PDF you sent and the job description on your iPhone, with follow-up reminders. It all
-        works without a connection and catches up when you&apos;re back on this Mac&apos;s Wi-Fi.
+        Have each job&apos;s PDF and description on your iPhone, with follow-up reminders. It all works without a
+        connection and catches up when you&apos;re back on this Mac&apos;s Wi-Fi.
       </PageHeader>
       <Suspense fallback={<p className="mt-8 text-sm text-ink-muted">Checking phone access…</p>}>
         <PhoneView />
@@ -31,10 +31,10 @@ async function PhoneView() {
   const access = await unwrap(api.GET("/api/mobile"));
 
   return (
-    <div className="mt-8 space-y-6">
+    <div className="mt-6 space-y-6">
       <section
         aria-labelledby="access"
-        className="card p-6"
+        className="card p-5 sm:p-6"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="access" className="title-card">
@@ -67,65 +67,71 @@ async function PhoneView() {
             {access.error}
           </p>
         )}
-        <div className="mt-5 flex flex-wrap gap-2">
-          {!access.running && (
-            <ActionForm action={setPhoneAccess} aria-label="Turn on phone access">
-              <input type="hidden" name="enabled" value="true" />
-              <SubmitButton pending="Turning on…">
-                {access.enabled ? "Try again" : "Turn on phone access"}
-              </SubmitButton>
-            </ActionForm>
-          )}
-          {(access.running || access.enabled) && (
-            <ActionForm action={setPhoneAccess} aria-label="Turn off phone access">
-              <input type="hidden" name="enabled" value="false" />
-              <SubmitButton quiet pending="Turning off…">
-                Turn off phone access
-              </SubmitButton>
-            </ActionForm>
-          )}
-        </div>
+        {access.running ? (
+          <PhonePairing devices={access.devices.map(({ id, name }) => ({ id, name }))} />
+        ) : (
+          <ActionForm action={setPhoneAccess} aria-label="Turn on phone access" className="mt-5">
+            <input type="hidden" name="enabled" value="true" />
+            <SubmitButton pending="Turning on…">
+              {access.enabled ? "Try again" : "Turn on phone access"}
+            </SubmitButton>
+          </ActionForm>
+        )}
       </section>
 
       {(access.running || access.devices.length > 0) && (
-        <section aria-labelledby="phones" className="card p-6">
-          <div className="flex items-center justify-between gap-2">
-            <h2 id="phones" className="title-card">
-              Paired phones
-            </h2>
-            <span className="chip">{access.devices.length}</span>
-          </div>
+        <section aria-labelledby="phones" className="card p-5 sm:p-6">
+          <h2 id="phones" className="title-section tabular">
+            Paired phones ({access.devices.length})
+          </h2>
           {access.devices.length === 0 ? (
             <p className="mt-2 text-sm text-ink-muted">No phone is paired yet.</p>
           ) : (
-            <ul className="mt-4 divide-y divide-hairline">
+            <ul className="mt-3 divide-y divide-hairline">
               {access.devices.map((d) => (
                 <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 py-3.5 first:pt-0 last:pb-0">
-                  <div>
-                    <p className="font-semibold text-ink">{d.name}</p>
+                  <div className="min-w-0">
+                    <p className="font-semibold break-words text-ink">{d.name}</p>
                     <p className="mt-0.5 text-xs text-ink-muted tabular">
                       Paired {formatDate(d.created_at)},{" "}
                       {d.last_seen_at ? `last synced ${formatTime(d.last_seen_at)}` : "not synced yet"}
                     </p>
                   </div>
-                  <ActionForm action={removePhone}>
-                    <input type="hidden" name="device_id" value={d.id} />
-                    <SubmitButton quiet danger pending="Removing…">
-                      Remove<span className="sr-only"> {d.name}</span>
-                    </SubmitButton>
-                  </ActionForm>
+                  <ConfirmDeleteForm
+                    action={removePhone}
+                    hiddenName="device_id"
+                    hiddenValue={d.id}
+                    consequence={
+                      <p>
+                        <strong className="font-semibold">Remove {d.name}?</strong> Sync stops now. Downloaded files stay
+                        on that iPhone until it reconnects.
+                      </p>
+                    }
+                    label={
+                      <>
+                        Remove<span className="sr-only"> {d.name}</span>
+                      </>
+                    }
+                    confirmLabel="Remove"
+                    pending="Removing…"
+                  />
                 </li>
               ))}
             </ul>
           )}
-          {access.devices.length > 0 && (
-            <p className="mt-3 max-w-prose text-xs text-ink-muted">
-              A removed phone is cut off right away, and erases its copies the next time it reaches
-              this Mac. Until then, what it already downloaded stays on it.
-            </p>
-          )}
-          {access.running && <PhonePairing devices={access.devices.map(({ id, name }) => ({ id, name }))} />}
         </section>
+      )}
+
+      {(access.running || access.enabled) && (
+        <ActionForm action={setPhoneAccess} aria-label="Turn off phone access">
+          <input type="hidden" name="enabled" value="false" />
+          <p className="mb-3 max-w-prose text-sm text-ink-muted">
+            Turning it off stops every phone from syncing. They stay paired, and keep what they have.
+          </p>
+          <SubmitButton quiet pending="Turning off…">
+            Turn off phone access
+          </SubmitButton>
+        </ActionForm>
       )}
     </div>
   );

@@ -42,6 +42,19 @@ export function Proof({
   };
 
   return (
+    <>
+    <details className="mb-3 text-sm text-ink-muted">
+      <summary className="w-fit cursor-pointer font-medium">What the marks mean</summary>
+      <ul className="mt-2 space-y-1">
+        <li>
+          <del className="mark-del">Red and crossed out</del>: in your full resume, left out here.
+        </li>
+        <li>
+          <ins className="mark-ins">Green and underlined</ins>: wording that is new here.
+        </li>
+        <li>The notes say what moved, and from where.</li>
+      </ul>
+    </details>
     <ProofDiff
       ref={paper}
       diff={diff}
@@ -76,5 +89,6 @@ export function Proof({
         )
       }
     />
+    </>
   );
 }

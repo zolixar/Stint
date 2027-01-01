@@ -3,22 +3,13 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
-import { EnergyBar } from "@/components/charts";
-import { Chip } from "@/components/chip";
+import { Mark } from "@/components/chip";
 import { FirstRun } from "@/components/first-run";
 import { PageHeader } from "@/components/page-header";
 import { PipelineList } from "@/components/pipeline-list";
 import { api, getWorkspace, unwrap } from "@/lib/api/client";
-import {
-  CLOSED_STATUSES,
-  STAGE_COLOR,
-  STATUS_LABEL,
-  STATUSES,
-  groupByStatus,
-  type Application,
-  type ApplicationStatus,
-} from "@/lib/api/types";
-import { dayDelta, relativeDays } from "@/lib/format";
+import { CLOSED_STATUSES, type Application } from "@/lib/api/types";
+import { needsAttention, type Need } from "@/lib/attention";
 
 export const metadata: Metadata = { title: "Applications" };
 
@@ -46,7 +37,14 @@ async function Home() {
   return (
     <>
       <PageHeader
-        title="Applications"
+        title={
+          <>
+            Applications{" "}
+            {applications.length > 0 && (
+              <span className="text-xl font-medium text-ink-muted tabular">{applications.length}</span>
+            )}
+          </>
+        }
         actions={
           <Link href="/applications/new" className={starting ? "btn" : "btn btn-primary"}>
             Add a job
@@ -62,7 +60,6 @@ async function Home() {
         </div>
       ) : (
         <>
-          <StageStrip byStatus={groupByStatus(applications)} total={applications.length} />
           <Attention applications={applications} now={now} />
           <PipelineList
             applications={applications}
@@ -84,118 +81,53 @@ function toStartWith(applications: Application[]): Application | undefined {
   );
 }
 
-/** How many applications each stage has, in the colour of the stage. */
-function StageStrip({
-  byStatus,
-  total,
-}: {
-  byStatus: Map<ApplicationStatus, Application[]>;
-  total: number;
-}) {
+const AT_FIRST = 3;
+
+/** What to look at today, from every application whatever the list below is narrowed to. */
+function Attention({ applications, now }: { applications: Application[]; now: Date }) {
+  const needs = needsAttention(applications, now);
+  if (needs.length === 0) return null;
+  const more = needs.slice(AT_FIRST);
   return (
-    <section aria-label="Applications by stage" className="card mt-7 p-5">
-      <div className="mb-4 flex items-center justify-between gap-2">
-        <p className="group-label">Pipeline breakdown</p>
-        <span className="chip">{total} total</span>
-      </div>
-      <ol className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 xl:grid-cols-7">
-        {STATUSES.map((s) => {
-          const count = byStatus.get(s)!.length;
-          const color = STAGE_COLOR[s];
-          const inner = (
-            <div className="rounded-row bg-surface p-3 group-hover:bg-selection">
-              <div className="flex items-center justify-between gap-1.5">
-                <span className="truncate text-xs font-medium text-ink-muted" title={STATUS_LABEL[s]}>
-                  {STATUS_LABEL[s]}
-                </span>
-                <span
-                  aria-hidden
-                  className="stage-dot size-2 shrink-0 rounded-full"
-                  style={{ background: count > 0 ? color : "var(--selection)" }}
-                />
-              </div>
-              <span className={`figure mt-2.5 mb-3 block ${count ? "text-ink" : "text-ink-muted"}`}>{count}</span>
-              <EnergyBar share={total > 0 ? count / total : 0} color={color} />
-            </div>
-          );
-          return (
-            <li key={s} className="min-w-0">
-              {count > 0 ? (
-                <a
-                  href={`#stage-${s}`}
-                  className="group block no-underline"
-                  aria-label={`${STATUS_LABEL[s]}: ${count}`}
-                >
-                  {inner}
-                </a>
-              ) : (
-                <div className="block">{inner}</div>
-              )}
-            </li>
-          );
-        })}
-      </ol>
+    <section aria-labelledby="attention" className="card mt-5 px-5 py-4">
+      <h2 id="attention" className="title-section tabular">
+        Needs attention <span className="text-sm font-medium text-ink-muted">{needs.length}</span>
+      </h2>
+      <Needs of={needs.slice(0, AT_FIRST)} />
+      {more.length > 0 && (
+        <details className="group/more border-t border-hairline pt-2.5">
+          <summary className="link w-fit cursor-pointer text-sm tabular">
+            <span className="group-open/more:hidden">Show {more.length} more</span>
+            <span className="hidden group-open/more:inline">Show fewer</span>
+          </summary>
+          <Needs of={more} />
+        </details>
+      )}
     </section>
   );
 }
 
-function Attention({ applications, now }: { applications: Application[]; now: Date }) {
-  const open = applications.filter((a) => !CLOSED_STATUSES.has(a.status));
-  const followUps = open
-    .filter((a) => a.next_follow_up_at && dayDelta(a.next_follow_up_at, now) <= 1)
-    .sort((a, b) => a.next_follow_up_at!.localeCompare(b.next_follow_up_at!));
-  const stale = open.filter((a) => a.ghost.level !== "none");
-  if (followUps.length === 0 && stale.length === 0) return null;
-
+function Needs({ of }: { of: Need[] }) {
   return (
-    <section
-      aria-labelledby="attention"
-      className="card mt-5 p-5"
-    >
-      <div className="flex items-center gap-3">
-        <span className="tile">
-          <svg aria-hidden viewBox="0 0 24 24" className="size-4 fill-none stroke-current stroke-[2]">
-            <circle cx="12" cy="12" r="9" />
-            <path strokeLinecap="round" strokeLinejoin="round" d="M12 7.5v5l3 1.5" />
-          </svg>
-        </span>
-        <div>
-          <h2 id="attention" className="title-section">
-            Needs attention
-          </h2>
-          <p className="text-xs text-ink-muted">Follow-ups due and long-open listings</p>
-        </div>
-      </div>
-      <ul className="mt-4 divide-y divide-hairline">
-        {followUps.map((a) => {
-          const days = dayDelta(a.next_follow_up_at!, now);
-          return (
-            <li key={`f${a.id}`} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
-              <Link href={`/applications/${a.id}`} className="font-semibold text-ink no-underline hover:underline">
-                {a.company}
-              </Link>
-              <Chip mark={days < 0 ? "attention" : "soon"}>
-                {days < 0
-                  ? `Follow-up was due ${relativeDays(a.next_follow_up_at, now)}`
-                  : `Follow up ${relativeDays(a.next_follow_up_at, now)}`}
-              </Chip>
-            </li>
-          );
-        })}
-        {stale.map((a) => (
-          <li key={`g${a.id}`} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
-            <Link href={`/applications/${a.id}`} className="font-semibold text-ink no-underline hover:underline">
-              {a.company}
-            </Link>
-            <Chip mark={a.ghost.level === "likely" ? "attention" : "soon"}>
-              {a.ghost.level === "likely"
-                ? "May not really be hiring"
-                : "Open for a while"}
-              : {a.ghost.reasons.join(", ")}
-            </Chip>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <ul className="mt-1 divide-y divide-hairline">
+      {of.map(({ application: a, due, listing }) => (
+        <li key={a.id} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-0.5 py-2.5 text-sm">
+          <Link href={`/applications/${a.id}`} className="hit min-w-0 break-words text-ink no-underline hover:underline">
+            <strong className="font-semibold">{a.company}</strong>, {a.role}
+          </Link>
+          <span className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5 tabular text-ink-muted">
+            {listing && <span className="first-letter:uppercase">{listing}</span>}
+            {due && (
+              <span className={`inline-flex items-center gap-1.5 ${due.late ? "font-semibold text-alert" : "text-ink"}`}>
+                <Mark name={due.late ? "attention" : "soon"} />
+                <span>
+                  Follow up: {due.label} <span className="font-normal text-ink-muted">({due.date})</span>
+                </span>
+              </span>
+            )}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }

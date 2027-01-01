@@ -3,7 +3,6 @@
 import { useEffect, useId, useRef, useState, useTransition, type DragEvent } from "react";
 
 import { createMaster, readResumePdf } from "@/app/actions";
-import { Chip } from "@/components/chip";
 import { FormError } from "@/components/forms";
 import { PageHeader } from "@/components/page-header";
 import { forgetDraft, ResumeEditor } from "@/components/resume-editor";
@@ -25,6 +24,8 @@ export function NewResume({ blank, back }: { blank: boolean; back: { href: strin
   const [leaving, setLeaving] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const hint = useId();
+  /** Counts what was opened. A file that is read late may not replace what you started meanwhile. */
+  const turn = useRef(0);
 
   useEffect(() => {
     const stay = (e: Event) => e.preventDefault();
@@ -37,6 +38,7 @@ export function NewResume({ blank, back }: { blank: boolean; back: { href: strin
   }, []);
 
   const show = (next: Opened | null) => {
+    turn.current++;
     setOpened(next);
     setError(null);
     setDirty(false);
@@ -46,6 +48,8 @@ export function NewResume({ blank, back }: { blank: boolean; back: { href: strin
   const open = (file: File | undefined) => {
     if (!file) return;
     setError(null);
+    const mine = ++turn.current;
+    const late = () => turn.current !== mine;
     start(async () => {
       const json = /\.json$/i.test(file.name);
       if (file.size > MAX_BYTES) {
@@ -58,9 +62,10 @@ export function NewResume({ blank, back }: { blank: boolean; back: { href: strin
       }
       if (json) {
         try {
-          show({ draft: toDraft(JSON.parse(await file.text())), file: file.name, unplaced: [] });
+          const draft = toDraft(JSON.parse(await file.text()));
+          if (!late()) show({ draft, file: file.name, unplaced: [] });
         } catch {
-          setError("This .json file is damaged. Save it from Stint again, or import a PDF.");
+          if (!late()) setError("This .json file is damaged. Save it from Stint again, or import a PDF.");
         }
         return;
       }
@@ -73,6 +78,7 @@ export function NewResume({ blank, back }: { blank: boolean; back: { href: strin
       const form = new FormData();
       form.set("file", file);
       const res = await readResumePdf(form);
+      if (late()) return;
       if (res.draft) {
         show({ draft: toDraft(res.draft.resume), file: file.name, unplaced: res.draft.unplaced });
       } else {
@@ -132,9 +138,8 @@ export function NewResume({ blank, back }: { blank: boolean; back: { href: strin
           onReset={() => show(null)}
           onDirty={setDirty}
           onEdit={() => setLeaving(false)}
-        >
-          {opened.unplaced.length > 0 && <Unplaced lines={opened.unplaced} />}
-        </ResumeEditor>
+          unplaced={opened.unplaced}
+        />
       </>
     );
   }
@@ -151,7 +156,7 @@ export function NewResume({ blank, back }: { blank: boolean; back: { href: strin
         Your full resume holds everything you&apos;ve done. Stint makes a shorter, better matched version
         from it for each job, so more is better here.
       </PageHeader>
-      <div className={"card mt-8 p-5"}>
+      <div className="card mt-6 p-5">
         <div
           onDragOver={(e) => {
             e.preventDefault();
@@ -161,7 +166,7 @@ export function NewResume({ blank, back }: { blank: boolean; back: { href: strin
             if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false);
           }}
           onDrop={onDrop}
-          className={`rounded-row border border-dashed border-control px-6 py-14 text-center ${
+          className={`rounded-row border border-dashed border-control px-6 py-10 text-center ${
             over ? "bg-selection" : "bg-surface"
           }`}
         >
@@ -175,7 +180,8 @@ export function NewResume({ blank, back }: { blank: boolean; back: { href: strin
               />
             </svg>
           </span>
-          <p className="title-card">Drop your resume here as a PDF</p>
+          <p className="title-card">Drop your resume here</p>
+          <p className="mt-1 text-sm text-ink-muted">PDF or Stint JSON · up to 10 MB</p>
           <p className="mt-4">
             <button
               type="button"
@@ -185,7 +191,7 @@ export function NewResume({ blank, back }: { blank: boolean; back: { href: strin
               aria-busy={reading}
               onClick={() => input.current?.click()}
             >
-              {reading ? "Reading your resume…" : "Choose a PDF"}
+              {reading ? "Reading your resume…" : "Choose a file"}
             </button>
           </p>
           <p id={hint} className="mt-4 text-xs text-ink-muted">
@@ -206,42 +212,9 @@ export function NewResume({ blank, back }: { blank: boolean; back: { href: strin
         </div>
       </div>
       {error && <FormError>{error}</FormError>}
-      <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <button
-          type="button"
-          className="btn"
-          onClick={() => show({ draft: blankDraft(), unplaced: [] })}
-        >
-          Type it in instead
-        </button>
-        <p className="text-sm text-ink-muted">A resume you saved from Stint as a .json file works too.</p>
-      </div>
-    </div>
-  );
-}
-
-function Unplaced({ lines }: { lines: string[] }) {
-  const [shown, setShown] = useState(true);
-  if (!shown) return null;
-  return (
-    <section aria-labelledby="unplaced" className="card mb-8 max-w-3xl p-5">
-      <div className="flex items-center gap-2">
-        <Chip mark="attention">Check</Chip>
-        <h2 id="unplaced" className="title-section">
-          Stint wasn&apos;t sure where these lines go
-        </h2>
-      </div>
-      <p className="mt-1 text-xs text-ink-muted">Copy what matters into a section below.</p>
-      <ul className="mt-3 space-y-1.5 text-sm text-ink">
-        {lines.map((line, i) => (
-          <li key={i} className="select-all rounded-tile bg-surface px-3 py-1.5">
-            {line}
-          </li>
-        ))}
-      </ul>
-      <button type="button" className="btn mt-4" onClick={() => setShown(false)}>
-        Done with these
+      <button type="button" className="btn mt-6" onClick={() => show({ draft: blankDraft(), unplaced: [] })}>
+        Type it in
       </button>
-    </section>
+    </div>
   );
 }

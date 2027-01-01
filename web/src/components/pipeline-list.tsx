@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { setApplicationStatus } from "@/app/actions";
 import { Mark } from "@/components/chip";
@@ -15,8 +15,14 @@ import {
   type Application,
   type ApplicationStatus,
 } from "@/lib/api/types";
-import { formatDate, relativeDays } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import { nextStep } from "@/lib/next-step";
+
+type Filter = { query: string; hideClosed: boolean; stage: ApplicationStatus | null };
+const ALL: Filter = { query: "", hideClosed: false, stage: null };
+
+/** What the list was narrowed to, for when you come back to it. Only in memory: it can name a company. */
+let kept = ALL;
 
 /** Every application by stage, each with the one thing it needs next. */
 export function PipelineList({
@@ -29,65 +35,132 @@ export function PipelineList({
   nowIso: string;
 }) {
   const filterId = useId();
-  const [query, setQuery] = useState("");
-  const [hideClosed, setHideClosed] = useState(false);
-  const now = new Date(nowIso);
-  const needle = query.trim().toLowerCase();
-  const matches = (text: string) => text.toLowerCase().includes(needle);
+  const list = useRef<HTMLDivElement>(null);
+  const [filter, setFilter] = useState(() => (typeof window === "undefined" ? ALL : kept));
+  const [moved, setMoved] = useState<{ id: number; text: string } | null>(null);
+  const narrow = (change: Partial<Filter>) => {
+    kept = { ...filter, ...change };
+    setFilter(kept);
+  };
 
+  const now = new Date(nowIso);
+  const needle = filter.query.trim().toLowerCase();
+  const matches = (text: string) => text.toLowerCase().includes(needle);
   const closedCount = applications.filter((a) => CLOSED_STATUSES.has(a.status)).length;
-  const filtered = applications.filter(
-    (a) =>
-      !(hideClosed && CLOSED_STATUSES.has(a.status)) &&
-      (matches(a.company) || matches(a.role) || matches(STATUS_LABEL[a.status])),
+  // The counts say what choosing a stage would show, so they follow everything but the stage.
+  const counted = groupByStatus(
+    applications.filter(
+      (a) =>
+        !(filter.hideClosed && CLOSED_STATUSES.has(a.status)) &&
+        (matches(a.company) || matches(a.role) || matches(STATUS_LABEL[a.status])),
+    ),
   );
-  const byStatus = groupByStatus(filtered);
+  const stages = STATUSES.filter((s) => !(filter.hideClosed && CLOSED_STATUSES.has(s)));
+  const shown = stages.filter((s) => counted.get(s)!.length > 0 && (filter.stage ?? s) === s);
+  const total = shown.reduce((n, s) => n + counted.get(s)!.length, 0);
+  const narrowed = needle !== "" || filter.hideClosed || filter.stage !== null;
+
+  // A job that changes stage moves to another group, which would lose the place of the keyboard.
+  useEffect(() => {
+    if (moved) list.current?.querySelector<HTMLSelectElement>(`[data-job="${moved.id}"] select`)?.focus();
+  }, [moved]);
 
   return (
-    <div className="mt-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-4">
+    <div ref={list} className="mt-6">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        <div className="min-w-0 flex-1 basis-56">
           <label className="sr-only" htmlFor={filterId}>
             Filter applications
           </label>
           <input
             id={filterId}
             type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            value={filter.query}
+            onChange={(e) => narrow({ query: e.target.value })}
             placeholder="Filter by company or role…"
-            className="search-field w-64 sm:w-72"
+            className="search-field w-full max-w-80"
           />
+        </div>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           {closedCount > 0 && (
             <button
               type="button"
               role="switch"
-              aria-checked={hideClosed}
-              onClick={() => setHideClosed((v) => !v)}
-              className="inline-flex cursor-pointer items-center gap-2.5 text-sm text-ink-muted hover:text-ink"
+              aria-checked={filter.hideClosed}
+              onClick={() =>
+                narrow({
+                  hideClosed: !filter.hideClosed,
+                  ...(filter.stage && CLOSED_STATUSES.has(filter.stage) && { stage: null }),
+                })
+              }
+              className="inline-flex min-h-8.5 cursor-pointer items-center gap-2.5 text-sm text-ink-muted hover:text-ink pointer-coarse:min-h-11"
             >
               <span className="switch" aria-hidden />
               <span className="font-medium">
-                Hide closed <span className="tabular text-ink-muted">({closedCount})</span>
+                Hide closed <span className="tabular">({closedCount})</span>
               </span>
             </button>
           )}
+          {narrowed && (
+            <button type="button" className="capsule" onClick={() => narrow(ALL)}>
+              Clear filters
+            </button>
+          )}
         </div>
-        {(needle || hideClosed) && (
-          <p className="chip">
-            Showing {filtered.length} of {applications.length}
-          </p>
-        )}
       </div>
 
-      {filtered.length === 0 ? (
-        <div className="card mt-6 p-8 text-center">
+      <div role="group" aria-label="Show one stage" className="mt-3 flex flex-wrap gap-1.5">
+        {stages.map((s) => {
+          const count = counted.get(s)!.length;
+          const chosen = filter.stage === s;
+          return (
+            <button
+              key={s}
+              type="button"
+              aria-pressed={chosen}
+              disabled={count === 0 && !chosen}
+              onClick={() => narrow({ stage: chosen ? null : s })}
+              className={`capsule tabular ${chosen ? "bg-selection ring-1 ring-control" : ""}`}
+            >
+              <span aria-hidden className="stage-dot size-2 rounded-full" style={{ background: STAGE_COLOR[s] }} />
+              {STATUS_LABEL[s]} <span className="text-ink-muted">{count}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <p role="status" className="sr-only">
+        {moved ? moved.text : narrowed ? `Showing ${total} of ${applications.length}` : ""}
+      </p>
+
+      {total === 0 ? (
+        <div className="card mt-4 p-8 text-center">
           <p className="text-ink-muted">No applications match.</p>
+          <button type="button" className="btn mt-4" onClick={() => narrow(ALL)}>
+            Clear filters
+          </button>
         </div>
       ) : (
-        <div className="mt-6 space-y-5">
-          {STATUSES.filter((s) => byStatus.get(s)!.length > 0).map((s) => (
-            <StageGroup key={s} status={s} rows={byStatus.get(s)!} hasResume={hasResume} now={now} />
+        <div className="card @container mt-4 px-5 pb-2">
+          {shown.map((s) => (
+            <section key={s} aria-labelledby={`stage-${s}`} className="border-t border-hairline first:border-0">
+              <h2 id={`stage-${s}`} className="group-label flex items-center gap-2 pt-4 pb-1 tabular">
+                <span aria-hidden className="stage-dot size-2 rounded-full" style={{ background: STAGE_COLOR[s] }} />
+                {STATUS_LABEL[s]}
+                <span className="font-medium">{counted.get(s)!.length}</span>
+              </h2>
+              <ul className="divide-y divide-hairline">
+                {counted.get(s)!.map((a) => (
+                  <Row
+                    key={a.id}
+                    application={a}
+                    hasResume={hasResume}
+                    now={now}
+                    onMoved={(to) => setMoved({ id: a.id, text: `${a.company}, ${a.role}: now ${STATUS_LABEL[to]}` })}
+                  />
+                ))}
+              </ul>
+            </section>
           ))}
         </div>
       )}
@@ -95,107 +168,64 @@ export function PipelineList({
   );
 }
 
-function StageGroup({
-  status,
-  rows,
+function Row({
+  application: a,
   hasResume,
   now,
+  onMoved,
 }: {
-  status: ApplicationStatus;
-  rows: Application[];
+  application: Application;
   hasResume: boolean;
   now: Date;
+  onMoved: (to: ApplicationStatus) => void;
 }) {
-  const closed = CLOSED_STATUSES.has(status);
-  const headingId = `stage-${status}`;
+  const next = nextStep(a, hasResume, now);
   return (
-    <section
-      aria-labelledby={headingId}
-      className={`card p-5 sm:p-6 ${closed ? "opacity-90" : ""}`}
+    <li
+      data-job={a.id}
+      className="grid items-center gap-x-5 gap-y-1.5 py-3 @2xl:grid-cols-[minmax(0,1fr)_12rem_6.5rem_11rem]"
     >
-      <div className="flex items-center justify-between gap-3 pb-3">
-        <h2 id={headingId} className="title-card flex scroll-mt-6 items-center gap-2.5">
-          <span
-            aria-hidden
-            className="stage-dot size-2.5 rounded-full"
-            style={{ background: STAGE_COLOR[status] }}
-          />
-          {STATUS_LABEL[status]}
-        </h2>
-        <span className="chip">{rows.length}</span>
+      <div className="min-w-0 break-words">
+        <Link href={`/applications/${a.id}`} className="hit text-base font-semibold text-ink no-underline hover:underline">
+          {a.company}
+        </Link>
+        <p className="text-sm text-ink-muted">
+          {a.role}
+          {a.sample && " · Sample"}
+        </p>
       </div>
-      <table className="w-full table-fixed border-collapse text-left">
-        <colgroup>
-          <col />
-          <col className="hidden w-28 xl:table-column" />
-          <col className="hidden w-48 lg:table-column" />
-          <col className="w-40" />
-        </colgroup>
-        <thead className="sr-only lg:not-sr-only">
-          <tr className="border-y border-hairline text-label text-ink-muted">
-            <th scope="col" className="py-2.5 pr-4 font-medium">
-              Company and role
-            </th>
-            <th scope="col" className="hidden py-2.5 pr-4 xl:table-cell">
-              Applied
-            </th>
-            <th scope="col" className="hidden py-2.5 pr-4 lg:table-cell">
-              Next step
-            </th>
-            <th scope="col" className="py-2.5 font-medium">
-              Stage
-            </th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-hairline">
-          {rows.map((a) => {
-            const next = nextStep(a, hasResume, now);
-            const step = next.step !== "closed" && (
-              <Link
-                href={next.href}
-                className={`link inline-flex items-center gap-1 text-label ${
-                  next.late ? "font-semibold" : next.step === "wait" ? "text-ink-muted" : "font-medium"
-                }`}
-              >
-                {next.late && <Mark name="attention" />}
-                {next.label}
-              </Link>
-            );
-            return (
-              <tr key={a.id} className="align-middle hover:bg-tint">
-                <td className="min-w-0 break-words py-3.5 pr-4">
-                  <Link
-                    href={`/applications/${a.id}`}
-                    className="text-base font-semibold text-ink no-underline hover:underline"
-                  >
-                    {a.company}
-                  </Link>
-                  <div className="mt-0.5 text-sm text-ink-muted">{a.role}</div>
-                  {step && <div className="mt-1.5 lg:hidden">{step}</div>}
-                </td>
-                <td className="hidden py-3.5 pr-4 text-sm tabular xl:table-cell">
-                  {a.applied_at ? (
-                    <span className="text-ink-muted" title={formatDate(a.applied_at, now)}>
-                      {relativeDays(a.applied_at, now)}
-                    </span>
-                  ) : (
-                    <span className="text-ink-muted">Not yet</span>
-                  )}
-                </td>
-                <td className="hidden py-3.5 pr-4 lg:table-cell">{step}</td>
-                <td className="py-3.5">
-                  <StatusSelect
-                    applicationId={a.id}
-                    value={a.status}
-                    action={setApplicationStatus}
-                    label={`Stage for ${a.company}, ${a.role}`}
-                  />
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </section>
+      <div className="contents @max-2xl:grid @max-2xl:grid-cols-[minmax(0,1fr)_auto] @max-2xl:items-center @max-2xl:gap-x-4 @max-2xl:gap-y-1.5">
+        <p className="text-sm">
+          {next.step !== "closed" && (
+            <Link
+              href={next.href}
+              className={`link hit inline-flex items-center gap-1 ${
+                next.late ? "font-semibold" : next.step === "wait" ? "text-ink-muted" : "font-medium"
+              }`}
+            >
+              {next.late && <Mark name="attention" />}
+              {next.label}
+            </Link>
+          )}
+        </p>
+        <p className="text-sm text-ink-muted tabular @max-2xl:order-last @max-2xl:col-span-2 @max-2xl:text-xs">
+          {a.applied_at ? (
+            <>
+              <span className="@2xl:sr-only">Applied </span>
+              {formatDate(a.applied_at, now)}
+            </>
+          ) : (
+            "Not applied"
+          )}
+        </p>
+        <StatusSelect
+          applicationId={a.id}
+          value={a.status}
+          action={setApplicationStatus}
+          label={`Stage for ${a.company}, ${a.role}`}
+          onSaved={onMoved}
+        />
+      </div>
+    </li>
   );
 }

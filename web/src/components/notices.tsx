@@ -12,7 +12,7 @@ export async function Trouble() {
   return (
     <div
       role="status"
-      className="card mt-4 w-full p-3.5 text-label"
+      className={`card mt-4 w-full p-3.5 text-label ${tools ? "" : "engine-trouble"}`}
     >
       <p className="font-semibold text-alert">
         {tools ? "Stint can't make PDFs" : "Stint's engine isn't running"}
@@ -41,7 +41,7 @@ export async function SampleBanner() {
   return (
     <p className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-label text-ink-muted">
       Sample data is loaded
-      <Link href="/settings#data" className="link">
+      <Link href="/settings#data" className="link hit">
         Manage sample data
       </Link>
     </p>

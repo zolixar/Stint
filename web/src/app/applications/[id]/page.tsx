@@ -73,7 +73,7 @@ async function ApplicationView({ params }: { params: Promise<{ id: string }> }) 
         title={a.company}
         actions={
           <>
-            {a.status === "Interview" && (
+            {a.status === "Interview" && step !== "prepare" && (
               <Link href={`/applications/${a.id}/brief`} className="btn">
                 Interview brief
               </Link>
@@ -205,7 +205,7 @@ function Description({ application: a, now }: { application: Application; now: D
     </ActionForm>
   );
   return (
-    <section id="description" aria-labelledby="jd-heading" className="card scroll-mt-6 p-6">
+    <section id="description" aria-labelledby="jd-heading" className="card scroll-mt-6 p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="jd-heading" className="title-card">
           Job description
@@ -243,7 +243,7 @@ function Versions({ versions, now }: { versions: Version[]; now: Date }) {
           <li key={v.id} className="py-3 first:pt-0 last:pb-0">
             <Link
               href={`/versions/${v.id}`}
-              className="text-sm font-semibold text-ink no-underline tabular hover:underline"
+              className="hit text-sm font-semibold text-ink no-underline tabular hover:underline"
             >
               Version from {formatTime(v.created_at, now)}
             </Link>

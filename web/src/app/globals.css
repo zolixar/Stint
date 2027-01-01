@@ -466,9 +466,9 @@
     color: var(--ink-muted);
     transition: background-color 0.15s ease;
   }
-  @media (width < 48rem) {
+  @media (width < 64rem) {
     .nav-row {
-      font-size: 0.875rem;
+      min-height: 2.75rem;
     }
   }
   .nav-row[aria-current] {
@@ -538,6 +538,17 @@
       min-width: 2.75rem;
     }
   }
+  /* A link on a line of its own is easier to tap than it looks. */
+  @media (pointer: coarse) {
+    .hit {
+      position: relative;
+    }
+    .hit::after {
+      content: "";
+      position: absolute;
+      inset: -0.75rem -0.5rem;
+    }
+  }
   /* There is no link colour, so the line stays. */
   .link {
     color: var(--ink);
@@ -568,6 +579,14 @@
     transition:
       border-color 0.15s ease,
       box-shadow 0.15s ease;
+  }
+  /* Clear of the sections above and the save bar below when the keyboard moves through the form. */
+  .editor-fields :is(input, textarea, select, button) {
+    scroll-margin-block: 5rem 8rem;
+  }
+  /* The page itself already says that the engine is off. */
+  body:has([data-engine-off]) .engine-trouble {
+    display: none;
   }
   .field::placeholder {
     color: var(--ink-muted);

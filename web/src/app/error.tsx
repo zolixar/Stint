@@ -28,7 +28,7 @@ export default function ErrorPage({
   }, [error]);
 
   return (
-    <div className="card max-w-xl p-7">
+    <div className="card max-w-xl p-7" data-engine-off={offline || undefined}>
       <PageHeader title={offline ? "Stint's engine isn't running" : "This page couldn't load"}>
         {offline
           ? "Quit Stint and open it again. Everything you saved is still on this Mac."
@@ -37,6 +37,14 @@ export default function ErrorPage({
       <button type="button" onClick={() => start(retry)} disabled={pending} className="btn btn-primary mt-6">
         {pending ? "Trying…" : "Try again"}
       </button>
+      {!offline && error.digest && (
+        <details className="mt-6 border-t border-hairline pt-4 text-sm text-ink-muted">
+          <summary className="cursor-pointer font-semibold text-ink">Technical details</summary>
+          <p className="mt-2">
+            Look for <code className="code select-all">{error.digest}</code> in Stint&apos;s log.
+          </p>
+        </details>
+      )}
       {offline && (
         <details className="mt-6 border-t border-hairline pt-4 text-sm text-ink-muted">
           <summary className="cursor-pointer font-semibold text-ink">

@@ -5,7 +5,6 @@ import { loadSample } from "@/app/actions";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { LinkStart } from "@/components/listing-form";
 import type { Application, MasterSummary } from "@/lib/api/types";
-import { plural } from "@/lib/format";
 
 type State = "done" | "now" | "later";
 
@@ -26,42 +25,17 @@ export function FirstRun({
     resume && job ? "now" : "later",
   ];
 
-  // Once there's a job, show the steps in one compact strip above the pipeline.
-  if (job) {
-    return (
-      <div className="mt-7">
-        <Steps states={states} resume={resume} job={job} compact />
-      </div>
-    );
-  }
+  const steps = <Steps states={states} resume={resume} job={job} />;
+  if (job) return <div className="mt-5">{steps}</div>; // above the list
 
   return (
-    <div className="grid items-start gap-x-12 gap-y-10 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
+    <div className="grid items-start gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
       <div>
-        <p className="group-label mb-3">Local-first workspace</p>
-        <h1 className="title-hero">
-          Make a resume for each job you apply to
-        </h1>
+        <h1 className="title-hero">Tailor a resume for each job</h1>
         <p className="mt-4 text-base text-ink-muted">
-          Keep one full resume here. Stint makes a version of it for every job, using only what you
-          wrote, and marks each change so you can check it.
+          Your full resume stays on this computer. You review the changes before saving.
         </p>
-        <div className="mt-8">
-          <Steps states={states} resume={resume} job={job} />
-        </div>
-        {!resume && (
-          <div className="card mt-8 p-5">
-            <ActionForm action={loadSample} aria-label="Sample data">
-              <p className="mb-3 text-sm text-ink-muted">
-                Rather look around first? Fill Stint with a made-up person&apos;s resume and
-                applications. You can remove them at any time.
-              </p>
-              <SubmitButton quiet pending="Filling Stint…">
-                Try it with sample data
-              </SubmitButton>
-            </ActionForm>
-          </div>
-        )}
+        <div className="mt-6">{steps}</div>
       </div>
       <ProofSample />
     </div>
@@ -72,29 +46,21 @@ function Steps({
   states: [first, second, third],
   resume,
   job,
-  compact = false,
 }: {
   states: [State, State, State];
   resume: MasterSummary | undefined;
   job: Application | undefined;
-  compact?: boolean;
 }) {
   return (
-    <ol className={compact ? "grid gap-4 md:grid-cols-3" : "space-y-4"}>
-      <Step n={1} state={first} title="Add your resume" compact={compact}>
+    <ol className="card divide-y divide-hairline px-5 py-1">
+      <Step n={1} state={first} title="Add your resume">
         {resume ? (
-          <p className="mt-1 text-sm text-ink-muted">
-            <Link href={`/resumes/${resume.id}`} className="link">
-              {resume.name}
-            </Link>
-            , <span className="tabular">{plural(resume.bullet_count, "bullet")}</span>
-          </p>
+          <Link href={`/resumes/${resume.id}`} className="link">
+            {resume.name}
+          </Link>
         ) : (
           <>
-            <p className="mt-1 text-sm text-ink-muted">
-              Import the PDF you have, or type it in. Include everything you&apos;ve done: Stint
-              picks what fits each job.
-            </p>
+            <p>Include everything you&apos;ve done. Stint picks what fits each job.</p>
             <div className="mt-3.5 flex flex-wrap gap-2">
               <Link href="/resumes/new" className="btn btn-primary">
                 Import a PDF
@@ -103,34 +69,38 @@ function Steps({
                 Type it in
               </Link>
             </div>
+            <ActionForm action={loadSample} aria-label="Sample data" className="mt-4">
+              <SubmitButton quiet pending="Filling Stint…">
+                Try sample data
+              </SubmitButton>
+              <p className="mt-2">Explore a fictional resume and seven jobs. Remove them later.</p>
+            </ActionForm>
           </>
         )}
       </Step>
-      <Step n={2} state={second} title="Add a job" compact={compact}>
+      <Step n={2} state={second} title="Add a job">
         {job ? (
-          <p className="mt-1 text-sm text-ink-muted">
-            <Link href={`/applications/${job.id}`} className="link">
-              {job.company}
-            </Link>
-            , {job.role}
-          </p>
+          <Link href={`/applications/${job.id}`} className="link">
+            {job.company}, {job.role}
+          </Link>
         ) : (
-          <>
-            <p className="mt-1 text-sm text-ink-muted">
-              Paste the link to a listing and Stint fills in the company, the role and the
-              description.
-            </p>
-            {second === "now" && <LinkStart />}
-          </>
+          second === "now" && (
+            <>
+              <p>
+                Paste the link to a listing and Stint fills in the company, the role and the description.
+              </p>
+              <LinkStart />
+            </>
+          )
         )}
       </Step>
-      <Step n={3} state={third} title="Check the changes and get your PDF" compact={compact}>
-        {third === "now" && job ? (
+      <Step n={3} state={third} title="Check the changes and get your PDF">
+        {third === "now" && job && (
           <>
-            <p className="mt-1 text-sm text-ink-muted">
+            <p>
               {job.archived_jd_markdown
-                ? "Stint puts what fits this job first. Nothing changes until you save it."
-                : "Stint needs the job description to know what to put first."}
+                ? `Stint puts what fits ${job.company} first. Nothing changes until you save it.`
+                : `Stint needs the job description from ${job.company} to know what to put first.`}
             </p>
             <Link
               href={`/applications/${job.id}${job.archived_jd_markdown ? "/tailor" : "#description"}`}
@@ -139,49 +109,37 @@ function Steps({
               {job.archived_jd_markdown ? "Tailor your resume" : "Add the description"}
             </Link>
           </>
-        ) : (
-          <p className="mt-1 text-sm text-ink-muted">
-            Stint puts what fits the job first. You see every change before you save it.
-          </p>
         )}
       </Step>
     </ol>
   );
 }
 
+/** Only the step you're on is open. A finished one is a link to what you made, a later one its name. */
 function Step({
   n,
   state,
   title,
-  compact,
   children,
 }: {
   n: number;
   state: State;
   title: string;
-  compact: boolean;
   children: ReactNode;
 }) {
-  const badge =
-    state === "done"
-      ? "bg-cloud text-ink"
-      : state === "now"
-        ? "bg-signal text-on-signal"
-        : "bg-cloud text-ink-muted";
-
+  const now = state === "now";
   return (
-    <li
-      aria-current={state === "now" ? "step" : undefined}
-      className={`card flex items-start gap-3.5 ${compact ? "p-5" : "p-4"}`}
-    >
+    <li aria-current={now ? "step" : undefined} className={`flex gap-3.5 ${now ? "items-start py-4" : "items-center py-3"}`}>
       <span
         aria-hidden
-        className={`grid size-8 shrink-0 place-items-center rounded-tile text-sm font-semibold tabular ${badge}`}
+        className={`grid size-7 shrink-0 place-items-center rounded-tile text-sm font-semibold tabular ${
+          now ? "bg-signal text-on-signal" : state === "done" ? "bg-cloud text-ink" : "bg-cloud text-ink-muted"
+        }`}
       >
         {state === "done" ? "✓" : n}
       </span>
-      <div className="min-w-0 flex-1">
-        <h2 className={`title-section ${state === "later" ? "text-ink-muted" : ""}`}>
+      <div className={`min-w-0 flex-1 text-sm text-ink-muted ${now ? "" : "flex flex-wrap items-baseline gap-x-3"}`}>
+        <h2 className={now ? "title-section mb-1 text-ink" : "text-sm font-medium"}>
           {title}
           {state === "done" && <span className="sr-only"> (done)</span>}
         </h2>
@@ -196,19 +154,9 @@ function ProofSample() {
   return (
     <figure className="xl:mt-1">
       <div className="sky">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 px-1">
-          <div className="flex items-center gap-2.5">
-            <span className="tile">
-              <svg aria-hidden viewBox="0 0 20 20" className="size-4 fill-none stroke-current stroke-[2]">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 10.5 8 14l7.5-8" />
-              </svg>
-            </span>
-            <div>
-              <p className="text-sm font-semibold text-ink">Proof preview</p>
-              <p className="text-xs text-ink-muted">Every edit verified against your full resume</p>
-            </div>
-          </div>
-          <span className="chip">0 invented facts</span>
+        <div className="mb-4 px-1">
+          <h2 className="text-sm font-semibold text-ink">Example comparison</h2>
+          <p className="text-sm text-ink-muted">See what moved, changed or was left out.</p>
         </div>
 
         <div className="card @container p-6">

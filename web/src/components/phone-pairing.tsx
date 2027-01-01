@@ -62,28 +62,32 @@ export function PhonePairing({ devices }: { devices: Device[] }) {
   if (waiting) {
     const { size, d } = qrPath(pairing.qr);
     return (
-      <div className="mt-5 flex flex-wrap items-start gap-6 inset p-5">
+      <div className="inset mt-5 flex flex-wrap items-start gap-6 p-4 sm:p-5">
         {/* Always black-on-white quiet zone so cameras scan reliably in dark mode. */}
-        <div className="rounded-row bg-page p-3 shadow-card">
+        <div className="rounded-row bg-page p-6">
           <svg
             role="img"
             aria-label="Pairing code"
             viewBox={`0 0 ${size} ${size}`}
             shapeRendering="crispEdges"
-            className="w-56"
+            className="w-52 max-w-full"
           >
             <path d={d} className="fill-page-ink" />
           </svg>
         </div>
-        <div className="max-w-sm">
-          <p className="group-label mb-2">Scan on same Wi-Fi</p>
+        <div className="max-w-sm min-w-0 flex-1 basis-60">
+          <h3 className="mb-2 text-sm font-semibold text-ink">Scan it on the same Wi-Fi</h3>
           <ol className="list-decimal space-y-2 pl-5 text-sm text-ink">
             <li>Put your iPhone on the same Wi-Fi as this Mac and open Stint there.</li>
             <li>Tap Scan the code and point it here. The Camera app works too.</li>
             <li>Check that it names this Mac, then tap Pair.</li>
           </ol>
-          <p className="mt-4 text-xs text-ink-muted">
-            The code works once and expires in 10 minutes. Treat it like a password.
+          <p className="mt-4 text-sm text-ink tabular">
+            The code works once, until{" "}
+            {new Date(pairing.expires_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}.
+          </p>
+          <p className="mt-1 text-xs text-ink-muted">
+            Treat it like a password. Hiding it here doesn&apos;t cancel it.
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             <button

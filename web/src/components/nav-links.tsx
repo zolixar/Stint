@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 
 type IconKey =
   | "applications"
@@ -15,22 +16,30 @@ type IconKey =
 
 type Item = { href: string; label: string; icon: IconKey; also?: string[] };
 
-const GROUPS = {
-  main: [
-    { href: "/", label: "Applications", icon: "applications", also: ["/applications"] },
-    { href: "/resumes", label: "Resumes", icon: "resumes", also: ["/versions"] },
-    { href: "/analytics", label: "Analytics", icon: "analytics" },
-  ],
-  optional: [
-    { href: "/inbox", label: "Email", icon: "email" },
-    { href: "/files", label: "Files", icon: "files" },
-    { href: "/phone", label: "Phone", icon: "phone" },
-  ],
-  help: [
-    { href: "/guide", label: "How it works", icon: "guide" },
-    { href: "/settings", label: "Settings", icon: "settings" },
-  ],
-} satisfies Record<string, Item[]>;
+/** Every section, once: the rail, the menu of a narrow window and its title all read this. */
+const GROUPS: { name?: string; items: Item[] }[] = [
+  {
+    items: [
+      { href: "/", label: "Applications", icon: "applications", also: ["/applications"] },
+      { href: "/resumes", label: "Resumes", icon: "resumes", also: ["/versions"] },
+      { href: "/analytics", label: "Analytics", icon: "analytics" },
+    ],
+  },
+  {
+    name: "Connections",
+    items: [
+      { href: "/inbox", label: "Email", icon: "email" },
+      { href: "/files", label: "Files", icon: "files" },
+      { href: "/phone", label: "Phone", icon: "phone" },
+    ],
+  },
+  {
+    items: [
+      { href: "/guide", label: "How it works", icon: "guide" },
+      { href: "/settings", label: "Settings", icon: "settings" },
+    ],
+  },
+];
 
 const PATHS: Record<IconKey, string> = {
   applications: "M4 6.5h16M4 12h16M4 17.5h10",
@@ -48,35 +57,90 @@ function isActive({ href, also = [] }: Item, pathname: string): boolean {
   return [...(href === "/" ? [] : [href]), ...also].some((p) => pathname.startsWith(p));
 }
 
-/** Plain links; `pathname` null means "unknown yet" (the prerendered shell). */
-export function NavList({ group, pathname }: { group: keyof typeof GROUPS; pathname: string | null }) {
+/**
+ * The rail beside the page or, in a narrow window, a bar with the section you're in and a menu.
+ * `pathname` null means "unknown yet": the prerendered shell. `children` sit beside the name.
+ */
+export function Nav({ pathname, brand, children }: { pathname: string | null; brand: ReactNode; children: ReactNode }) {
+  const [openOn, setOpenOn] = useState<string | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const open = pathname !== null && openOn === pathname; // so another page never starts with it open
+  const here = pathname === null ? undefined : GROUPS.flatMap((g) => g.items).find((i) => isActive(i, pathname));
+
+  const close = () => {
+    setOpenOn(null);
+    button.current?.focus({ preventScroll: true }); // does nothing where there is only the rail
+  };
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === "Escape" && open) close();
+  };
+  const onFollow = (e: MouseEvent) => {
+    if (open && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) close();
+  };
+
   return (
-    <>
-      {GROUPS[group].map((item: Item) => {
-        const active = pathname !== null && isActive(item, pathname);
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            aria-current={active ? "page" : undefined}
-            className="nav-row"
+    <div className="contents" onKeyDown={onKeyDown}>
+      <div className="flex items-center gap-3 lg:px-1.5">
+        {brand}
+        <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink-muted lg:invisible">{here?.label}</span>
+        {children}
+        <button
+          ref={button}
+          type="button"
+          className="capsule lg:hidden"
+          aria-expanded={open}
+          aria-controls="main-menu"
+          onClick={() => setOpenOn(open ? null : pathname)}
+        >
+          <svg aria-hidden viewBox="0 0 24 24" className="size-4 fill-none stroke-current stroke-[1.85]">
+            <path strokeLinecap="round" d={open ? "M6 6l12 12M18 6 6 18" : "M4 7h16M4 12h16M4 17h16"} />
+          </svg>
+          Menu
+        </button>
+      </div>
+      <nav
+        id="main-menu"
+        aria-label="Main"
+        className={`${open ? "grid sm:grid-cols-3" : "hidden"} mt-3 gap-x-6 gap-y-4 border-t border-hairline pt-3 lg:mt-7 lg:flex lg:flex-1 lg:flex-col lg:gap-6 lg:border-0 lg:pt-0`}
+      >
+        {GROUPS.map((group, i) => (
+          <div
+            key={group.items[0].href}
+            role="group"
+            aria-label={group.name}
+            className={`flex flex-col gap-0.5 ${i === GROUPS.length - 1 ? "lg:mt-auto" : ""}`}
           >
-            <svg
-              aria-hidden
-              viewBox="0 0 24 24"
-              className="size-4 shrink-0 fill-none stroke-current stroke-[1.85]"
-            >
-              <path strokeLinecap="round" strokeLinejoin="round" d={PATHS[item.icon]} />
-            </svg>
-            <span className="truncate">{item.label}</span>
-          </Link>
-        );
-      })}
-    </>
+            {group.name && (
+              <p aria-hidden className="group-label mb-1 px-3">
+                {group.name}
+              </p>
+            )}
+            {group.items.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={onFollow}
+                aria-current={item === here ? "page" : undefined}
+                className="nav-row"
+              >
+                <svg
+                  aria-hidden
+                  viewBox="0 0 24 24"
+                  className="size-4 shrink-0 fill-none stroke-current stroke-[1.85]"
+                >
+                  <path strokeLinecap="round" strokeLinejoin="round" d={PATHS[item.icon]} />
+                </svg>
+                <span className="truncate">{item.label}</span>
+              </Link>
+            ))}
+          </div>
+        ))}
+      </nav>
+    </div>
   );
 }
 
-/** Highlights the current section. Render inside <Suspense> with <NavList pathname={null} />. */
-export function ActiveNavList({ group }: { group: keyof typeof GROUPS }) {
-  return <NavList group={group} pathname={usePathname()} />;
+/** Knows the current section. Render inside <Suspense> with <Nav pathname={null} />. */
+export function ActiveNav(props: { brand: ReactNode; children: ReactNode }) {
+  return <Nav {...props} pathname={usePathname()} />;
 }

@@ -4,6 +4,7 @@ import {
   createContext,
   useActionState,
   useContext,
+  useEffect,
   useEffectEvent,
   useId,
   useLayoutEffect,
@@ -197,6 +198,7 @@ export function StatusSelect({
   action,
   label,
   heading,
+  onSaved,
 }: {
   applicationId: number;
   value: ApplicationStatus;
@@ -204,11 +206,20 @@ export function StatusSelect({
   label: string;
   /** Text to show beside it where nothing else says what it is. */
   heading?: string;
+  onSaved?: (status: ApplicationStatus) => void;
 }) {
   const id = useId();
+  const select = useRef<HTMLSelectElement>(null);
   const [optimistic, setOptimistic] = useOptimistic(value);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+
+  // It is off while saving, which takes the keyboard's place away. On again, it gets it back.
+  const saving = useRef(false);
+  useEffect(() => {
+    if (saving.current && !pending) select.current?.focus();
+    saving.current = pending;
+  }, [pending]);
 
   const onChange = (next: ApplicationStatus) => {
     setError(null);
@@ -218,7 +229,10 @@ export function StatusSelect({
     startTransition(async () => {
       setOptimistic(next);
       const res = await action(data);
-      if (res?.error) setError(res.error);
+      startTransition(() => {
+        if (res?.error) setError(res.error);
+        else onSaved?.(next);
+      });
     });
   };
 
@@ -231,6 +245,7 @@ export function StatusSelect({
           </label>
         )}
         <select
+          ref={select}
           id={id}
           name="status"
           aria-label={heading ? undefined : label}
@@ -270,10 +285,10 @@ export function ConfirmDeleteForm({
   action: Action;
   hiddenName?: string;
   hiddenValue?: number;
-  description: string;
+  description?: string;
   /** What exactly goes, said right before it does. */
   consequence?: ReactNode;
-  label: string;
+  label: ReactNode;
   confirmLabel: string;
   pending?: string;
 }) {
@@ -283,7 +298,7 @@ export function ConfirmDeleteForm({
   return (
     <ActionForm action={action}>
       {hiddenName && <input type="hidden" name={hiddenName} value={hiddenValue} />}
-      <p className="mb-3 max-w-prose text-sm text-ink-muted">{description}</p>
+      {description && <p className="mb-3 max-w-prose text-sm text-ink-muted">{description}</p>}
       {armed ? (
         <div role="group" aria-label={confirmLabel}>
           {consequence && <div className="mb-3 max-w-prose space-y-2 text-sm text-ink">{consequence}</div>}

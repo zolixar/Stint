@@ -36,7 +36,7 @@ const STEPS: { title: string; text: ReactNode }[] = [
     text: (
       <>
         What fits the job moves to the top. If you like, an AI model suggests better wording; turn that on in{" "}
-        {link("/settings", "Settings")}. You see every change and save only what you agree with.
+        {link("/settings#wording", "Settings")}. You see every change and save only what you agree with.
       </>
     ),
   },
@@ -50,7 +50,7 @@ const STEPS: { title: string; text: ReactNode }[] = [
   },
   {
     title: "Prepare for the interview",
-    text: "The interview brief lists what the job asks for, the lines of your resume that show it, and the gaps.",
+    text: "The interview brief lists the terms Stint found in the job description, the lines of your resume that show them, and the gaps.",
   },
 ];
 
@@ -58,12 +58,12 @@ export default function GuidePage() {
   return (
     <div className="max-w-4xl">
       <PageHeader title="How it works">
-        You keep one full resume. Stint makes a version of it for each job, and remembers what you sent where.
+        You keep one full resume. Stint makes a version of it for each job, and keeps each one with its job.
       </PageHeader>
 
-      <ol className="mt-8 grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+      <ol className="mt-6 grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
         {STEPS.map((step, i) => (
-          <li key={step.title} className="card p-6">
+          <li key={step.title} className="card p-5">
             <span
               aria-hidden
               className="grid size-8 place-items-center rounded-tile bg-cloud text-sm font-semibold text-ink tabular"
@@ -76,7 +76,7 @@ export default function GuidePage() {
         ))}
       </ol>
 
-      <div className="mt-8 space-y-6">
+      <div className="mt-6 space-y-6">
         <Section title="Reading the marks">
           <Item term={<del className="mark-del">Red and crossed out</del>}>
             In your full resume, left out of this version.
@@ -92,7 +92,7 @@ export default function GuidePage() {
             Reads application emails from Gmail or Outlook and moves each job along for you. It takes some setup.
           </Item>
           <Item term={link("/files", "Files")}>
-            Keeps a copy of every PDF you save in your resume folders, even after you overwrite it.
+            Keeps a copy of every PDF you save in your watched folders, even after you overwrite it.
           </Item>
           <Item term={link("/phone", "Phone")}>
             Puts your PDFs, job descriptions and reminders on your iPhone, without a connection.
@@ -101,11 +101,11 @@ export default function GuidePage() {
 
         <Section title="What Stint won't do">
           <Item term="Make things up">
-            A version can only say what your full resume says. A suggestion with a new number, skill or claim is
-            blocked, and you see why.
+            Stint compares each suggestion with your full resume. One that adds a number, skill or claim it can&apos;t
+            find there is blocked, and you see why. Still read each one before you use it.
           </Item>
           <Item term="Give you a score">
-            The ATS check shows the text that programs really read from your PDF, not an invented percentage.
+            The ATS check shows the text that two or three programs read from your PDF, not an invented percentage.
           </Item>
           <Item term="Touch your full resume">Only you edit it. Versions you made earlier never change either.</Item>
         </Section>
@@ -129,7 +129,7 @@ export default function GuidePage() {
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="card p-6">
+    <section className="card p-5">
       <h2 className="title-card">{title}</h2>
       <dl className="mt-4 divide-y divide-hairline">{children}</dl>
     </section>

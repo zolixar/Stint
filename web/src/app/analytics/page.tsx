@@ -133,8 +133,8 @@ function Summary({ data, days }: { data: Analytics; days: number | null }) {
 
   return (
     <section aria-label="Overview" className="card p-5 sm:p-6">
-      <div className="grid items-center gap-6 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr]">
-        <div className="flex items-center gap-4">
+      <div className="grid grid-cols-2 items-center gap-6 lg:grid-cols-[1.5fr_1fr_1fr_1fr]">
+        <div className="col-span-2 flex items-center gap-4 lg:col-span-1">
           <GlassRing share={funnel.replied / funnel.sent}>{share ?? `${funnel.replied}/${funnel.sent}`}</GlassRing>
           <div>
             <p className="group-label">Reply rate</p>
@@ -212,12 +212,13 @@ function ByResume({ data }: { data: Analytics }) {
   const groups = data.by_resume;
   const small = groups.length > 1 && groups.some((g) => g.funnel.sent < 10);
   return (
-    <section aria-labelledby="by-resume" className="card p-6">
+    <section aria-labelledby="by-resume" className="card p-5 sm:p-6">
       <h2 id="by-resume" className="title-card">
         By linked resume
       </h2>
       <p className="mt-1 max-w-prose text-sm text-ink-muted">
-        Stint links an application to the latest version made for it that has a PDF. It doesn&apos;t know which file you
+        Stint links an application to the latest version made for it that has a PDF or,
+        without one, to the latest draft. It doesn&apos;t know which file you
         sent.
         {small && " Some rows have fewer than 10 applications, so a difference between them may be chance."}
       </p>
@@ -268,7 +269,7 @@ function Weeks({ data }: { data: Analytics }) {
   const shown = weeks.reduce((sum, w) => sum + w.sent, 0);
   const every = Math.max(1, Math.ceil(weeks.length / 6));
   return (
-    <section aria-labelledby="weeks" className="card p-6">
+    <section aria-labelledby="weeks" className="card p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h2 id="weeks" className="title-card">

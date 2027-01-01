@@ -2,7 +2,7 @@
 
 import type { Resume } from "@/lib/api/types";
 
-/** Everything in the resume as a file, to keep as a backup or open in another Stint. */
+/** This one resume as a file, for adding it to Stint again, here or on another Mac. */
 export function SaveCopy({ name, resume }: { name: string; resume: Resume }) {
   const save = () => {
     const url = URL.createObjectURL(
@@ -17,7 +17,7 @@ export function SaveCopy({ name, resume }: { name: string; resume: Resume }) {
   };
   return (
     <button type="button" className="btn" onClick={save}>
-      Save as .json
+      Export JSON
     </button>
   );
 }

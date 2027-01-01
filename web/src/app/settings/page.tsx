@@ -72,8 +72,8 @@ async function Settings() {
 
       <Section
         id="accent"
-        title="Accent color"
-        text="For the main button, switches, ticks and the page you're on. Stages, changes and errors keep their own colors."
+        title="Appearance"
+        text="Changes as soon as you choose one. For the main button, switches, ticks and the page you're on. Stages, changes and errors keep their own colors."
       >
         <AccentSetting />
       </Section>
@@ -180,7 +180,7 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <section id={id} aria-labelledby={`${id}-heading`} className="card scroll-mt-6 p-6">
+    <section id={id} aria-labelledby={`${id}-heading`} className="card scroll-mt-6 p-5 sm:p-6">
       <h2 id={`${id}-heading`} className="title-card">
         {title}
       </h2>
@@ -190,19 +190,19 @@ function Section({
   );
 }
 
-const TOOLS: Record<string, { name: string; use: string }> = {
-  typst: { name: "Typst", use: "Makes the PDFs. Stint needs it." },
-  pdftotext: { name: "pdftotext", use: "A third program for the ATS check, which works without it too." },
+const TOOLS: Record<string, { name: string; use: string; needed?: true }> = {
+  typst: { name: "Typst", use: "Makes the PDFs. Stint needs it.", needed: true },
+  pdftotext: { name: "pdftotext", use: "A third reader for the ATS check, which works without it too." },
 };
 
 function Tool({ tool }: { tool: ToolStatus }) {
-  const { name, use } = TOOLS[tool.name];
+  const { name, use, needed } = TOOLS[tool.name];
   return (
     <li className="py-4 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <p className="font-semibold text-ink">{name}</p>
-        <Chip mark={tool.available ? "done" : undefined} wrong={!tool.available}>
-          {tool.available ? "Installed" : "Missing"}
+        <Chip mark={tool.available ? "done" : undefined} wrong={!tool.available && needed}>
+          {tool.available ? "Installed" : needed ? "Missing" : "Optional, not installed"}
         </Chip>
       </div>
       <p className="mt-1 text-sm text-ink-muted">{use}</p>

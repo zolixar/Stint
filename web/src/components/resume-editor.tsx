@@ -5,6 +5,7 @@ import {
   useDeferredValue,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -59,7 +60,7 @@ export function ResumeEditor({
   onReset,
   onDirty,
   onEdit,
-  children,
+  unplaced = [],
 }: {
   action: Action;
   initial: Draft;
@@ -71,7 +72,8 @@ export function ResumeEditor({
   onDirty?: (dirty: boolean) => void;
   /** Called when the user continues editing so parent discard prompts can close. */
   onEdit?: () => void;
-  children?: ReactNode;
+  /** Lines of an imported resume that Stint couldn't put in a section. */
+  unplaced?: string[];
 }) {
   const router = useRouter();
   const storageKey = draftKey(masterId);
@@ -82,6 +84,12 @@ export function ResumeEditor({
   const [title, setTitle] = useState(name);
   const [savedDraft, setSavedDraft] = useState<{ draft: Draft; title: string } | null>(null);
   const [pendingNav, setPendingNav] = useState<string | null>(null);
+  /** The draft is also in this tab's storage, so a reload can bring it back. */
+  const [inTab, setInTab] = useState(false);
+  /** In a narrow window the form and the page it makes take turns. Both stay, so nothing is lost. */
+  const [view, setView] = useState<"edit" | "preview">("edit");
+  const [large, setLarge] = useState(false);
+  const scrolled = useRef(0);
   const form = useRef<HTMLDivElement>(null);
   const json = useRef<HTMLInputElement>(null);
 
@@ -117,12 +125,23 @@ export function ResumeEditor({
   // Keep a lightweight local copy while dirty so accidental reloads/closes don't lose typing.
   useEffect(() => {
     if (!dirty) return;
+    let stored = true;
     try {
       sessionStorage.setItem(storageKey, JSON.stringify({ draft, title }));
     } catch {
-      // Quota or private mode.
+      stored = false; // full, or private mode
     }
+    const id = window.setTimeout(() => setInTab(stored), 0);
+    return () => window.clearTimeout(id);
   }, [dirty, draft, title, storageKey]);
+
+  const turnTo = (next: "edit" | "preview") => {
+    if (view === "edit") scrolled.current = window.scrollY;
+    setView(next);
+  };
+  useLayoutEffect(() => {
+    window.scrollTo(0, view === "edit" ? scrolled.current : 0);
+  }, [view]);
 
   /** The draft is saved, or thrown away on purpose. This page can come back from Next's memory. */
   const startOver = () => {
@@ -187,6 +206,7 @@ export function ResumeEditor({
 
   const goToProblem = () => {
     setChecking(true);
+    setView("edit");
     setTries((n) => n + 1);
   };
   useEffect(() => {
@@ -259,7 +279,7 @@ export function ResumeEditor({
         onReset?.();
       }}
       aria-label="Resume"
-      className="mt-8"
+      className="mt-6"
     >
       {masterId !== undefined && <input type="hidden" name="master_id" value={masterId} />}
       <input ref={json} type="hidden" name="structured_json" />
@@ -297,11 +317,66 @@ export function ResumeEditor({
           </div>
         </div>
       )}
-      {children}
 
-      <div ref={form} className="grid max-w-6xl items-start gap-x-8 xl:grid-cols-[minmax(0,1fr)_25rem]">
-        <div className="max-w-3xl min-w-0 space-y-6">
-          <Section title="About you">
+      <div className="max-w-xl">
+        <TextField
+          label="Resume name"
+          name="name"
+          value={title}
+          onChange={(e) => {
+            setPendingNav(null);
+            onEdit?.();
+            setTitle(e.target.value);
+          }}
+          error={errors.get("title")}
+          hint="Only visible in Stint."
+        />
+      </div>
+
+      {unplaced.length > 0 && (
+        <details open className="card mt-5 max-w-3xl p-5">
+          <summary className="title-section cursor-pointer tabular">
+            Review unmatched lines ({unplaced.length})
+            {errors.size > 0 && (
+              <span className="ml-3 text-sm font-medium text-alert">{plural(errors.size, "field")} to fix</span>
+            )}
+          </summary>
+          <p className="mt-1 text-sm text-ink-muted">
+            Stint wasn&apos;t sure where these go. Copy what matters into a section below.
+          </p>
+          <ul className="mt-3 space-y-1.5 text-sm text-ink">
+            {unplaced.map((line, i) => (
+              <li key={i} className="rounded-tile bg-surface px-3 py-1.5 break-words select-all">
+                {line}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
+      <nav
+        aria-label="Sections"
+        className={`glass-panel sticky top-2 z-10 mt-5 w-fit max-w-full gap-1 overflow-x-auto p-1.5 ${view === "edit" ? "flex" : "hidden xl:flex"}`}
+      >
+        {SECTIONS.map(({ id, label }) => {
+          const wrong = problemsIn(id, draft, errors);
+          return (
+            <a key={id} href={`#${id}`} className="capsule shrink-0 bg-transparent tabular">
+              {label}
+              {wrong > 0 && (
+                <span className="font-semibold text-alert">
+                  {wrong}
+                  <span className="sr-only"> to fix</span>
+                </span>
+              )}
+            </a>
+          );
+        })}
+      </nav>
+
+      <div ref={form} className="editor-fields mt-5 grid max-w-6xl items-start gap-x-6 xl:grid-cols-[minmax(0,1fr)_25rem]">
+        <div className={`max-w-3xl min-w-0 space-y-5 ${view === "edit" ? "" : "hidden xl:block"}`}>
+          <Section id="about" title="About you">
             <div className="grid gap-4 sm:grid-cols-2">
               <TextField label="Name" autoComplete="name" {...field("name")} />
               <TextField label="Headline" optional placeholder="Backend engineer" {...field("label")} />
@@ -337,6 +412,7 @@ export function ResumeEditor({
           </Section>
 
           <Section
+            id="experience"
             title="Experience"
             hint="Newest first. Put in every bullet that could matter to someone: each version uses the ones that fit."
           >
@@ -351,7 +427,7 @@ export function ResumeEditor({
             </Rows>
           </Section>
 
-          <Section title="Projects">
+          <Section id="projects" title="Projects">
             <Rows {...rows("projects")} blank={blankProject} add="Add a project" name={(p) => p.name} noun="project">
               {(p, change) => (
                 <>
@@ -401,7 +477,7 @@ export function ResumeEditor({
             </Rows>
           </Section>
 
-          <Section title="Education">
+          <Section id="education" title="Education">
             <Rows
               {...rows("education")}
               blank={blankSchool}
@@ -462,7 +538,7 @@ export function ResumeEditor({
             </Rows>
           </Section>
 
-          <Section title="Volunteering">
+          <Section id="volunteering" title="Volunteering">
             <Rows
               {...rows("volunteering")}
               blank={blankRole}
@@ -474,7 +550,7 @@ export function ResumeEditor({
             </Rows>
           </Section>
 
-          <Section title="Skills" hint="Grouped the way you want them on the page.">
+          <Section id="skills" title="Skills" hint="Grouped the way you want them on the page.">
             <Rows {...rows("skills")} blank={blankSkills} add="Add a group" name={(s) => s.name} noun="group">
               {(s, change) => (
                 <div className="grid gap-4 sm:grid-cols-[12rem_1fr]">
@@ -496,44 +572,40 @@ export function ResumeEditor({
               )}
             </Rows>
           </Section>
-
-          <Section title="Name in Stint">
-            <TextField
-              label="Name"
-              name="name"
-              value={title}
-              onChange={(e) => {
-                setPendingNav(null);
-                onEdit?.();
-                setTitle(e.target.value);
-              }}
-              error={errors.get("title")}
-              className="max-w-xs"
-              hint="Only you see this. It helps when you keep more than one resume."
-            />
-          </Section>
         </div>
 
-        <aside aria-label="Preview" className="sticky top-6 hidden xl:block">
-          <div className="card p-4">
-            <div className="mb-3 flex items-center justify-between px-1">
-              <p className="group-label">Live PDF preview</p>
-              <span className="chip">Auto-updates</span>
+        <aside
+          aria-label="Resume preview"
+          className={`xl:sticky xl:top-4 xl:block ${view === "preview" ? "" : "hidden"}`}
+        >
+          <div className="card p-3 sm:p-4">
+            <div className="mb-3 flex items-start justify-between gap-3 px-1">
+              <div>
+                <h2 className="text-sm font-semibold text-ink">Resume preview</h2>
+                <p className="text-xs text-ink-muted">Page breaks may change in the PDF.</p>
+              </div>
+              <button type="button" className="capsule hidden xl:inline-flex" onClick={() => setLarge(true)}>
+                Expand
+              </button>
             </div>
-            <div className="mat max-h-[calc(100vh-11rem)] overflow-y-auto p-3" tabIndex={0}>
+            <div
+              className="mat overflow-y-auto p-2 sm:p-3 xl:max-h-[calc(100vh-13rem)]"
+              tabIndex={0}
+              role="group"
+              aria-label="Your page"
+            >
               {started ? (
-                <div style={{ zoom: 0.6 }}>
+                <div className="xl:[zoom:0.6]">
                   <ResumeSheet resume={shown} preview />
                 </div>
               ) : (
-                <p className="px-6 py-20 text-center text-sm text-ink-muted">
-                  Your page takes shape here as you type.
-                </p>
+                <p className="px-6 py-20 text-center text-sm text-ink-muted">Your page takes shape here as you type.</p>
               )}
             </div>
           </div>
         </aside>
       </div>
+      {large && <LargePreview onClose={() => setLarge(false)}>{<ResumeSheet resume={shown} preview />}</LargePreview>}
 
       <SaveBar width="max-w-6xl">
         <p className="text-sm text-ink-muted" aria-live="polite">
@@ -561,35 +633,47 @@ export function ResumeEditor({
                 Leave page
               </button>
             </>
-          ) : undo ? (
-            <>
-              Took out {undo.what}.{" "}
-              <button
-                type="button"
-                className="link"
-                onClick={() => {
-                  setDraft(putBack(undo.draft, draft)); // only that: what you changed since stays
-                  setUndo(null);
-                }}
-              >
-                Put it back
-              </button>
-            </>
-          ) : errors.size > 0 ? (
-            <button
-              type="button"
-              className="link text-alert"
-              onClick={goToProblem}
-            >
-              {plural(errors.size, "thing")} to fix before you can save
-            </button>
-          ) : masterId !== undefined && !dirty ? (
-            "No changes yet."
           ) : (
-            "Not saved yet."
+            <>
+              {undo && (
+                <>
+                  Took out {undo.what}.{" "}
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => {
+                      setDraft(putBack(undo.draft, draft)); // only that: what you changed since stays
+                      setUndo(null);
+                    }}
+                  >
+                    Put it back
+                  </button>{" "}
+                </>
+              )}
+              {errors.size > 0 ? (
+                <button type="button" className="link text-alert" onClick={goToProblem}>
+                  {plural(errors.size, "thing")} to fix before you can save
+                </button>
+              ) : dirty ? (
+                `Unsaved changes.${inTab ? " Draft available in this tab." : ""}`
+              ) : masterId !== undefined ? (
+                "No changes yet."
+              ) : (
+                "Not saved yet."
+              )}
+            </>
           )}
         </p>
-        <SubmitButton pending="Saving…">Save resume</SubmitButton>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className="btn xl:hidden"
+            onClick={() => turnTo(view === "edit" ? "preview" : "edit")}
+          >
+            {view === "edit" ? "Preview" : "Back to editing"}
+          </button>
+          <SubmitButton pending="Saving…">Save resume</SubmitButton>
+        </div>
       </SaveBar>
     </ActionForm>
   );
@@ -597,10 +681,73 @@ export function ResumeEditor({
 
 // --------------------------------------------------------------------------- parts
 
-function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+const SECTIONS = [
+  { id: "about", label: "About you" },
+  { id: "experience", label: "Experience" },
+  { id: "projects", label: "Projects" },
+  { id: "education", label: "Education" },
+  { id: "volunteering", label: "Volunteering" },
+  { id: "skills", label: "Skills" },
+] as const;
+type SectionId = (typeof SECTIONS)[number]["id"];
+
+/** How many fields of a section still have to change. Their names start with the key of their row. */
+function problemsIn(id: SectionId, draft: Draft, errors: Errors): number {
+  if (errors.size === 0) return 0;
+  const within = (section: Exclude<SectionId, "about">, field: string) =>
+    draft[section].some(
+      (row) =>
+        field === row.key ||
+        field.startsWith(`${row.key}.`) ||
+        ("bullets" in row && row.bullets.some((b) => b.key === field)),
+    );
+  const fields = [...errors.keys()].filter((f) => f !== "title");
+  if (id !== "about") return fields.filter((f) => within(id, f)).length;
+  return fields.filter((f) => !SECTIONS.some((s) => s.id !== "about" && within(s.id, f))).length;
+}
+
+/** The page at its own size. A dialog closes with Escape and gives the keyboard back by itself. */
+function LargePreview({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const shown = dialog.current;
+    shown?.showModal();
+    return () => shown?.close();
+  }, []);
   return (
-    <section className="card p-6">
-      <h2 className="title-card">{title}</h2>
+    <dialog
+      ref={dialog}
+      aria-label="Resume preview"
+      onClose={onClose}
+      className="m-auto max-h-[92vh] w-[min(56rem,94vw)] overflow-y-auto rounded-card bg-paper p-5 text-ink shadow-window backdrop:bg-[#0009]"
+    >
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <p className="text-sm text-ink-muted">Page breaks may change in the PDF.</p>
+        <button type="button" className="btn" onClick={() => dialog.current?.close()}>
+          Close
+        </button>
+      </div>
+      <div className="mat p-4">{children}</div>
+    </dialog>
+  );
+}
+
+function Section({
+  id,
+  title,
+  hint,
+  children,
+}: {
+  id: SectionId;
+  title: string;
+  hint?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section id={id} aria-labelledby={`${id}-heading`} className="card scroll-mt-20 p-5 sm:p-6">
+      <h2 id={`${id}-heading`} className="title-card">
+        {title}
+      </h2>
       {hint && <p className="mt-1.5 max-w-prose text-sm text-ink-muted">{hint}</p>}
       <div className="mt-5">{children}</div>
     </section>
@@ -711,7 +858,7 @@ function Tools({
     <div className="flex shrink-0">
       {button("up", `Move ${name} up`, up)}
       {button("down", `Move ${name} down`, down)}
-      {button("remove", `Take out ${name}`, remove)}
+      <span className="ml-1.5 border-l border-frame pl-1.5">{button("remove", `Take out ${name}`, remove)}</span>
     </div>
   );
 }
@@ -794,7 +941,7 @@ function Bullets({
   };
 
   return (
-    <div className="mt-4">
+    <div className="group/bullets mt-4">
       <p className="label">What you did</p>
       <ul className="space-y-1.5">
         {items.map((b, i) => {
@@ -844,6 +991,9 @@ function Bullets({
       >
         Add a bullet
       </button>
+      <p className="mt-1 hidden text-xs text-ink-muted group-focus-within/bullets:block">
+        Enter adds a bullet. Shift+Enter starts a new line.
+      </p>
     </div>
   );
 }

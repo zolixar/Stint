@@ -67,8 +67,9 @@ export function TailoringSettings({ status }: { status: TailoringStatus }) {
             "OpenAI, with your own key",
             <>
               When you ask for suggestions, the job description and your summary, jobs, projects and skills go to{" "}
-              {status.openai_host ?? "the API"}. Your name and contact details don&apos;t. OpenAI bills you for
-              what you use.
+              <code className="code">{status.openai_host ?? "the API"}</code>, to the model{" "}
+              <code className="code">{status.openai_model}</code>. Your name and contact details don&apos;t. OpenAI bills
+              you for what you use.
             </>,
             askKey ? (
               <div className="flex flex-wrap items-start gap-x-2.5 gap-y-2">
@@ -95,7 +96,7 @@ export function TailoringSettings({ status }: { status: TailoringStatus }) {
                           .{" "}
                         </>
                       )}
-                      Stint keeps it in this Mac&apos;s keychain and uses {status.openai_model}.
+                      Stint keeps it in this Mac&apos;s keychain.
                     </>
                   }
                 />
@@ -111,8 +112,7 @@ export function TailoringSettings({ status }: { status: TailoringStatus }) {
                 <p className="text-sm text-ink-muted">
                   {status.openai_key === "app"
                     ? "Your key is saved in this Mac's keychain."
-                    : "Using the key from Stint's .env file."}{" "}
-                  Model: <code className="code">{status.openai_model}</code>.
+                    : "Using the key from Stint's .env file."}
                 </p>
                 <button type="button" className="btn mt-2.5" onClick={() => setReplacing(true)}>
                   Use another key
