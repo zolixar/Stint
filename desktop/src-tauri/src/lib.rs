@@ -32,6 +32,8 @@ const DEFAULT_API_PORT: u16 = 8000;
 const DEFAULT_WEB_PORT: u16 = 3210;
 const OLLAMA_PORT: u16 = 11434;
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(120);
+/// Most starts are over by then.
+const SLOW_START: Duration = Duration::from_secs(8);
 const STOP_GRACE: Duration = Duration::from_secs(5);
 /// What the Retry link on the splash page leads to. The window never goes there.
 const RETRY_SCHEME: &str = "stint-retry";
@@ -554,8 +556,11 @@ fn wait_for(
     name: &'static str,
     log: Option<&Path>,
     children: &Children,
+    on_slow: impl Fn(),
 ) -> Result<(), StartupError> {
-    let deadline = Instant::now() + STARTUP_TIMEOUT;
+    let began = Instant::now();
+    let deadline = began + STARTUP_TIMEOUT;
+    let mut told = false;
     let log_hint = |log: Option<&Path>| match log {
         Some(path) => format!("See {} for details.", path.display()),
         None => String::new(),
@@ -581,6 +586,10 @@ fn wait_for(
                 format!("The {name} did not answer on port {port} within {}s.", STARTUP_TIMEOUT.as_secs()),
                 log_hint(log),
             ));
+        }
+        if !told && began.elapsed() > SLOW_START {
+            told = true;
+            on_slow();
         }
         thread::sleep(Duration::from_millis(250));
     }
@@ -639,9 +648,13 @@ fn boot(
     let web_log = start_web(root, path, api_port, web_port, &children)?;
 
     let backend_log = backend_log.as_deref();
-    wait_for(|| backend_healthy(api_port), replaced, api_port, "backend", backend_log, &children)?;
+    // Says which part it is waiting for, and only when that takes long enough to wonder.
+    let slow = |name: &str| show_status(app, window, "working", &format!("Still starting the {name}"), "");
+    let on_slow = || slow("backend");
+    wait_for(|| backend_healthy(api_port), replaced, api_port, "backend", backend_log, &children, on_slow)?;
     let ollama_started = start_ollama(api_port, path, &children)?;
-    wait_for(|| web_healthy(web_port), replaced, web_port, "web", web_log.as_deref(), &children)?;
+    let on_slow = || slow("web app");
+    wait_for(|| web_healthy(web_port), replaced, web_port, "web", web_log.as_deref(), &children, on_slow)?;
     if replaced() {
         return Err(StartupError::quitting()); // its services are about to stop
     }
@@ -1117,7 +1130,7 @@ mod tests {
             asked.get() > 2
         };
         let began = Instant::now();
-        let ended = wait_for(|| false, replaced, 1, "backend", None, &children);
+        let ended = wait_for(|| false, replaced, 1, "backend", None, &children, || {});
         assert!(ended.is_err_and(|err| err.quitting));
         assert!(began.elapsed() < Duration::from_secs(5));
         let mut left = std::mem::take(&mut lock(&children.0).list);
