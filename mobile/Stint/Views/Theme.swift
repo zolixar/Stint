@@ -147,10 +147,18 @@ extension TextRole {
 
 private struct Glass<S: InsettableShape>: ViewModifier {
     let shape: S
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
 
     @ViewBuilder func body(content: Content) -> some View {
         if #available(iOS 26, *) {
             content.glassEffect(.regular, in: shape)
+        } else if reduceTransparency || contrast == .increased {
+            // iOS 26 does this by itself.
+            content
+                .background { shape.fill(DS.Colors.paper).shadow(color: .black.opacity(0.14), radius: 12, y: 4) }
+                .overlay(
+                    shape.strokeBorder(contrast == .increased ? DS.Colors.control : DS.Colors.edge, lineWidth: 1))
         } else {
             // The shadow belongs to the glass. On `content` it would also fall from the words.
             content
@@ -205,7 +213,7 @@ struct PrimaryButtonStyle: ButtonStyle {
                 .contentShape(Capsule())
                 .opacity(!isEnabled ? 0.5 : configuration.isPressed && reduceMotion ? 0.82 : 1)
                 .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
-                .animation(DS.Motion.press, value: configuration.isPressed)
+                .animation(reduceMotion ? DS.Motion.fade : DS.Motion.press, value: configuration.isPressed)
         }
     }
 }
@@ -303,16 +311,20 @@ struct EnergyBar: View {
     }
 }
 
-/// The icon at the start of a row, in ink and in a column of its own.
+/// The icon at the start of a row, in a column of its own.
 struct RowIcon: View {
     let systemName: String
+    let color: Color
 
-    init(_ systemName: String) { self.systemName = systemName }
+    init(_ systemName: String, color: Color = DS.Colors.ink) {
+        self.systemName = systemName
+        self.color = color
+    }
 
     var body: some View {
         Image(systemName: systemName)
             .font(.system(.body, weight: .medium))
-            .foregroundStyle(DS.Colors.ink)
+            .foregroundStyle(color)
             .frame(minWidth: 28)
             .accessibilityHidden(true)
     }

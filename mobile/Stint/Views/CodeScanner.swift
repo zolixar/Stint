@@ -34,6 +34,7 @@ struct CodeScanner: View {
                         Button("Open Settings") {
                             if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                         }
+                        .buttonStyle(PrimaryButtonStyle())
                     }
                 }
             }

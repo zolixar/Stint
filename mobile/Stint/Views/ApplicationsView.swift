@@ -192,8 +192,8 @@ private struct PipelineSummary: View {
 
     @ViewBuilder
     private var chips: some View {
-        if interviews > 0 { Chip("\(interviews) interview", dot: DS.Stage.interview) }
-        if offers > 0 { Chip("\(offers) offer", dot: DS.Stage.offer) }
+        if interviews > 0 { Chip(interviews.counted("interview"), dot: DS.Stage.interview) }
+        if offers > 0 { Chip(offers.counted("offer"), dot: DS.Stage.offer) }
     }
 
     /// The bar in words.
@@ -202,7 +202,8 @@ private struct PipelineSummary: View {
             let count = open.filter { $0.status == stage }.count
             return count == 0 ? nil : "\(count) \(stage.label)"
         }
-        return "Active pipeline: \(open.count) open. \(stages.formatted(.list(type: .and)))"
+        let summary = "Active pipeline: \(open.count) open."
+        return stages.isEmpty ? summary : "\(summary) \(stages.formatted(.list(type: .and)))"
     }
 
     var body: some View {
@@ -264,7 +265,7 @@ struct SyncLine: View {
 
     private func text(now: Date) -> String {
         let count = model.pendingChanges.count
-        let unsent = count == 0 ? "" : " \(count) \(count == 1 ? "change" : "changes") waiting."
+        let unsent = count == 0 ? "" : " \(count.counted("change")) waiting."
         switch model.syncState {
         case .syncing: return "Syncing with your Mac…"
         case .failed(let reason):
@@ -286,7 +287,7 @@ private struct FollowUpRow: View {
         NavigationLink(value: application.id) {
             HStack(spacing: 12) {
                 let late = application.nextFollowUpAt.map { Calendar.current.days(from: model.today, to: $0) < 0 } ?? false
-                RowIcon(late ? "exclamationmark.triangle" : "clock")
+                RowIcon(late ? "exclamationmark.triangle" : "clock", color: late ? DS.Colors.alert : DS.Colors.ink)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(application.company)
                         .textRole(.heading)
@@ -296,7 +297,7 @@ private struct FollowUpRow: View {
                             .textRole(.secondary)
                             .monospacedDigit()
                             .fontWeight(late ? .semibold : .regular)
-                            .foregroundStyle(late ? DS.Colors.ink : DS.Colors.inkMuted)
+                            .foregroundStyle(late ? DS.Colors.alert : DS.Colors.inkMuted)
                     }
                     if application.isSample {
                         Text("Sample").textRole(.caption).foregroundStyle(DS.Colors.inkMuted)

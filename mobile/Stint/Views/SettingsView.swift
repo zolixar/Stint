@@ -106,7 +106,7 @@ struct SettingsView: View {
                             confirmsUnpair = true
                         } label: {
                             HStack(spacing: 12) {
-                                RowIcon("trash")
+                                RowIcon("trash", color: DS.Colors.alert)
                                 Text("Unpair this iPhone")
                                     .textRole(.row)
                                     .foregroundStyle(DS.Colors.alert)

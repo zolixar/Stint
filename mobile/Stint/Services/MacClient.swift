@@ -143,11 +143,16 @@ enum BonjourDiscovery {
         private var connections: [NWConnection] = []
         private var continuation: CheckedContinuation<[MacEndpoint], Never>?
 
-        func start(_ browser: NWBrowser, continuation: CheckedContinuation<[MacEndpoint], Never>) {
-            lock.withLock {
+        /// False, with an empty answer, when the search was cancelled before it began.
+        func start(_ browser: NWBrowser, continuation: CheckedContinuation<[MacEndpoint], Never>) -> Bool {
+            let begins = lock.withLock {
+                guard !finished else { return false }
                 self.browser = browser
                 self.continuation = continuation
+                return true
             }
+            if !begins { continuation.resume(returning: []) }
+            return begins
         }
 
         func track(_ connection: NWConnection) {
@@ -183,13 +188,21 @@ enum BonjourDiscovery {
         let prefix = String(fingerprint.lowercased().prefix(16))
         guard prefix.count == 16 else { return [] }
 
-        return await withCheckedContinuation { continuation in
+        let state = State()
+        return await withTaskCancellationHandler {
+            await browse(for: prefix, timeout: timeout, state: state)
+        } onCancel: {
+            state.finish(with: [])
+        }
+    }
+
+    private static func browse(for prefix: String, timeout: Duration, state: State) async -> [MacEndpoint] {
+        await withCheckedContinuation { continuation in
             let queue = DispatchQueue(label: "local.stint.bonjour")
             let browser = NWBrowser(
                 for: .bonjourWithTXTRecord(type: "_stint._tcp", domain: "local."),
                 using: .tcp)
-            let state = State()
-            state.start(browser, continuation: continuation)
+            guard state.start(browser, continuation: continuation) else { return }
 
             browser.browseResultsChangedHandler = { results, _ in
                 for result in results {
@@ -254,14 +267,15 @@ final class MacClient: MacAPI {
     private let preference = HostPreference()
     private let discover: (@Sendable (String) async -> [MacEndpoint])?
 
+    /// `protocols` stand in for the network in tests.
     init(
-        _ connection: MacConnection,
+        _ connection: MacConnection, protocols: [AnyClass]? = nil,
         discover: (@Sendable (String) async -> [MacEndpoint])? = { await BonjourDiscovery.find(fingerprint: $0) }
     ) {
         endpoints = connection.hosts.map { MacEndpoint(host: $0, port: connection.port) }
         token = connection.token
         fingerprint = connection.fingerprint
-        session = Self.makeSession()
+        session = Self.makeSession(protocols: protocols)
         self.discover = discover
     }
 
@@ -277,8 +291,9 @@ final class MacClient: MacAPI {
 
     /// Has no delegate of its own: every request brings the one that checks the certificate, and
     /// without it iOS refuses the Mac's self-signed one.
-    private static func makeSession() -> URLSession {
+    private static func makeSession(protocols: [AnyClass]? = nil) -> URLSession {
         let config = URLSessionConfiguration.ephemeral
+        if let protocols { config.protocolClasses = protocols }
         config.timeoutIntervalForRequest = 8
         config.waitsForConnectivity = false
         config.urlCache = nil
@@ -343,13 +358,14 @@ final class MacClient: MacAPI {
     /// One request to one address. Whatever it answers counts, errors included.
     private func ask(
         _ endpoint: MacEndpoint, _ method: String, _ path: String, headers: [String: String] = [:],
-        body: Data? = nil, token: String? = nil
+        body: Data? = nil, token: String? = nil, patience: TimeInterval? = nil
     ) async -> Outcome {
         guard let url = Self.url(host: endpoint.host, port: endpoint.port, path: path) else {
             return .none(.none)
         }
         var request = URLRequest(url: url)
         request.httpMethod = method
+        if let patience { request.timeoutInterval = patience }
         request.httpBody = body
         if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
@@ -361,14 +377,22 @@ final class MacClient: MacAPI {
         return .answered(data, http)
     }
 
-    /// Races the preferred address first (300 ms head start) alongside the saved addresses so a
-    /// stale Wi-Fi IP fails over quickly instead of stalling for 8 s. Falls back to Bonjour
-    /// rediscovery if every saved address is unreachable.
+    /// How long the address that worked last may stay silent before the others get a chance. The Mac
+    /// is on the same Wi-Fi and answers well within this, unless it has moved.
+    private static let preferredPatience: TimeInterval = 3
+
+    /// Asks the address that worked last. Without one, or when it leads nowhere or to another
+    /// computer by now, races the saved addresses, and looks for the Mac with Bonjour if none
+    /// answers. The backend takes the same request twice, in case only its answer was lost.
     private func request(
         _ method: String, _ path: String, headers: [String: String] = [:], body: Data? = nil
     ) async throws(APIError) -> (Data, HTTPURLResponse) {
-        func send(to endpoint: MacEndpoint) async throws(APIError) -> (Data, HTTPURLResponse) {
-            switch await ask(endpoint, method, path, headers: headers, body: body, token: token) {
+        func send(
+            to endpoint: MacEndpoint, patience: TimeInterval? = nil
+        ) async throws(APIError) -> (Data, HTTPURLResponse) {
+            switch await ask(
+                endpoint, method, path, headers: headers, body: body, token: token, patience: patience)
+            {
             case .answered(let data, let response):
                 try Self.check(response, data)
                 return (data, response)
@@ -385,6 +409,14 @@ final class MacClient: MacAPI {
                 case .answered: .right
                 case .none(let answer): answer
                 }
+            }
+        }
+
+        if let preferred = preference.current {
+            do throws(APIError) {
+                return try await send(to: preferred, patience: Self.preferredPatience)
+            } catch .unreachable, .wrongComputer {
+                if Task.isCancelled { throw .unreachable }
             }
         }
 

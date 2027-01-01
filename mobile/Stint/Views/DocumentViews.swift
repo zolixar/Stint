@@ -127,11 +127,14 @@ struct BriefView: View {
 struct JobDescriptionView: View {
     let company: String
     let markdown: String
+    /// Kept, so that the text is taken apart once and not each time the screen is drawn. Not done in
+    /// `init`: the page that links here makes this view again and again without showing it.
+    @State private var blocks: [ListingText.Block] = []
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
-                ForEach(Array(ListingText.blocks(markdown).enumerated()), id: \.offset) { _, block in
+                ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
                     switch block {
                     case .heading(let text):
                         Text(ListingText.inline(text))
@@ -157,6 +160,7 @@ struct JobDescriptionView: View {
             .frame(maxWidth: .infinity)
         }
         .background(DS.Colors.canvasApp)
+        .onChange(of: markdown, initial: true) { blocks = ListingText.blocks(markdown) }
         .navigationTitle(company)
         .navigationBarTitleDisplayMode(.inline)
     }

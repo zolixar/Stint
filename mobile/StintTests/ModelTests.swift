@@ -332,3 +332,92 @@ struct EnergyBarTests {
         #expect(EnergyBar.lit([part(1, .orange)], of: 0, ticks: 9).isEmpty)
     }
 }
+
+@Test func countsInWords() {
+    #expect([0, 1, 2].map { $0.counted("interview") } == ["0 interviews", "1 interview", "2 interviews"])
+}
+
+/// A network in memory: says which addresses answer, and remembers what was asked.
+private final class FakeNetwork: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var awake: Set<String> = []
+    nonisolated(unsafe) static var asked: [String] = []
+    private static let lock = NSLock()
+
+    static func requests(while work: () async throws -> Void) async rethrows -> [String] {
+        lock.withLock { asked = [] }
+        try await work()
+        return lock.withLock { asked }
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        let url = request.url!, host = url.host()!
+        let signed = request.value(forHTTPHeaderField: "Authorization") != nil
+        let isAwake = Self.lock.withLock {
+            Self.asked.append("\(host) \(signed ? "with token" : "probe")")
+            return Self.awake.contains(host)
+        }
+        guard isAwake else {
+            client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
+            return
+        }
+        let response = HTTPURLResponse(url: url, statusCode: signed ? 200 : 401, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data("pdf".utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
+/// One after the other: they share the network.
+@Suite(.serialized)
+struct PreferredAddressTests {
+    private let client = MacClient(
+        MacConnection(name: "Mac", hosts: ["a.local", "10.0.0.2"], port: 8010, fingerprint: "00", token: "t"),
+        protocols: [FakeNetwork.self], discover: { _ in [] })
+
+    @Test func theAddressThatWorkedIsAskedRightAway() async throws {
+        FakeNetwork.awake = ["a.local"]
+        let first = try await FakeNetwork.requests { _ = try await client.pdf("1") }
+        #expect(first.contains("a.local probe") && first.last == "a.local with token")
+        let second = try await FakeNetwork.requests { _ = try await client.pdf("2") }
+        #expect(second == ["a.local with token"])
+    }
+
+    @Test func anotherAddressTakesOverWhenTheMacMoved() async throws {
+        FakeNetwork.awake = ["a.local"]
+        _ = try await client.pdf("1")
+        FakeNetwork.awake = ["10.0.0.2"]
+        let moved = try await FakeNetwork.requests { _ = try await client.pdf("2") }
+        #expect(moved.first == "a.local with token" && moved.last == "10.0.0.2 with token")
+        let after = try await FakeNetwork.requests { _ = try await client.pdf("3") }
+        #expect(after == ["10.0.0.2 with token"])
+    }
+
+    @Test func aMacThatIsGoneIsUnreachable() async throws {
+        FakeNetwork.awake = ["a.local"]
+        _ = try await client.pdf("1")
+        FakeNetwork.awake = []
+        await #expect(throws: APIError.unreachable) { _ = try await client.pdf("2") }
+    }
+}
+
+struct BonjourTests {
+    @Test func aCancelledSearchEndsAtOnce() async {
+        let start = ContinuousClock.now
+        let search = Task {
+            await BonjourDiscovery.find(fingerprint: String(repeating: "a", count: 64), timeout: .seconds(30))
+        }
+        try? await Task.sleep(for: .milliseconds(100))
+        search.cancel()
+        #expect(await search.value.isEmpty)
+        let early = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await BonjourDiscovery.find(fingerprint: String(repeating: "a", count: 64), timeout: .seconds(30))
+        }
+        #expect(await early.value.isEmpty)
+        #expect(ContinuousClock.now - start < .seconds(5))
+    }
+}

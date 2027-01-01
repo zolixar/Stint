@@ -47,3 +47,8 @@ enum DayText {
         return formatter.localizedString(for: date, relativeTo: now)
     }
 }
+
+extension Int {
+    /// "1 offer", "2 offers".
+    func counted(_ noun: String) -> String { "\(self) \(noun)\(self == 1 ? "" : "s")" }
+}

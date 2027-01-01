@@ -119,9 +119,9 @@ private struct ApplicationDetail: View {
                     let late = calendar.days(from: model.today, to: date) < 0
                     Text("\(date.formatted(.dateTime.month().day())), \(DayText.relative(date, now: model.today))")
                         .textRole(.secondary)
-                        .fontWeight(.medium)
                         .monospacedDigit()
                         .fontWeight(late ? .semibold : .medium)
+                        .foregroundStyle(late ? AnyShapeStyle(DS.Colors.alert) : AnyShapeStyle(.tint))
                 } else {
                     Text("Set a reminder")
                         .textRole(.secondary)
