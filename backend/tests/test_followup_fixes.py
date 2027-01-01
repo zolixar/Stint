@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import sqlite3
 import tarfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -24,9 +25,11 @@ from app.mobile_app import create_mobile_app
 from app.models import (
     ApplicationStatus,
     JobApplication,
+    JobSnapshot,
     MasterResume,
     MobileDevice,
     ResumeVersion,
+    utcnow,
 )
 from app.services.email.providers import Mailbox, MailError
 from app.services.email.sync import OtherMail
@@ -35,6 +38,7 @@ from app.services.github import Repo, match_repos
 from app.services.maintenance import audit_artifacts, create_backup, restore_backup
 from app.services.mobile import Pairings, hash_secret
 from app.services.mobile_sync import applications_for_phone
+from app.services.snapshot import Extracted, Fetched, store
 from app.services.tailoring import check_edit
 from app.services.watcher import _pdfs, ingest, scan
 
@@ -402,3 +406,132 @@ def test_backup_restore_and_artifact_gc(tmp_path: Path, seed_json: dict[str, Any
         tar.addfile(info, io.BytesIO(payload))
     with pytest.raises(ValueError, match="Unsafe path"):
         restore_backup(Settings(data_dir=tmp_path / "evil_dst"), evil_tar)
+
+
+def test_gc_reads_snapshot_text_the_way_it_was_hashed(tmp_path: Path) -> None:
+    """The digest of a snapshot is of its normalized text, so capitals and lines aren't damage."""
+    settings = Settings(data_dir=tmp_path)
+    settings.ensure_dirs()
+    run_migrations(settings.resolved_database_url)
+    engine = make_engine(settings.resolved_database_url)
+    try:
+        with Session(engine) as session:
+            row = JobApplication(company="Acme", role="Backend")
+            session.add(row)
+            session.commit()
+            assert row.id is not None
+            url = "https://jobs.example/1"
+            extracted = Extracted("Backend", "# Backend Engineer\n\nYou know Python.\n", None, None)
+            digest, html, text = store(
+                settings, row.id, Fetched(url, url, 200, "<h1>Hi</h1>"), extracted, utcnow()
+            )
+            assert text is not None
+            session.add(
+                JobSnapshot(
+                    job_application_id=row.id,
+                    url=url,
+                    final_url=url,
+                    http_status=200,
+                    content_sha256=digest,
+                    html_path=settings.portable(html),
+                    markdown_path=settings.portable(text),
+                )
+            )
+            session.commit()
+            fine = audit_artifacts(session, settings)
+            assert (fine.checked, fine.missing, fine.corrupt) == (2, [], [])
+            text.write_text("Something else")
+            assert len(audit_artifacts(session, settings).corrupt) == 1
+    finally:
+        engine.dispose()
+
+
+def _archive(path: Path, files: dict[str, bytes]) -> Path:
+    with tarfile.open(path, "w:gz") as tar:
+        for name, payload in files.items():
+            info = tarfile.TarInfo(name)
+            info.size = len(payload)
+            tar.addfile(info, io.BytesIO(payload))
+    return path
+
+
+def test_restore_replaces_everything_and_refuses_odd_entries(tmp_path: Path) -> None:
+    database = b"SQLite format 3\x00" + b"\x00" * 84
+    for name in ("stint.db/x", "tailoring.json/x", "pdfs"):
+        odd = _archive(tmp_path / "odd.tar.gz", {"stint.db": database, name: b"x"})
+        with pytest.raises(ValueError, match="Unexpected entry"):
+            restore_backup(Settings(data_dir=tmp_path / "odd"), odd)
+    with pytest.raises(ValueError, match="valid SQLite"):
+        short = _archive(tmp_path / "short.tar.gz", {"stint.db": b"SQLite"})
+        restore_backup(Settings(data_dir=tmp_path / "short"), short)
+
+    settings = Settings(data_dir=tmp_path / "data")
+    settings.ensure_dirs()
+    (settings.data_dir / "stint.db").write_bytes(b"old")
+    (settings.data_dir / "tailoring.json").write_text("{}")
+    (settings.pdf_dir / "old.pdf").write_bytes(MINIMAL_PDF)
+    archive = _archive(tmp_path / "new.tar.gz", {"stint.db": database})
+    restore_backup(settings, archive, force=True)
+    assert (settings.data_dir / "stint.db").read_bytes() == database
+    assert not (settings.data_dir / "tailoring.json").exists()
+    assert settings.pdf_dir.is_dir() and not list(settings.pdf_dir.iterdir())
+
+
+def test_a_backup_leaves_no_connection_open(tmp_path: Path) -> None:
+    opened: list[sqlite3.Connection] = []
+    connect = sqlite3.connect
+
+    def watched(*args: Any, **kwargs: Any) -> sqlite3.Connection:
+        opened.append(connect(*args, **kwargs))
+        return opened[-1]
+
+    settings = Settings(data_dir=tmp_path / "data")
+    settings.ensure_dirs()
+    run_migrations(settings.resolved_database_url)
+    with patch("app.services.maintenance.sqlite3.connect", watched):
+        create_backup(settings, tmp_path / "backup.tar.gz")
+    assert len(opened) == 2
+    for connection in opened:
+        with pytest.raises(sqlite3.ProgrammingError):
+            connection.execute("select 1")
+
+
+def test_a_pdf_is_kept_when_its_version_is_deleted_meanwhile(
+    tmp_path: Path, seed_json: dict[str, Any]
+) -> None:
+    from app.services.compiler import sha256_file
+
+    watched = tmp_path / "resumes"
+    watched.mkdir()
+    pdf = watched / "resume.pdf"
+    pdf.write_bytes(MINIMAL_PDF)
+    settings = Settings(data_dir=tmp_path / "data", watch_dirs=[watched])
+    settings.ensure_dirs()
+    run_migrations(settings.resolved_database_url)
+    engine = make_engine(settings.resolved_database_url)
+    try:
+        with Session(engine) as session:
+            master = MasterResume(name="Master", structured_json=seed_json)
+            session.add(master)
+            session.flush()
+            assert master.id is not None
+            version = ResumeVersion(
+                master_id=master.id, tailored_json=seed_json, pdf_sha256=sha256_file(pdf)
+            )
+            session.add(version)
+            session.commit()
+            commit, calls = Session.commit, 0
+
+            def first_fails(self: Session) -> None:
+                nonlocal calls
+                calls += 1
+                if calls == 1:
+                    raise IntegrityError("FOREIGN KEY", {}, Exception())
+                commit(self)
+
+            with patch.object(Session, "commit", first_fails):
+                row = ingest(session, settings, pdf)
+            assert row is not None and row.resume_version_id is None
+            assert settings.locate(row.stored_path).is_file()
+    finally:
+        engine.dispose()

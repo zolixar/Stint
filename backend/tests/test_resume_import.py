@@ -24,6 +24,7 @@ from app.services.resume_import import (
     _marks,
     _read,
     _Run,
+    _urls,
     read_resume_pdf,
 )
 
@@ -330,3 +331,10 @@ def test_a_large_upload_is_stopped_early(client: TestClient) -> None:
 
     res = client.post("/api/master-resumes/import", content=body())
     assert res.status_code == 422 and "10 MB" in res.json()["message"]
+
+
+def test_an_address_in_capitals_is_read_whole() -> None:
+    assert _urls("See HTTPS://jordan.example/Work, and github.com/jordan") == (
+        ["HTTPS://jordan.example/Work", "https://github.com/jordan"],
+        "See , and",
+    )

@@ -255,8 +255,8 @@ def ingest(session: Session, settings: Settings, path: Path) -> LibraryFile | No
                 session.commit()
             except IntegrityError:
                 session.rollback()
-                # If a concurrently deleted application caused an FK error, keep the file unlinked.
-                if row.job_application_id is not None and (
+                # If its application or version was deleted meanwhile, keep the file unlinked.
+                if (row.job_application_id is not None or row.resume_version_id is not None) and (
                     session.exec(
                         select(LibraryFile.id).where(
                             LibraryFile.source_path == source, LibraryFile.sha256 == sha

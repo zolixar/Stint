@@ -280,6 +280,8 @@ def test_api_preview_is_a_dry_run(client: TestClient, seed_json: dict[str, Any])
         ("Kept p99 latency under 120 ms", "Kept p99 latency under 120 s"),
         ("Kept p99 latency under 120 ms", "Kept p99 latency under 120"),
         ("Stored 5 GB of events", "Stored 5 TB of events"),
+        ("Led 3-5 engineers", "Led 3-6 engineers"),
+        ("Changed churn by 5%", "Changed churn by -5%"),
     ],
 )
 def test_changing_a_unit_invents_a_number(before: str, after: str) -> None:
@@ -292,10 +294,35 @@ def test_changing_a_unit_invents_a_number(before: str, after: str) -> None:
         ("Cut latency by 40%, to 120 ms.", "Cut the latency by 40 % to 120ms."),
         ("Opened 3 US offices with 5 HR teams", "Opened 3 offices in the US with 5 teams for HR"),
         ("Grew revenue 3× in 2 min", "Grew revenue 3x in 2 min"),
+        ("Led 3-5 engineers", "Led 3 to 5 engineers"),
+        ("Led 3 to 5 engineers", "Led 3–5 engineers"),
+        ("Ran payments in 2022–2024 for 40 teams", "Ran payments from 2022 to 2024 for 40 teams"),
+        ("Cut costs 10—20%", "Cut costs by 10 to 20%"),
+        ("Changed churn by -5% in a year", "In a year, changed churn by -5%"),
     ],
 )
 def test_the_same_number_written_differently_is_fine(before: str, after: str) -> None:
     assert "new_number" not in {v.code for v in check_edit(before, after, "b")}
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("Moved billing to PostgreSQL in a week", "Moved billing to Postgres in a week"),
+        ("Moved billing to Postgres in a week", "Moved billing to PostgreSQL in a week"),
+        ("Pushed prices over a WebSocket feed", "Pushed prices over a WebSockets feed"),
+        ("Ran the jobs on K8s for a year", "Ran the jobs on Kubernetes for a year"),
+    ],
+)
+def test_another_spelling_of_a_term_claims_nothing_new(before: str, after: str) -> None:
+    assert check_edit(before, after, "b") == []
+
+
+def test_a_related_term_is_still_new() -> None:
+    edit = check_edit(
+        "Moved billing to SQL in a week", "Moved billing to PostgreSQL in a week", "b"
+    )
+    assert [v.code for v in edit] == ["new_term"] and "PostgreSQL" in edit[0].message
 
 
 def test_a_summary_may_be_longer_than_a_bullet(seed_json: dict[str, Any]) -> None:

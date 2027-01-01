@@ -142,10 +142,10 @@ def create_app(settings: Settings | None = None, token_store: TokenStore | None 
         # read are blocked too: some of them do work, such as asking GitHub or building a PDF.
         # A sandboxed frame on any page sends the origin "null". The web app's server sends none.
         origin = request.headers.get("origin")
-        changes = request.method not in ("GET", "HEAD", "OPTIONS")
         cross_site = request.headers.get("sec-fetch-site", "").lower() == "cross-site"
         linked = request.method == "GET" and request.url.path in _LINKED_FROM_ELSEWHERE
-        if (changes and origin and not _is_local_origin(origin)) or (cross_site and not linked):
+        foreign = not _is_local_origin(origin) if origin else False
+        if (foreign or cross_site) and not linked:
             return error_response(
                 status.HTTP_403_FORBIDDEN,
                 "forbidden_origin",

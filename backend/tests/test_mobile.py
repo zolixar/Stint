@@ -7,6 +7,7 @@ import hashlib
 import socket
 import ssl
 import stat
+import subprocess
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
@@ -481,3 +482,24 @@ def test_sample_applications_are_marked(client: TestClient, phone: TestClient) -
     client.post("/api/system/sample")
     rows = phone.get("/mobile/v1/sync", headers=pair(client, phone)).json()["applications"]
     assert len(rows) == 7 and all(r["sample"] for r in rows)
+
+
+def test_phone_access_turns_off_even_when_bonjour_hangs(tmp_path: Path) -> None:
+    class Stuck:
+        killed = False
+
+        def terminate(self) -> None: ...
+
+        def kill(self) -> None:
+            self.killed = True
+
+        def wait(self, timeout: float) -> int:
+            raise subprocess.TimeoutExpired("dns-sd", timeout)
+
+    server = mobile_service.MobileServer(Settings(data_dir=tmp_path))
+    stuck = Stuck()
+    server._bonjour = stuck  # type: ignore[assignment]
+    code, _ = server.pairings.issue()
+    asyncio.run(server.stop())
+    assert stuck.killed
+    assert not server.pairings.redeem(code)

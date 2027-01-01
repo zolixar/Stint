@@ -299,7 +299,7 @@ _CONTACT_LABEL = re.compile(
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _PHONE = re.compile(r"(?<![\w/.])\+?\(?\d[\d\s().\-/]{6,}\d(?!\w)")
 _URL = re.compile(
-    r"https?://[^\s,;|)]+|(?<![\w@.])(?:www\.)?(?:[a-z0-9-]+\.)+"
+    r"(?i:https?)://[^\s,;|)]+|(?<![\w@.])(?:www\.)?(?:[a-z0-9-]+\.)+"
     r"(?:com|org|net|io|dev|app|me|co|ai|xyz|tech|info|site|page|link|edu|gov|sh|so|gg|to|cc|"
     r"[a-z]{2})(?![\w.])(?:/[^\s,;|)]*)?"
 )

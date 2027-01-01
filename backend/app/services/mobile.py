@@ -337,9 +337,14 @@ class MobileServer:
         proc, self._bonjour = self._bonjour, None
         if proc is None:
             return
-        with contextlib.suppress(OSError):
+        # Whatever happens to it, the phone server still has to stop.
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
             proc.terminate()
-            proc.wait(timeout=2)
+            try:
+                proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=2)
 
     async def stop(self) -> None:
         async with self._lock:

@@ -30,7 +30,7 @@ from app.schemas.diff import (
     Violation,
 )
 from app.schemas.resume import Bullet, ResumeDocument
-from app.services.ats import normalize, term_pattern
+from app.services.ats import mentions, normalize, term_pattern
 from app.services.lexicon import BUZZWORDS, TECH_TERMS
 from app.services.sequence import longest_increasing_positions, merge_removed
 
@@ -52,9 +52,10 @@ MAX_SUMMARY_LENGTH = 1000
 # A number with its currency sign and its unit, so turning "300 requests" into "300%" or
 # "120 ms" into "120 s" is caught as an invented quantity. "%" and "×" end a word by themselves,
 # so no \b can follow them. A unit may stand apart from its number, except the ones that are also
-# words: "3 US offices" and "5 HR teams" are plain counts.
+# words: "3 US offices" and "5 HR teams" are plain counts. A sign counts only at the start of a
+# word: in "3-5 engineers" and "2022-2024" it is a dash between two numbers.
 _QUANTITY = re.compile(
-    r"(?P<prefix>[$€£¥+-])?(?P<num>\d+(?:[.,]\d+)*)"
+    r"(?P<prefix>[$€£¥]|(?<!\w)[+-])?(?P<num>\d+(?:[.,]\d+)*)"
     r"(?:\s?(?P<percent>%)|\s?(?P<times>×)"
     r"|(?:\s?(?P<apart>ms|ns|[µμ]s|min|hrs|kb|mb|gb|tb|pb)|(?P<joined>us|hr|x|k|m|b|s|h))\b)?",
     re.IGNORECASE,
@@ -119,7 +120,9 @@ def check_edit(
             )
         )
     tech_vocab = TECH_TERMS | extra_terms if extra_terms else TECH_TERMS
-    if new := sorted(_phrases_in(after, tech_vocab) - _phrases_in(before, tech_vocab)):
+    said = normalize(before, lower=False)
+    # Another spelling of what you wrote, such as Postgres for PostgreSQL, claims nothing new.
+    if new := sorted(t for t in _phrases_in(after, tech_vocab) if not mentions(said, t)):
         out.append(
             Violation(
                 code="new_term",

@@ -8,11 +8,13 @@ while excluding device keys, caches, and logs.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import os
 import shutil
 import sqlite3
 import tarfile
 import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -20,6 +22,7 @@ from sqlmodel import Session, select
 
 from app.config import Settings
 from app.models import JobSnapshot, LibraryFile, ResumeVersion
+from app.services.ats import normalize
 from app.services.compiler import sha256_file
 
 BACKUP_DIRS = ("pdfs", "library", "snapshots", "briefs")
@@ -60,7 +63,11 @@ def _sqlite_path(settings: Settings) -> Path | None:
 
 
 def _snapshot_sqlite(src: Path, dst: Path) -> None:
-    with sqlite3.connect(src, timeout=15.0) as source, sqlite3.connect(dst) as target:
+    # A connection's own context manager ends the transaction, not the connection.
+    with (
+        contextlib.closing(sqlite3.connect(src, timeout=15.0)) as source,
+        contextlib.closing(sqlite3.connect(dst)) as target,
+    ):
         source.backup(target)
 
 
@@ -119,7 +126,17 @@ def _safe_member_path(name: str) -> Path:
     top = parts[0]
     if top not in {"stint.db", *BACKUP_FILES, *BACKUP_DIRS}:
         raise ValueError(f"Unexpected entry in backup archive: {name!r}")
+    # A file named like one of the folders, or a folder named like one of the files.
+    if (len(parts) > 1) != (top in BACKUP_DIRS):
+        raise ValueError(f"Unexpected entry in backup archive: {name!r}")
     return Path(*parts)
+
+
+def _is_sqlite(path: Path) -> bool:
+    if not path.is_file():
+        return False
+    with path.open("rb") as fh:
+        return fh.read(len(SQLITE_HEADER)) == SQLITE_HEADER
 
 
 def restore_backup(settings: Settings, archive: Path, *, force: bool = False) -> RestoreSummary:
@@ -155,10 +172,9 @@ def restore_backup(settings: Settings, archive: Path, *, force: bool = False) ->
                 extracted.append(rel)
 
         staged_db = staging / "stint.db"
-        if not staged_db.is_file() or staged_db.read_bytes()[:16] != SQLITE_HEADER:
+        if not _is_sqlite(staged_db):
             raise ValueError("Archive does not contain a valid SQLite database (stint.db).")
 
-        settings.ensure_dirs()
         # Remove SQLite WAL/SHM sidecars before swapping the database file.
         for suffix in ("-wal", "-shm"):
             Path(f"{db_path}{suffix}").unlink(missing_ok=True)
@@ -168,6 +184,9 @@ def restore_backup(settings: Settings, archive: Path, *, force: bool = False) ->
                 target_dir = settings.data_dir / folder_name
                 if target_dir.is_dir():
                     shutil.rmtree(target_dir)
+            for file_name in BACKUP_FILES:
+                (settings.data_dir / file_name).unlink(missing_ok=True)
+        settings.ensure_dirs()
 
         for rel in extracted:
             src = staging / rel
@@ -178,6 +197,11 @@ def restore_backup(settings: Settings, archive: Path, *, force: bool = False) ->
     return RestoreSummary(data_dir=settings.data_dir, file_count=len(extracted))
 
 
+def _sha256_text(path: Path) -> str:
+    """The digest of a snapshot's text: taken from its normalized form, unlike the file's own."""
+    return hashlib.sha256(normalize(path.read_text("utf-8", "replace")).encode()).hexdigest()
+
+
 def audit_artifacts(
     session: Session, settings: Settings, *, prune: bool = False
 ) -> IntegrityReport:
@@ -185,7 +209,12 @@ def audit_artifacts(
     report = IntegrityReport()
     referenced: set[Path] = set()
 
-    def check_file(stored: str | None, expected_sha: str | None, label: str) -> None:
+    def check_file(
+        stored: str | None,
+        expected_sha: str | None,
+        label: str,
+        digest: Callable[[Path], str] = sha256_file,
+    ) -> None:
         if not stored:
             return
         report.checked += 1
@@ -196,7 +225,7 @@ def audit_artifacts(
             return
         if expected_sha:
             try:
-                actual = sha256_file(path)
+                actual = digest(path)
             except OSError:
                 report.missing.append(f"{label}: {stored}")
                 return
@@ -209,7 +238,7 @@ def audit_artifacts(
         check_file(f.stored_path, f.sha256, f"library file {f.id}")
     for s in session.exec(select(JobSnapshot)).all():
         check_file(s.html_path, None, f"snapshot {s.id} html")
-        check_file(s.markdown_path, s.content_sha256, f"snapshot {s.id} text")
+        check_file(s.markdown_path, s.content_sha256, f"snapshot {s.id} text", _sha256_text)
 
     # Scan artifact directories for unreferenced files (briefs are cache and safe to prune).
     for folder_name in BACKUP_DIRS:

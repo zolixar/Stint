@@ -47,6 +47,17 @@ def test_origins_are_read_strictly(client: TestClient) -> None:
         assert post(origin) == 403, origin
 
 
+def test_another_origin_cannot_read_without_fetch_metadata(client: TestClient) -> None:
+    """Older browsers send no Sec-Fetch-Site, but still name the page that asks."""
+    for origin in ("https://evil.example", "null"):
+        for method in ("GET", "HEAD", "OPTIONS"):
+            res = client.request(method, "/api/applications", headers={"Origin": origin})
+            assert res.status_code == 403, (method, origin)
+        assert client.get("/docs", headers={"Origin": origin}).status_code == 200
+    local = {"Origin": "http://127.0.0.1:3000"}
+    assert client.get("/api/applications", headers=local).status_code == 200
+
+
 def test_other_sites_cannot_make_the_browser_read_either(client: TestClient) -> None:
     elsewhere = {"Sec-Fetch-Site": "cross-site"}
     for path in ("/api/applications", "/api/applications/1/brief.pdf", "/openapi.json"):
